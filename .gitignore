@@ -1,0 +1,34 @@
+# The teacher's data: a separate private repository cloned here (examples/data is the public sample)
+/data/
+
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Навчальні матеріали (PDF, презентації) зберігаються в iCloud Drive, не в репозиторії
+*.pdf
+*.pptx
+*.docx
+*.xlsx
+
+# Журнали дій і тимчасові файли скілів
+logs/
+tmp/
+
+# Obsidian (налаштування сховища — локальні)
+.obsidian/
+
+# Claude Code (локальні налаштування)
+.claude/settings.local.json
+
+# Plugin archive built by scripts/build_plugin.py
+dist/
+
+# Google OAuth: secrets live in ~/.config/ai-teaching-assistant/google, never here
+credentials.json
+token.json
+client_secret_*.json
