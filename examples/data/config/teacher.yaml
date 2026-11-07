@@ -1,0 +1,44 @@
+# Конфіг вчителя. ID у Мрії заповнить скіл mriia-core.
+teacher: Зразкова Олена Іванівна   # вигаданий вчитель (приклад)
+subject: Інформатика
+school_year: 2026-27
+online_lesson_link: https://meet.google.com/abc-defg-hij   # одне посилання Google Meet на всі дистанційні уроки всіх класів (скіл mriia-online-lessons)
+updated: 2026-11-28
+
+# Паралелі: один КТП на паралель. group і mriia_* необов'язкові: їх заповнить скіл mriia-core з Мрії (null — ще не заповнено).
+# students — кількість учнів у групі (число, без ПІБ; з лічильників ДЗ у Мрії, 15.11.2026) — для друку на кожного учня.
+parallels:
+  grade-03:
+    classes:
+      - {class: 3-А, group: 1, mriia_epy_id: 10001, mriia_class_id: 501, students: 14}
+      - {class: 3-Б, group: 2, mriia_epy_id: 10002, mriia_class_id: 502, students: 12}
+  grade-04:
+    classes:
+      - {class: 4-А, group: 2, mriia_epy_id: 10003, mriia_class_id: 503, students: 15}
+      - {class: 4-В, group: 1, mriia_epy_id: 10004, mriia_class_id: 504, students: 13}
+  grade-05:
+    classes:
+      - {class: 5-А, group: 1, mriia_epy_id: 10005, mriia_class_id: 505, students: 14}
+      - {class: 5-Б, group: 2, mriia_epy_id: 10006, mriia_class_id: 506, students: 15}
+      - {class: 5-В, group: 1, mriia_epy_id: 10007, mriia_class_id: 507, students: 12}
+  grade-06:
+    classes:
+      - {class: 6-А, group: 2, mriia_epy_id: 10008, mriia_class_id: 508, students: 16}
+      - {class: 6-Г, group: 1, mriia_epy_id: 10009, mriia_class_id: 509, students: 11}
+  grade-09:
+    classes:
+      - {class: 9-А, group: 1, mriia_epy_id: 10010, mriia_class_id: 510, students: 12}
+      - {class: 9-Б, group: 2, mriia_epy_id: 10011, mriia_class_id: 511, students: 11}
+      - {class: 9-Г, group: 2, mriia_epy_id: 10012, mriia_class_id: 512, students: 14}
+  grade-11:
+    classes:
+      - {class: 11-А, group: 2, mriia_epy_id: 10013, mriia_class_id: 513, students: 13}
+      - {class: 11-Б, group: 1, mriia_epy_id: 10014, mriia_class_id: 514, students: 15}
+
+rules:
+  prepare_day_before: true          # готувати напередодні дня уроку
+  one_prep_per_parallel_week: true  # один матеріал на паралель і номер уроку КТП, хоч класи проходять його в різні дні
+  mriia_publish_confirmation: per_lesson
+  publish_requires_status: переглянуто  # у Мрію йде лише lesson.md з цим status (поле status у lesson.md)
+
+# Де лежать матеріали — config/storage.md
