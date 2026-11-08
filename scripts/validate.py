@@ -1,0 +1,882 @@
+#!/usr/bin/env python3
+"""Validate data files before skills use them.
+
+Usage:
+  python3 scripts/validate.py          # exit code 1 if there are errors
+
+ERROR   - data is broken; skills must not run on it.
+WARNING - data is valid but something deserves a look.
+
+No language-specific literals: vocabulary comes from the data files' front matter,
+tables are read by column position. See docs/FORMAT.md.
+"""
+import re
+import sys
+import datetime as dt
+from pathlib import Path
+
+import lessons as L
+
+DATA = L.DATA
+ROOT = L.REPO
+ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+TIME = re.compile(r"^(\d{2}):(\d{2})\u2013(\d{2}):(\d{2})$")
+DATE_KEYS = ("valid_from", "valid_to", "week_count_from", "updated")
+
+errors, warnings = [], []
+
+
+def rel(path):
+    """Path relative to the repository root when it is inside it."""
+    try:
+        return path.relative_to(ROOT)
+    except ValueError:
+        return path
+
+
+def err(path, msg):
+    errors.append(f"{rel(path)}: {msg}")
+
+
+def warn(path, msg):
+    warnings.append(f"{rel(path)}: {msg}")
+
+
+def is_date(s):
+    if not ISO.match(s or ""):
+        return False
+    try:
+        dt.date.fromisoformat(s)
+        return True
+    except ValueError:
+        return False
+
+
+def tables(text):
+    """List of tables; each table is (header cells, [(line no, cells), ...])."""
+    out, cur = [], None
+    for no, line in enumerate(text.splitlines(), 1):
+        if not line.startswith("|"):
+            cur = None
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if cur is None:
+            cur = (cells, [])
+            out.append(cur)
+        elif re.match(r"^\|\s*:?-", line):
+            continue
+        else:
+            cur[1].append((no, cells))
+    return out
+
+
+def check_common(path, text, required):
+    fm = L.frontmatter(text)
+    if not fm:
+        err(path, "missing YAML front matter")
+        return fm
+    for key in required:
+        if key not in fm:
+            err(path, f"front matter: missing '{key}'")
+    for key in DATE_KEYS:
+        if key in fm and fm[key] not in ("null", "") and not is_date(fm[key]):
+            err(path, f"front matter: '{key}' is not a YYYY-MM-DD date: {fm[key]}")
+    for header, rows in tables(text):
+        for no, cells in rows:
+            if len(cells) != len(header):
+                err(path, f"line {no}: {len(cells)} cells, header has {len(header)}")
+    return fm
+
+
+# ---------- config ----------
+def load_config():
+    path = DATA / "config/teacher.yaml"
+    text = path.read_text(encoding="utf-8")
+    parallels, current = {}, None
+    for no, line in enumerate(text.splitlines(), 1):
+        m = re.match(r"^online_lesson_link:\s*(.*?)\s*(?:#.*)?$", line)
+        if m and not re.fullmatch(r"https://\S+", m[1]):
+            err(path, f"line {no}: online_lesson_link must be one https:// link (got '{m[1]}')")
+        m = re.match(r"^  (grade-\d{2}):\s*$", line)
+        if m:
+            current = m[1]
+            parallels[current] = {"classes": []}
+            continue
+        m = re.match(r"^\s+- \{(.*)\}\s*$", line)
+        if m and current:
+            rec = dict(kv.split(":", 1) for kv in m[1].split(","))
+            rec = {k.strip(): v.strip() for k, v in rec.items()}
+            rec["line"] = no
+            parallels[current]["classes"].append(rec)
+    seen = {}
+    for par, info in parallels.items():
+        for c in info["classes"]:
+            name = c.get("class")
+            if name in seen:
+                err(path, f"line {c['line']}: class {name} listed twice")
+            seen[name] = par
+            group = c.get("group", "null")
+            if group not in ("null", "") and not group.isdigit():
+                err(path, f"line {c['line']}: class {name}: group must be a number or null")
+            students = c.get("students", "null")
+            if students not in ("null", "") and not students.isdigit():
+                err(path, f"line {c['line']}: class {name}: students must be a number or null")
+    return path, parallels, seen
+
+
+# ---------- calendar ----------
+def check_calendar(year):
+    path = DATA / f"calendar/{year}.md"
+    if not path.exists():
+        err(path, "calendar file not found")
+        return None, []
+    text = path.read_text(encoding="utf-8")
+    fm = check_common(path, text, ("school_year", "week_count_from", "off_types", "semester_type", "types", "statuses"))
+    types, statuses = set(fm.get("types", [])), set(fm.get("statuses", []))
+    semesters = []
+    for header, rows in tables(text):
+        for no, c in rows:
+            if len(c) < 5:
+                continue
+            kind, name, start, end, status = c[:5]
+            if types and kind not in types:
+                err(path, f"line {no}: unknown type '{kind}'")
+            if statuses and status not in statuses:
+                err(path, f"line {no}: unknown status '{status}'")
+            if not is_date(start) or not is_date(end):
+                err(path, f"line {no}: start/end must be YYYY-MM-DD")
+                continue
+            if start > end:
+                err(path, f"line {no}: start is after end")
+            if kind == fm.get("semester_type"):
+                semesters.append((L.date(start), L.date(end), name))
+    semesters.sort()
+    for a, b in zip(semesters, semesters[1:]):
+        if b[0] <= a[1]:
+            err(path, f"semesters overlap: {a[2]} / {b[2]}")
+    return fm, semesters
+
+
+# ---------- schedule ----------
+def check_schedule(path, config_classes, semesters):
+    text = path.read_text(encoding="utf-8")
+    fm = check_common(path, text, ("school_year", "semester", "valid_from", "valid_to", "week_count_from", "mark_even", "mark_odd"))
+    marks = {fm.get("mark_even", "").rstrip("."), fm.get("mark_odd", "").rstrip(".")}
+    classes, prev_end, prev_n = set(), None, 0
+    for header, rows in tables(text):
+        for no, c in rows:
+            if len(c) < 7:
+                continue
+            if not c[0].isdigit() or int(c[0]) != prev_n + 1:
+                err(path, f"line {no}: lesson numbers must be 1, 2, 3, ... (got '{c[0]}')")
+            prev_n = int(c[0]) if c[0].isdigit() else prev_n
+            m = TIME.match(c[1])
+            if not m:
+                err(path, f"line {no}: time must be HH:MM\u2013HH:MM (got '{c[1]}')")
+            else:
+                start, end = m[1] + m[2], m[3] + m[4]
+                if start >= end:
+                    err(path, f"line {no}: lesson ends before it starts")
+                if prev_end and start < prev_end:
+                    err(path, f"line {no}: overlaps the previous lesson")
+                prev_end = end
+            for cell in c[2:7]:
+                for entry in filter(None, (e.strip() for e in cell.split(","))):
+                    em = re.match(r"^(\S+)(?:\s*\((\S+?)\.?\))?$", entry)
+                    if not em:
+                        err(path, f"line {no}: cannot parse '{entry}'")
+                        continue
+                    if em[2] and em[2] not in marks:
+                        err(path, f"line {no}: unknown parity mark in '{entry}'")
+                    classes.add(em[1])
+    for c in sorted(classes - set(config_classes)):
+        err(path, f"class {c} is not in config/teacher.yaml")
+    for c in sorted(set(config_classes) - classes):
+        warn(path, f"class {c} from config has no lessons in the schedule")
+    if is_date(fm.get("valid_from", "")) and is_date(fm.get("valid_to", "")):
+        vf, vt = L.date(fm["valid_from"]), L.date(fm["valid_to"])
+        if not any(s <= vf and vt <= e for s, e, _ in semesters):
+            err(path, "valid_from..valid_to is not inside one semester of the calendar")
+    return fm
+
+
+# ---------- exceptions ----------
+def check_exceptions(path, sfm, config_classes):
+    """Format of data/exceptions/<schedule file>: no lessons are computed here."""
+    text = path.read_text(encoding="utf-8")
+    fm = check_common(path, text, ("semester", "all_marker") + tuple(f"action_{a}" for a in L.ACTIONS))
+    kinds = {fm.get(f"action_{a}"): a for a in L.ACTIONS}
+    rows_n = len(sfm.get("_times", {})) or 7
+    term = (sfm.get("valid_from", ""), sfm.get("valid_to", ""))
+    seen = set()
+    for header, rows in tables(text):
+        if len(header) != 7:
+            err(path, f"table must have 7 columns, has {len(header)}")
+            continue
+        for no, c in rows:
+            if len(c) != 7:
+                continue
+            day, slot, who, action, to_day, to_slot, _ = c
+            kind = kinds.get(action)
+            if kind is None:
+                err(path, f"line {no}: unknown action '{action}'")
+            for label, d in (("date", day), ("new date", to_day)):
+                if d and not is_date(d):
+                    err(path, f"line {no}: {label} must be YYYY-MM-DD (got '{d}')")
+                elif d and is_date(term[0]) and is_date(term[1]) and not term[0] <= d <= term[1]:
+                    err(path, f"line {no}: {label} {d} is outside the term {term[0]}..{term[1]}")
+            if not day:
+                err(path, f"line {no}: date is required")
+            for label, n in (("slot", slot), ("new slot", to_slot)):
+                if n and not (n.isdigit() and 1 <= int(n) <= rows_n):
+                    err(path, f"line {no}: {label} must be a lesson number 1..{rows_n} (got '{n}')")
+            if who == fm.get("all_marker"):
+                if kind not in ("cancel", "online"):
+                    err(path, f"line {no}: '{who}' is allowed only with '{fm.get('action_cancel')}' or '{fm.get('action_online')}'")
+            else:
+                names = [x.strip() for x in who.split(",") if x.strip()]
+                if not names:
+                    err(path, f"line {no}: class is required")
+                for name in names:
+                    if name not in config_classes:
+                        err(path, f"line {no}: class {name} is not in config/teacher.yaml")
+                    # moves refer to the schedule, other rows to lessons after moves; 'online' is a format
+                    # of the lesson and may go together with a merge
+                    key = (day, slot, name, "move" if kind == "move" else "online" if kind == "online" else "lesson")
+                    if key in seen:
+                        err(path, f"line {no}: second row for {name} on {day} slot {slot or '*'}")
+                    seen.add(key)
+            if kind == "move" and not to_day:
+                err(path, f"line {no}: new date is required for '{action}'")
+            if kind != "move" and (to_day or to_slot):
+                err(path, f"line {no}: new date and slot are only for '{fm.get('action_move')}'")
+
+
+def check_exception_matches(path, sfm, slots, off, config_classes):
+    """Every exception row must hit a real lesson; moved lessons must not collide."""
+    exc = sfm["_exceptions"]
+    before = {c: [(d, s["n"]) for d, s in L.scheduled(c, sfm, slots, off)] for c in config_classes}
+    after = {c: [(d, s["n"], k) for k, d, s in L.class_lessons(c, sfm, slots, off)] for c in config_classes}
+    for e in exc:
+        where = f"{e['date']} slot {e['slot'] or '*'}"
+        targets = config_classes if e["classes"] is None else e["classes"]
+        hits_all = 0
+        for c in targets:
+            pool = before[c] if e["action"] == "move" else [(d, n) for d, n, _ in after[c]]
+            hits = [x for x in pool if L.matches(e, c, x[0], x[1])]
+            hits_all += len(hits)
+            if not hits and e["classes"] is not None:
+                err(path, f"{c}: no lesson on {where} for '{e['action']}' (check date, slot, week parity, earlier moves)")
+            elif len(hits) > 1 and e["action"] not in ("cancel", "online"):
+                err(path, f"{c}: {len(hits)} lessons on {e['date']}; give the slot number")
+        if e["classes"] is None and not hits_all:
+            err(path, f"no lessons on {where} for '{e['action']}'")
+        if e["action"] == "move" and e["to_date"]:
+            if e["to_date"].weekday() > 4 or any(s <= e["to_date"] <= t for s, t in off):
+                warn(path, f"lesson moved to {e['to_date']}, a day without lessons in the calendar")
+    busy = {}
+    for c, items in after.items():
+        for d, n, k in items:
+            if k is not None:
+                busy.setdefault((d, n), []).append(c)
+    for (d, n), cs in sorted(busy.items()):
+        if len(cs) > 1:
+            warn(path, f"{d} slot {n}: {', '.join(sorted(cs))} at the same time")
+
+
+# ---------- thematic plans ----------
+def plan_end(path):
+    """(last lesson number, its unit number) of a plan, or None."""
+    if not path.exists():
+        return None
+    _, topics = L.load_plan(path)
+    if not topics:
+        return None
+    last = max(topics)
+    unit = topics[last][0]
+    return last, unit[0] if unit else 0
+
+
+def check_plan(path, parallels, prev=None):
+    """prev - (last lesson, last unit) of the previous semester's plan: numbering continues it."""
+    text = path.read_text(encoding="utf-8")
+    fm = check_common(path, text, ("subject", "grade", "classes", "school_year", "semester", "lessons"))
+    expected, unit, numbers = (prev[0] + 1 if prev else 1), None, []
+    allowed_units = {prev[1], prev[1] + 1} if prev else {1}
+    for no, line in enumerate(text.splitlines(), 1):
+        m = re.match(r"^\*\*\S+ (\d+)\. (.+)\*\*$", line)
+        if m:
+            unit = int(m[1])
+            if unit not in allowed_units:
+                want = " or ".join(str(u) for u in sorted(allowed_units))
+                err(path, f"line {no}: unit {unit}, expected {want}")
+            allowed_units = {unit + 1}
+            continue
+        m = re.match(r"^\|\s*(\d+)\s*\|(.*)$", line)
+        if m:
+            n = int(m[1])
+            if unit is None:
+                err(path, f"line {no}: lesson {n} is not under a unit line")
+            if n != expected:
+                err(path, f"line {no}: lesson {n}, expected {expected}")
+            expected = n + 1
+            numbers.append(n)
+            topic = m[2].split("|")[0].strip()
+            if not topic:
+                err(path, f"line {no}: empty topic for lesson {n}")
+    declared = fm.get("lessons", "")
+    if declared.isdigit() and int(declared) != len(numbers):
+        err(path, f"front matter says lessons: {declared}, table has {len(numbers)}")
+    par = parallels.get(path.stem)
+    if par is None:
+        err(path, f"no parallel '{path.stem}' in config/teacher.yaml")
+    else:
+        want = {c["class"] for c in par["classes"]}
+        have = set(fm.get("classes", []))
+        if want != have:
+            err(path, f"classes {sorted(have)} differ from config {sorted(want)}")
+    check_links(path, fm, text)
+    return fm, len(numbers)
+
+
+# ---------- curriculum indexes ----------
+def index_first_column(path):
+    """Values of the first column of all tables in an index file."""
+    if not path.exists():
+        return None
+    return {cells[0] for _, rows in tables(path.read_text(encoding="utf-8")) for _, cells in rows}
+
+
+def presentation_numbers(collections):
+    """Lesson numbers available in the given presentation collections."""
+    found = {}
+    for f in (DATA / "curriculum").glob("presentations-grade-*.md"):
+        current = None
+        for line in f.read_text(encoding="utf-8").splitlines():
+            m = re.match(r"^\*\*(.+)\*\*$", line.strip())
+            if m:
+                current = m[1]
+                found.setdefault(current, set())
+                continue
+            m = re.match(r"^\|\s*(\d+)\s*\|", line)
+            if m and current:
+                found[current].add(m[1])
+    nums, missing = set(), []
+    for c in collections:
+        if c in found:
+            nums |= found[c]
+        else:
+            missing.append(c)
+    return nums, missing
+
+
+def check_links(path, fm, text):
+    """Check textbook / workbook / presentation references of a thematic plan."""
+    columns = fm.get("columns")
+    if not columns:
+        return
+    grade = path.stem.split("-")[-1]
+    refs = {}
+    if "textbook" in columns:
+        refs["textbook"] = index_first_column(DATA / f"curriculum/textbook-grade-{grade}.md")
+        if refs["textbook"] is None:
+            err(path, f"textbook column but no curriculum/textbook-grade-{grade}.md")
+    if "workbook" in columns:
+        refs["workbook"] = index_first_column(DATA / f"curriculum/workbook-grade-{grade}.md")
+        if refs["workbook"] is None:
+            err(path, f"workbook column but no curriculum/workbook-grade-{grade}.md")
+    if "presentation" in columns:
+        nums, missing = presentation_numbers(fm.get("presentations", []))
+        for c in missing:
+            err(path, f"presentation collection not in indexes: {c}")
+        refs["presentation"] = nums
+    for header, rows in tables(text):
+        if len(header) != len(columns):
+            err(path, f"table has {len(header)} columns, front matter 'columns' lists {len(columns)}")
+            continue
+        for no, cells in rows:
+            for kind, allowed in refs.items():
+                if allowed is None:
+                    continue
+                for v in filter(None, (x.strip() for x in cells[columns.index(kind)].split(","))):
+                    if v not in allowed:
+                        err(path, f"line {no}: {kind} reference '{v}' not found in its index")
+
+
+# ---------- lesson preparation settings ----------
+def check_storage():
+    """Check config/storage.md; return the artifact titles keyed by machine name."""
+    path = DATA / "config/storage.md"
+    if not path.exists():
+        err(path, "file not found")
+        return {}
+    text = path.read_text(encoding="utf-8")
+    fm = check_common(path, text, ("root_marker", "root_candidates", "base_dir", "day_dir", "materials_dir", "logs_dir", "lesson_plan_template"))
+    allowed = {"base_dir": {"semester", "grade", "lesson"}, "day_dir": {"semester", "grade", "lesson", "date", "slots"},
+               "tests_dir": {"semester", "grade", "lesson", "test"},
+               "mriia_backup_dir": {"semester", "date"}, "mriia_backup_file": {"class"}}
+    for key, names in allowed.items():
+        for name in sorted(set(re.findall(r"\{(\w+)\}", fm.get(key, ""))) - names):
+            err(path, f"{key}: unknown placeholder {{{name}}}")
+    if "topic_max" in fm and not fm["topic_max"].isdigit():
+        err(path, "topic_max must be a number")
+    artifacts = {}
+    for _, rows in tables(text):
+        for no, c in rows:
+            if len(c) < 4:
+                continue
+            if c[2] and c[3] not in ("base", "day", "date"):
+                err(path, f"line {no}: place must be base, day or date (got '{c[3]}')")
+            if c[0] in artifacts:
+                err(path, f"line {no}: artifact {c[0]} listed twice")
+            if c[1] in artifacts.values():
+                err(path, f"line {no}: title '{c[1]}' used twice")
+            artifacts[c[0]] = c[1]
+            rule = c[4] if len(c) > 4 else ""
+            if rule and rule not in (fm.get("print_per_computer"), fm.get("print_per_student")):
+                err(path, f"line {no}: print must be empty, print_per_computer or print_per_student (got '{rule}')")
+            for name in sorted(set(re.findall(r"\{(\w+)\}", c[2])) - {"topic"}):
+                err(path, f"line {no}: unknown placeholder {{{name}}} in file name")
+    if not artifacts:
+        err(path, "no artifacts table")
+    return artifacts
+
+
+def check_profiles(parallels, artifacts):
+    profiles = L.PROFILES
+    common = profiles / "common.md"
+    if not common.exists():
+        err(common, "file not found")
+        return {}
+    general = check_common(common, common.read_text(encoding="utf-8"), ("general_section",)).get("general_section")
+    grades = {int(par.split("-")[1]) for par in parallels}
+    allowed = {"topic_from": ("workbook", "plan")}
+    source_kinds = ("workbook", "presentation", "textbook", "internet")
+    titles = set(artifacts.values()) | {general}
+    owners, band_names = {}, set()
+    files = [common] + sorted(profiles.glob("band-*.md")) + sorted(profiles.glob("grade-*.md"))
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        is_band = path.stem.startswith("band-")
+        fm = check_common(path, text, ("grades", "source_priority", "topic_from", "artifacts") if is_band else ())
+        if is_band:
+            band_names.add(path.stem)
+            for g in fm.get("grades", []):
+                if not g.isdigit() or int(g) not in grades:
+                    err(path, f"grades: no parallel for '{g}' in config/teacher.yaml")
+                elif g in owners:
+                    err(path, f"grade {g} is also in {owners[g]}")
+                else:
+                    owners[g] = path.stem
+        if path.stem.startswith("grade-") and int(path.stem.split("-")[1]) not in grades:
+            err(path, "no such parallel in config/teacher.yaml")
+        for key, values in allowed.items():
+            if key in fm and fm[key] not in values:
+                err(path, f"{key}: '{fm[key]}' is not one of {', '.join(values)}")
+        for kind in fm.get("source_priority", []):
+            if kind not in source_kinds:
+                err(path, f"source_priority: '{kind}' is not one of {', '.join(source_kinds)}")
+        for name in fm.get("artifacts", []):
+            if name not in artifacts:
+                err(path, f"artifacts: unknown artifact '{name}' (see config/storage.md)")
+        terms = {sem for sem, _, _ in L.semesters()}
+        for key in (k for k in fm if k == "publish_artifacts" or k.startswith("publish_artifacts_")):
+            if not isinstance(fm[key], list):
+                err(path, f"{key}: must be a [list] of artifacts")
+                continue
+            for name in fm[key]:
+                if name not in artifacts:
+                    err(path, f"{key}: unknown artifact '{name}' (see config/storage.md)")
+            sem = key[len("publish_artifacts_"):] if key != "publish_artifacts" else None
+            if sem and sem not in terms:
+                warn(path, f"{key}: no schedule for semester '{sem}'")
+        for no, line in enumerate(text.splitlines(), 1):
+            m = re.match(r"^##\s+(.+?)\s*$", line)
+            if m and m[1] not in titles:
+                err(path, f"line {no}: section '{m[1]}' matches no artifact title in config/storage.md")
+    for g in sorted(grades):
+        if str(g) not in owners:
+            err(profiles, f"grade {g} belongs to no band-*.md profile")
+    for g in sorted(grades):
+        if L.publish_artifacts(g, None) is None:
+            err(profiles, f"grade {g}: no profile layer sets publish_artifacts")
+    return band_names
+
+
+def check_headers(artifacts, band_names, grades):
+    path = L.PROFILES / "headers.md"
+    if not path.exists():
+        err(path, "file not found")
+        return
+    text = path.read_text(encoding="utf-8")
+    fm = check_common(path, text, ("values", "all_marker"))
+    every, values = fm.get("all_marker"), set(fm.get("values", []))
+    has_default = False
+    for _, rows in tables(text):
+        for no, c in rows:
+            if len(c) < 3:
+                continue
+            if c[0] != every and c[0] not in band_names and c[0] not in {str(g) for g in grades}:
+                err(path, f"line {no}: unknown parallel '{c[0]}'")
+            if c[1] != every and c[1] not in artifacts:
+                err(path, f"line {no}: unknown artifact '{c[1]}'")
+            for v in c[2:]:
+                if v not in values:
+                    err(path, f"line {no}: value '{v}' is not one of {', '.join(sorted(values))}")
+            has_default = has_default or (c[0] == every and c[1] == every)
+    if not has_default:
+        err(path, "no default row for all parallels and artifacts")
+
+
+def check_drive_copy(path=None):
+    """config/drive-copy.md (scripts/drive_sync.py): fields, a read-me file name and its text in a fenced block."""
+    path = path or DATA / "config/drive-copy.md"
+    if not path.exists():
+        err(path, "file not found")
+        return
+    text = path.read_text(encoding="utf-8")
+    fm = check_common(path, text, ("parent_candidates", "folder", "readme", "skip"))
+    for key in ("parent_candidates", "skip"):
+        if key in fm and not isinstance(fm[key], list):
+            err(path, f"{key} must be a [list]")
+    if fm.get("folder") and ("/" in fm["folder"] or fm["folder"].startswith(".")):
+        err(path, "folder must be a plain folder name")
+    if fm.get("readme") and not re.search(r"^```[a-z]*\n.*?\S.*?^```", text, re.S | re.M):
+        err(path, "no read-me text: put it in a fenced block (```text ... ```)")
+
+
+def check_storage_map(path=None, storage=None, drive=None):
+    """config/storage-map.md: every folder of storage.md and drive-copy.md (and the Drive root) is described.
+
+    A folder counts as described when its path (placeholders {x} written as <x>) appears in backticks
+    in any table cell of the map; a leading ~/ and a trailing / are ignored."""
+    path = path or DATA / "config/storage-map.md"
+    storage = storage or DATA / "config/storage.md"
+    drive = drive or DATA / "config/drive-copy.md"
+    if not path.exists():
+        err(path, "file not found")
+        return
+    text = path.read_text(encoding="utf-8")
+    fm = check_common(path, text, ("verified",))
+    if fm.get("verified") and not is_date(fm["verified"]):
+        err(path, f"front matter: 'verified' is not a YYYY-MM-DD date: {fm['verified']}")
+
+    def norm(p):
+        p = re.sub(r"\{(\w+)\}", r"<\1>", p.strip())
+        return p[2:].strip("/") if p.startswith("~/") else p.strip("/")
+
+    described = {norm(m) for _, rows in tables(text) for _, cells in rows for c in cells
+                 for m in re.findall(r"`([^`]+)`", c)}
+    need = []
+    sfm = L.frontmatter(storage.read_text(encoding="utf-8")) if storage.exists() else {}
+    for key, value in sfm.items():
+        if isinstance(value, str) and key.endswith("_dir"):
+            need.append((storage, key, value))
+        elif isinstance(value, str) and key.endswith("_template"):
+            need.append((storage, key, value.rsplit("/", 1)[0] if "/" in value else ""))
+    dfm = L.frontmatter(drive.read_text(encoding="utf-8")) if drive.exists() else {}
+    for key, value in dfm.items():
+        if isinstance(value, str) and (key == "folder" or key.endswith("_dir")):
+            need.append((drive, key, value))
+    for src, key, value in need:
+        if value and norm(value) not in described:
+            err(path, f"no row for '{key}' of {src.name}: {norm(value)}")
+
+
+def check_classroom():
+    path = DATA / "config/classroom.md"
+    if not path.exists():
+        err(path, "file not found")
+        return
+    text = path.read_text(encoding="utf-8")
+    fm = check_common(path, text, ("os", "primary_os", "ui_language", "any_os"))
+    active = set(fm.get("os", []))
+    if fm.get("primary_os") not in active:
+        err(path, "primary_os is not listed in os")
+    for _, rows in tables(text):
+        for no, c in rows:
+            if len(c) < 3:
+                continue
+            names = {x.strip() for x in c[2].split(",")}
+            if fm.get("any_os") not in names and not names & active:
+                warn(path, f"line {no}: applies to no operating system in use: {c[2]}")
+
+
+def check_menus(path=None):
+    """config/menus.md: programs and systems from classroom.md, a verification date, no duplicate rows."""
+    path = path or DATA / "config/menus.md"
+    if not path.exists():
+        return
+    classroom = (DATA / "config/classroom.md").read_text(encoding="utf-8")
+    cfm = L.frontmatter(classroom)
+    programs = {r[1].lower() for r in L.table_rows(classroom) if len(r) > 1}
+    systems = set(cfm.get("os", [])) | {cfm.get("any_os")}
+    text = path.read_text(encoding="utf-8")
+    check_common(path, text, ("step_separator",))
+    seen = set()
+    for header, rows in tables(text):
+        if len(header) != 5:
+            err(path, f"table must have 5 columns, has {len(header)}")
+            continue
+        for no, c in rows:
+            if len(c) != 5:
+                continue
+            program, os_names, action, steps, verified = c
+            if program.lower() not in programs:
+                err(path, f"line {no}: program '{program}' is not in config/classroom.md")
+            for name in (x.strip() for x in os_names.split(",")):
+                if name not in systems:
+                    warn(path, f"line {no}: operating system '{name}' is not in use (classroom.md os)")
+            if not action or not steps:
+                err(path, f"line {no}: action and steps are required")
+            if verified and (not is_date(verified) or verified > dt.date.today().isoformat()):
+                err(path, f"line {no}: verified must be a past YYYY-MM-DD date (got '{verified}')")
+            key = (program.lower(), os_names, action.lower())
+            if key in seen:
+                err(path, f"line {no}: second row for the same program, system and action")
+            seen.add(key)
+
+
+def check_libreoffice_ui(path=None):
+    """config/libreoffice-ui.md and its reference: language and version of the classroom, the menus.md separator."""
+    path = path or DATA / "config/libreoffice-ui.md"
+    if not path.exists():
+        return
+    text = path.read_text(encoding="utf-8")
+    fm = check_common(path, text, ("program", "version", "ui_language", "reference_dir", "generated"))
+    if not fm:
+        return
+    classroom = (DATA / "config/classroom.md").read_text(encoding="utf-8")
+    cfm = L.frontmatter(classroom)
+    if fm.get("ui_language") != cfm.get("ui_language"):
+        err(path, f"ui_language '{fm.get('ui_language')}' differs from classroom.md '{cfm.get('ui_language')}'")
+    versions = [r[3] for r in L.table_rows(classroom) if len(r) > 3 and r[1] == fm.get("program") and r[3]]
+    if not versions:
+        warn(path, f"program '{fm.get('program')}' has no version in classroom.md")
+    elif not any(str(fm.get("version", "")).startswith(v) for v in versions):
+        warn(path, f"reference is for version {fm.get('version')}, classroom.md has {', '.join(versions)}: "
+                   "rebuild it with scripts/lo_ui.py dump")
+    sep = L.frontmatter((DATA / "config/menus.md").read_text(encoding="utf-8")).get("step_separator")
+    ref = ROOT / str(fm.get("reference_dir", ""))
+    groups = [r[0] for r in L.table_rows(text) if len(r) > 1 and r[0] in LO_UI_GROUPS]
+    for name in ["menus.md"] + [f"dialogs-{g}.md" for g in groups]:
+        f = ref / name
+        if not f.exists():
+            err(path, f"reference file {f.relative_to(ROOT) if f.is_relative_to(ROOT) else f} not found: "
+                      "rebuild it with scripts/lo_ui.py dump")
+            continue
+        rtext = f.read_text(encoding="utf-8")
+        rfm = check_common(f, rtext, ("version", "ui_language", "step_separator"))
+        if rfm and rfm.get("version") != fm.get("version"):
+            err(f, f"version {rfm.get('version')} differs from config/libreoffice-ui.md {fm.get('version')}")
+        if rfm and rfm.get("step_separator") != sep:
+            err(f, "step_separator differs from config/menus.md: rebuild it with scripts/lo_ui.py dump")
+
+
+LO_UI_GROUPS = ("writer", "calc", "impress-draw", "base", "chart", "shared")
+
+
+def check_workbook_topics(parallels):
+    """Parallels that follow the workbook need a workbook topic for every plan lesson (all semesters)."""
+    for par in parallels:
+        grade = int(par.split("-")[1])
+        if L.profile_fields(grade).get("topic_from") != "workbook":
+            continue
+        for plan in sorted((DATA / "thematic-plan").glob(f"*/{par}.md")):
+            check_workbook_plan(plan, grade)
+
+
+def check_workbook_plan(plan, grade):
+    workbook = L.load_workbook(grade)
+    if not workbook:
+        err(plan, f"topic_from: workbook but no curriculum/workbook-grade-{grade:02d}.md")
+        return
+    fm, topics = L.load_plan(plan)
+    for k in sorted(set(topics) - set(workbook)):
+        warn(plan, f"lesson {k}: no topic with this number in the workbook")
+
+
+# ---------- code ----------
+CODE_GLOBS = ("scripts/*.py", "scripts/pre-commit*", "scripts/apps_script/*", "skills/*/scripts/*", "tests/*.py")
+
+
+def code_files():
+    for pattern in CODE_GLOBS:
+        yield from sorted(p for p in ROOT.glob(pattern) if p.is_file())
+
+
+def check_code_ascii():
+    """Code has no Cyrillic or other non-ASCII characters: they go in as \\uXXXX escapes."""
+    for path in code_files():
+        for no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            bad = sorted({c for c in line if ord(c) > 127})
+            if bad:
+                codes = ", ".join(f"\\u{ord(c):04x}" for c in bad)
+                err(path, f"line {no}: non-ASCII characters in code ({codes}); write them as escapes")
+
+
+TEST_NUMBERS = {"questions_lesson": (1, 60), "questions_per_lesson": (1, 20), "choice_share": (0, 100), "choice_options": (2, 6),
+                "hard_share": (0, 100), "points_choice": (0, 12), "points_open": (0, 12), "ai_salt_share": (0, 100)}
+TEST_FLAGS = ("distractors", "noise", "cognitive_noise")
+
+
+def check_test_params():
+    """test_* fields of the profile layers: known names, numbers in range, true/false, salt kinds from config/test-salt.md."""
+    salt_path = DATA / "config/test-salt.md"
+    kinds = {r[0] for r in L.table_rows(salt_path.read_text(encoding="utf-8"))} if salt_path.exists() else set()
+    for path in sorted((DATA / "profiles").glob("*.md")):
+        for key, value in L.frontmatter(path.read_text(encoding="utf-8")).items():
+            if not key.startswith("test_"):
+                continue
+            name = key[len("test_"):]
+            if name in TEST_NUMBERS:
+                lo, hi = TEST_NUMBERS[name]
+                if not (str(value).isdigit() and lo <= int(value) <= hi):
+                    err(path, f"{key} must be a number {lo}..{hi} (got '{value}')")
+            elif name in TEST_FLAGS:
+                if value not in ("true", "false"):
+                    err(path, f"{key} must be true or false (got '{value}')")
+            elif name == "ai_salt":
+                for kind in value if isinstance(value, list) else [value]:
+                    if kind not in kinds:
+                        err(path, f"{key}: unknown kind '{kind}' (see config/test-salt.md)")
+            else:
+                err(path, f"unknown test parameter {key}")
+
+
+JOURNAL_SOURCE_KEYS = ("source_title", "number_row", "date_row", "first_row", "number_col", "name_col", "first_value_col",
+                       "end_marker", "family_fill", "absent", "grade_min", "grade_max", "match_ratio", "part_ratio")
+
+
+def check_journal_source(path=None, mriia=None):
+    """config/journal-source.md (scripts/journal_fill.py): rows, columns, marks, grade range, name similarity;
+    journal_grade_columns in config/mriia.md."""
+    path = path or DATA / "config/journal-source.md"
+    if not path.exists():
+        return
+    fm = check_common(path, path.read_text(encoding="utf-8"), JOURNAL_SOURCE_KEYS)
+    if not fm or any(k not in fm for k in JOURNAL_SOURCE_KEYS):
+        return
+    rows = [fm[k] for k in ("number_row", "date_row", "first_row")]
+    if not all(str(r).isdigit() and int(r) > 0 for r in rows):
+        err(path, "number_row, date_row and first_row must be positive numbers")
+    elif int(fm["first_row"]) <= max(int(fm["number_row"]), int(fm["date_row"])):
+        err(path, "first_row must be below number_row and date_row")
+    for key in ("number_col", "name_col", "first_value_col"):
+        if not re.fullmatch(r"[A-Z]{1,2}", str(fm[key])):
+            err(path, f"{key} must be a column letter (got '{fm[key]}')")
+    absent = fm["absent"] if isinstance(fm["absent"], list) else [fm["absent"]]
+    if not absent or any(not a or a.isdigit() for a in absent):
+        err(path, "absent must list non-numeric marks")
+    lo, hi = str(fm["grade_min"]), str(fm["grade_max"])
+    if not (lo.isdigit() and hi.isdigit() and 0 < int(lo) <= int(hi)):
+        err(path, "grade_min..grade_max must be a range of positive numbers")
+    for key in ("match_ratio", "part_ratio"):
+        try:
+            ok = 0.5 <= float(fm[key]) <= 1
+        except ValueError:
+            ok = False
+        if not ok:
+            err(path, f"{key} must be a number 0.5..1 (got '{fm[key]}')")
+    for key in ("family_fill", "thematic_fill"):
+        if key in fm and not re.fullmatch(r"[0-9A-Fa-f]{8}", str(fm[key])):
+            err(path, f"{key} must be an ARGB colour like FFFFFF00 (got '{fm[key]}')")
+    if re.match(r"^\s*\d+\s*-?\s*\S+\s*$", str(fm.get("title_sheet", ""))):
+        err(path, f"title_sheet '{fm['title_sheet']}' looks like a class sheet name")
+    off = fm.get("grades_off_parallels", [])
+    for x in off if isinstance(off, list) else [off]:
+        if not str(x).isdigit() or not 1 <= int(x) <= 11:
+            err(path, f"grades_off_parallels: '{x}' is not a grade 1..11")
+    book = path.parent / "journal-book.md"
+    if book.exists() and L.frontmatter(book.read_text(encoding="utf-8")).get("source_id") != fm.get("source_id"):
+        warn(path, "source_id differs from config/journal-book.md (the table and its formatting rules are of different files)")
+    mriia = mriia or DATA / "config/mriia.md"
+    mfm = L.frontmatter(mriia.read_text(encoding="utf-8")) if mriia.exists() else {}
+    if not mfm.get("journal_grade_columns"):
+        err(mriia, "front matter: missing 'journal_grade_columns' (needed by config/journal-source.md)")
+    if "export_file" in mfm:  # skill mriia-grades-backup
+        for name in sorted(set(re.findall(r"\{(\w+)\}", mfm["export_file"])) - {"class", "subject", "group"}):
+            err(mriia, f"export_file: unknown placeholder {{{name}}}")
+        if "{class}" not in mfm["export_file"]:
+            err(mriia, "export_file: needs {class} (the class is known by the file name only)")
+        sheets = mfm.get("export_sheets")
+        if not isinstance(sheets, list) or not all(sheets):
+            err(mriia, "front matter: 'export_sheets' must be a list of sheet names")
+    if "journal_thematic_option" in mfm or "journal_thematic_include" in mfm:  # skill mriia-thematic-fill
+        include = mfm.get("journal_thematic_include")
+        option = mfm.get("journal_thematic_option")
+        if not option or (isinstance(option, list) and not all(option)):
+            err(mriia, "front matter: 'journal_thematic_option' must name the option(s) of the new-column dialog")
+        if not isinstance(include, list) or len(include) != 2 or not all(include):
+            err(mriia, "front matter: 'journal_thematic_include' must be a list of 2 names (semester 1, semester 2)")
+        tcols = mfm.get("journal_thematic_columns", [])
+        tcols = tcols if isinstance(tcols, list) else [tcols]
+        both = set(tcols) & set(mfm.get("journal_grade_columns") or [])
+        if both:
+            err(mriia, f"front matter: {sorted(both)} both in 'journal_thematic_columns' and 'journal_grade_columns'")
+
+
+def check_preparation(parallels):
+    artifacts = check_storage()
+    band_names = check_profiles(parallels, artifacts)
+    check_headers(artifacts, band_names or set(), {int(p.split("-")[1]) for p in parallels})
+    check_classroom()
+    check_menus()
+    check_libreoffice_ui()
+    check_test_params()
+    check_journal_source()
+    check_drive_copy()
+    check_storage_map()
+    if not errors:
+        check_workbook_topics(parallels)
+
+
+def main():
+    cfg_path, parallels, config_classes = load_config()
+    check_code_ascii()
+    check_preparation(parallels)
+    schedules = sorted((DATA / "schedule").glob("*.md"))
+    for orphan in sorted(set(p.name for p in L.EXCEPTIONS.glob("*.md")) - set(p.name for p in schedules)):
+        err(L.EXCEPTIONS / orphan, "no schedule file with this name in data/schedule/")
+    if not schedules:
+        err(DATA / "schedule", "no schedule files")
+    for sched in schedules:
+        fm = L.frontmatter(sched.read_text(encoding="utf-8"))
+        cal_fm, semesters = check_calendar(fm.get("school_year", ""))
+        check_schedule(sched, config_classes, semesters)
+        plan_dir = DATA / f"thematic-plan/{sched.stem}"
+        prev_sem = L.previous_semester(sched.stem)
+        plan_counts = {}
+        for par in sorted(set(parallels) - {p.stem for p in plan_dir.glob("grade-*.md")}):
+            warn(plan_dir, f"no thematic plan for {par} in {sched.stem}")
+        for plan in sorted(plan_dir.glob("grade-*.md")):
+            prev = plan_end(DATA / f"thematic-plan/{prev_sem}/{plan.name}") if prev_sem else None
+            pfm, count = check_plan(plan, parallels, prev)
+            for c in pfm.get("classes", []):
+                plan_counts[c] = (plan, count)
+        exc_path = L.EXCEPTIONS / sched.name
+        if exc_path.exists():
+            check_exceptions(exc_path, {**fm, "_times": {int(r[0]): r[1] for r in L.table_rows(sched.read_text(encoding="utf-8")) if r[0].isdigit()}}, config_classes)
+        if errors:
+            continue
+        # cross-check: lessons available by schedule + calendar (+ exceptions) vs lessons in the plan
+        sfm, slots = L.load_schedule(sched)
+        off = L.load_calendar(sfm["school_year"])
+        if exc_path.exists():
+            check_exception_matches(exc_path, sfm, slots, off, sorted(config_classes))
+        for cls, (plan, count) in sorted(plan_counts.items()):
+            have = sum(s.get("covers", 1) for k, _, s in L.class_lessons(cls, sfm, slots, off) if k is not None)
+            if have < count:
+                warn(plan, f"{cls}: {have} lessons in the term, plan has {count} ({count - have} not covered)")
+            elif have > count:
+                warn(plan, f"{cls}: {have} lessons in the term, plan has only {count}")
+    for line in errors:
+        print("ERROR   ", line)
+    for line in warnings:
+        print("WARNING ", line)
+    print(f"{len(errors)} error(s), {len(warnings)} warning(s)")
+    sys.exit(1 if errors else 0)
+
+
+if __name__ == "__main__":
+    main()
