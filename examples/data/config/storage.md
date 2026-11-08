@@ -1,0 +1,54 @@
+---
+root_marker: materials            # коренева папка — та, де є ця підпапка
+root_candidates: ["Library/Mobile Documents/com~apple~CloudDocs/Teaching/ai-teaching-assistant", "mnt/*"]   # шляхи від домашньої папки: Mac, Cowork
+base_dir: "lessons/{semester}/base/grade-{grade}/lesson-{lesson}"   # матеріал уроку, один на паралель
+day_dir: "lessons/{semester}/days/{date}/slot{slots}_grade-{grade}"       # готовий комплект на день
+tests_dir: "lessons/{semester}/base/grade-{grade}/lesson-{lesson}/{test}"   # тест разом із матеріалом уроку: test/ — до уроку, test-unit-N/ — тематичний, у папці останнього уроку теми
+test_key_file: "Відповіді_до_тесту.docx"   # файл відповідей у папці тесту
+test_results_file: "Результати_тесту.xlsx"  # бали й оцінки учнів у папці тесту (лише iCloud)
+slot_separator: "+"               # між номерами уроків у {slots}: slot1+7 — 1-й і 7-й урок
+legacy_slot_separators: ["-"]     # роздільники старих папок: їх знаходять, якщо папки з новою назвою немає
+topic_max: 40                     # скільки символів теми в назві файлу
+materials_dir: materials
+logs_dir: logs
+backup_dir: Backups/ai-teaching-assistant   # резервні копії lessons/ і logs/ (шлях від домашньої папки, поза iCloud)
+reports_dir: reports                # звіти .xlsx (mriia-journal-export)
+mriia_backup_dir: "backups/mriia/{semester}/{date}"   # копії журналів з Мрії (mriia-grades-backup): експорт .xlsx з ПІБ, оцінками й відвідуванням — лише тут, не в репозиторії й не на Google Drive; після кінця навчального року старі — в Кошик (`mriia_backup.py prune`)
+mriia_backup_file: "Журнал_{class}.xlsx"   # файл копії журналу класу в папці дня
+downloads_candidates: ["Downloads", "mnt/Downloads"]   # куди Chrome зберігає завантаження (шляхи від домашньої папки: Mac, Cowork); звідси скрипт забирає експорт
+lists_check_file: "Звірка_груп_Мрія_{date}.docx"   # інструкція адміністратору Мрії зі звірки списків (mriia-student-lists-check), у корені; {date} — день створення, YYYY-MM-DD
+backup_keep: 30                     # скільки останніх копій тримати
+print_per_computer: "кабінет"      # колонка «Друк»: по копії на комп'ютер кабінету (classroom.md computers), один раз на урок паралелі
+print_per_student: "учень"         # колонка «Друк»: по копії на кожного учня класів уроку (teacher.yaml students)
+lesson_plan_template: materials/templates/lesson-notes-template.docx
+plan_template: materials/templates/mriia-plan-template.xlsx   # порожній шаблон КТП з Мрії (data/config/mriia.md)
+plan_dir: "thematic-plan/{semester}"            # заповнені шаблони КТП для імпорту в Мрію
+plan_file: "КТП_{grade}_клас.xlsx"
+updated: 2026-11-28
+---
+
+# Де лежать матеріали
+
+Єдине місце, де задано шаблони шляхів і назви файлів для скриптів. Що це за папки, що в них можна класти і правила для обох сховищ — `data/config/storage-map.md` (кожна папка звідси має там рядок). Усі шляхи — відносно кореневої папки. Копії готових комплектів на Google Drive (для класу й поширення) — `data/config/drive-copy.md`; основне місце лишається тут. Правило назв: папки й робочі файли англійською, файли, які можна поширювати, українською. Зміни діють на нові комплекти; вже створені автоматично не переносяться.
+
+| Артефакт | Назва | Файл | Місце | Друк |
+| --- | --- | --- | --- | --- |
+| day_note | Нотатка на день | 00_day_note.docx | date | |
+| teacher_note | Нотатка для вчителя | 00_teacher_note.docx | day | |
+| sources | Джерела | sources.md | base | |
+| lesson | Матеріал уроку | lesson.md | base | |
+| pack | Паспорт комплекту | pack.md | base | |
+| presentation | Презентація | class/Презентація_{topic}.pptx | day | |
+| flashcards | Флеш-картки | class/Флеш-картки.pptx | day | |
+| print_cards | Паперові картки | class/Паперові_картки.docx | day | |
+| practice | Практичне завдання | class/Практичне_завдання.docx | day | кабінет |
+| practice_key | Відповіді до практичного завдання | teacher/Відповіді_до_практичного_завдання.docx | day | |
+| presenter_notes | Текст для презентера | teacher/Текст_для_презентера.docx | day | |
+| lesson_plan | Конспект уроку | teacher/Конспект_уроку.docx | day | |
+| study_notes | Опорний конспект | mriia/Опорний_конспект.html | day | |
+| homework | Домашнє завдання | mriia/ДЗ_опис.txt | day | |
+| homework_file | Файл до домашнього завдання | mriia/Домашнє_завдання.docx | day | |
+| assessment | Тематична робота | class/Тематична_робота.docx | day | учень |
+| assessment_key | Відповіді до тематичної роботи | teacher/Відповіді_до_тематичної_роботи.docx | day | |
+| gforms_test | Тест у Google Forms |  |  | |
+| print_lesson | Друк до уроку | 00_Друк.pdf | day |  |
