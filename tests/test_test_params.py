@@ -1,0 +1,63 @@
+"""Test parameters in the profiles: layering, validation, salt catalog."""
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
+import profiles as P  # noqa: E402
+import validate as V  # noqa: E402
+
+
+class Layers(unittest.TestCase):
+    def test_more_specific_layer_wins(self):
+        primary, junior, senior = (P.resolve(g)["test"] for g in ("4", "5", "9"))
+        self.assertEqual((primary["questions_lesson"], primary["choice_share"], primary["ai_salt"]), ("10", "100", []))
+        self.assertEqual((junior["questions_lesson"], junior["choice_share"], junior["cognitive_noise"], junior["ai_salt"]),
+                         ("10", "100", "false", []))
+        self.assertEqual(senior["ai_salt"], ["marked_trap", "detail_dependency", "false_premise"])
+
+    def test_every_grade_has_every_parameter(self):
+        names = set(V.TEST_NUMBERS) | set(V.TEST_FLAGS) | {"ai_salt"}
+        for g in ("3", "4", "5", "6", "9", "11"):
+            self.assertEqual(set(P.resolve(g)["test"]), names, g)
+
+
+class Validation(unittest.TestCase):
+    def setUp(self):
+        V.errors.clear()
+        self.tmp = Path(tempfile.mkdtemp())
+        shutil.copytree(V.DATA / "profiles", self.tmp / "profiles")
+        shutil.copytree(V.DATA / "config", self.tmp / "config")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def check(self, old, new):
+        p = self.tmp / "profiles/common.md"
+        p.write_text(p.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+        with mock.patch.object(V, "DATA", self.tmp):
+            V.check_test_params()
+        return " ".join(V.errors)
+
+    def test_example_profiles_are_valid(self):
+        self.assertEqual(self.check("", ""), "")
+
+    def test_number_out_of_range(self):
+        self.assertIn("test_choice_share must be a number 0..100", self.check("test_choice_share: 30", "test_choice_share: 130"))
+
+    def test_flag(self):
+        self.assertIn("test_noise must be true or false", self.check("test_noise: true", "test_noise: yes"))
+
+    def test_unknown_salt_and_parameter(self):
+        text = self.check("false_premise]", "false_premise, magic]")
+        self.assertIn("unknown kind 'magic'", text)
+        self.assertIn("unknown test parameter test_colour", self.check("general_section", "test_colour: red\ngeneral_section"))
+
+
+if __name__ == "__main__":
+    unittest.main()
