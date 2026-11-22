@@ -1,0 +1,366 @@
+"""Tests for scripts/gforms.py with Google answers faked: no network, no real forms."""
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
+import gforms as G  # noqa: E402
+import quiz as Q  # noqa: E402
+
+SEM = "2026-27-s1"
+
+
+def make_test(b):
+    qs = []
+    for n in range(1, b["counts"]["total"] + 1):
+        choice = n <= b["counts"]["choice"]
+        q = {"n": n, "lesson": b["number"], "type": "choice" if choice else "open", "level": "hard" if n <= b["counts"]["hard"] else "easy",
+             "points": b["points"]["choice" if choice else "open"], "salt": None, "text": f"Question {n}"}
+        if choice:
+            q.update(options=[f"o{n}.{i}" for i in range(b["params"]["choice_options"])], answer=2)
+        else:
+            q.update(answer="a", criteria="c")
+        qs.append(q)
+    return {"grade": b["grade"], "kind": b["kind"], "number": b["number"], "title": "T", "sections": [{"title": "", "questions": qs}]}
+
+
+class Requests(unittest.TestCase):
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, {"ATA_LIB": tempfile.mkdtemp()})
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+
+    def test_quiz_with_name_field_points_answers(self):
+        b = Q.brief("9", "lesson", 15, SEM)
+        reqs = G.form_requests(make_test(b), b)
+        self.assertEqual(reqs[0]["updateSettings"]["settings"]["quizSettings"]["isQuiz"], True)
+        self.assertEqual(reqs[0]["updateSettings"]["settings"]["emailCollectionType"], "DO_NOT_COLLECT")
+        self.assertEqual(reqs[0]["updateSettings"]["updateMask"], "quizSettings.isQuiz,emailCollectionType")
+        items = [r["createItem"]["item"] for r in reqs[1:]]
+        self.assertEqual(len(items), 17)                       # name field, section break, 15 questions
+        self.assertTrue(items[0]["questionItem"]["question"]["required"])
+        self.assertNotIn("grading", items[0]["questionItem"]["question"])
+        self.assertIn("pageBreakItem", items[1])                # the name field alone: shuffling is within a section
+        choice = items[2]["questionItem"]["question"]
+        self.assertTrue(choice["choiceQuestion"]["shuffle"])
+        self.assertEqual(choice["grading"]["correctAnswers"]["answers"], [{"value": "o1.2"}])
+        self.assertEqual(items[2]["title"], "Question 1")         # no numbers: the order may be shuffled
+        open_q = items[-1]["questionItem"]["question"]
+        self.assertEqual(open_q["textQuestion"], {"paragraph": True})
+        self.assertEqual(items[0]["questionItem"]["question"]["textQuestion"], {"paragraph": False})
+        self.assertEqual(open_q["grading"], {"pointValue": 2})
+        self.assertEqual([r["createItem"]["location"]["index"] for r in reqs[1:]], list(range(17)))
+
+    def test_sections_become_page_breaks(self):
+        b = Q.brief("9", "lesson", 15, SEM)
+        t = make_test(b)
+        qs = t["sections"][0]["questions"]
+        t["sections"] = [{"title": "A", "questions": qs[:7]}, {"title": "B", "questions": qs[7:]}]
+        items = [r["createItem"]["item"] for r in G.form_requests(t, b)[1:]]
+        self.assertEqual([i["title"] for i in items if "pageBreakItem" in i], ["A", "B"])
+        self.assertIn("pageBreakItem", items[1])
+
+
+class Token(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        creds = {"installed": {"client_id": "id", "client_secret": "s", "auth_uri": "https://a", "token_uri": "https://t"}}
+        (self.dir / "credentials.json").write_text(json.dumps(creds))
+        self.patches = [mock.patch.object(G, "CONFIG", self.dir), mock.patch.object(G, "CREDENTIALS", self.dir / "credentials.json"),
+                        mock.patch.object(G, "TOKEN", self.dir / "token.json")]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+
+    def test_not_signed_in(self):
+        with self.assertRaises(G.AuthError):
+            G.access_token()
+
+    def test_no_client_is_no_sign_in(self):
+        (self.dir / "credentials.json").unlink()
+        with self.assertRaises(G.NoSignIn):
+            G.client()
+
+    def test_no_sign_in_prints_mac_command(self):
+        lib = Path(tempfile.mkdtemp())
+        test = lib / "lessons" / SEM / "base" / "grade-05" / "lesson-10" / "test-unit-2" / "test.json"
+        test.parent.mkdir(parents=True)
+        test.write_text("{}", encoding="utf-8")
+        (test.parent / G.FORM_FILE).write_text(json.dumps({"formId": "F1"}), encoding="utf-8")
+        argv = ["gforms.py", "responses", str(test)]
+        with mock.patch.dict(os.environ, {"ATA_LIB": str(lib)}), mock.patch.object(sys, "argv", argv), \
+                self.assertRaises(SystemExit) as cm:
+            G.main()
+        msg = str(cm.exception.code)
+        self.assertIn("Not signed in", msg)
+        self.assertIn(f'cd {G.MAC_REPO} && python3 scripts/gforms.py responses '
+                      f'"$(python3 scripts/profiles.py root)/lessons/{SEM}/base/grade-05/lesson-10/test-unit-2/test.json"', msg)
+
+    def test_mac_command_keeps_flags_and_outside_paths(self):
+        with mock.patch.object(G.P, "find_root", return_value=None):
+            self.assertEqual(G.mac_command(["create", "/x/test.json", "--replace"]),
+                             f'cd {G.MAC_REPO} && python3 scripts/gforms.py create "/x/test.json" --replace')
+
+    def test_valid_token_used_as_is(self):
+        G.save_token({"access_token": "A", "refresh_token": "R", "expires_at": time.time() + 600})
+        with mock.patch.object(G, "post_form") as post:
+            self.assertEqual(G.access_token(), "A")
+        post.assert_not_called()
+
+    def test_expired_token_refreshed_and_saved(self):
+        G.save_token({"access_token": "old", "refresh_token": "R", "expires_at": time.time() - 1})
+        with mock.patch.object(G, "post_form", return_value={"access_token": "new", "expires_in": 3600}) as post:
+            self.assertEqual(G.access_token(), "new")
+        self.assertEqual(post.call_args[0][1]["grant_type"], "refresh_token")
+        self.assertEqual(json.loads((self.dir / "token.json").read_text())["access_token"], "new")
+        self.assertEqual(oct((self.dir / "token.json").stat().st_mode & 0o777), "0o600")
+
+    def test_pkce_challenge(self):
+        import base64
+        import hashlib
+        verifier, challenge = G.pkce()
+        expected = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+        self.assertEqual(challenge, expected)
+        self.assertGreaterEqual(len(verifier), 43)
+
+
+class Settings(unittest.TestCase):
+    """Form settings through the Apps Script API, with Google faked."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.patches = [mock.patch.object(G, "CONFIG", self.dir), mock.patch.object(G, "TOKEN", self.dir / "token.json"),
+                        mock.patch.object(G, "APPS_SCRIPT", self.dir / "apps_script.json")]
+        for p in self.patches:
+            p.start()
+        G.save_token({"access_token": "A", "refresh_token": "R", "expires_at": time.time() + 600, "scope": " ".join(G.SCOPES)})
+        G.remember_deployment("AKfycb" + "x" * 30)
+        self.calls = []
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+
+    def ok(self, **over):
+        result = {"version": G.script_version(), "isQuiz": True, "shuffleQuestions": True, "allowResponseEdits": False,
+                  "respondAgainLink": False, "collectsEmail": False, "limitOneResponse": False, **over}
+        return lambda method, url, body=None: self.calls.append((method, url, body)) or {"done": True, "response": {"result": result}}
+
+    def test_script_version_read_from_source(self):
+        self.assertIsInstance(G.script_version(), int)
+
+    def test_applied(self):
+        with mock.patch.object(G, "api", side_effect=self.ok()):
+            st = G.apply_settings("F1")
+        self.assertEqual(st["state"], "applied")
+        self.assertNotIn("outdated", st)
+        method, url, body = self.calls[0]
+        self.assertEqual(url, f"{G.SCRIPT_API}/AKfycb{'x' * 30}:run")
+        self.assertEqual(body, {"function": "applyFormSettings", "parameters": ["F1"], "devMode": True})
+
+    def test_setting_not_taken_is_failure(self):
+        with mock.patch.object(G, "api", side_effect=self.ok(allowResponseEdits=True)):
+            st = G.apply_settings("F1")
+        self.assertEqual((st["state"], st["reason"]), ("failed", "not set: allowResponseEdits"))
+
+    def test_sign_in_still_needed_is_failure(self):
+        with mock.patch.object(G, "api", side_effect=self.ok(collectsEmail=True, limitOneResponse=True)):
+            st = G.apply_settings("F1")
+        self.assertEqual((st["state"], st["reason"]), ("failed", "not set: collectsEmail, limitOneResponse"))
+
+    def test_older_project_without_new_checks_is_failure(self):
+        result = {"version": 1, "shuffleQuestions": True, "allowResponseEdits": False, "respondAgainLink": False}
+        with mock.patch.object(G, "api", return_value={"response": {"result": result}}):
+            st = G.apply_settings("F1")
+        self.assertEqual(st["state"], "failed")
+        self.assertIn("outdated", st)
+
+    def test_outdated_project_reported(self):
+        with mock.patch.object(G, "api", side_effect=self.ok(version=0)):
+            st = G.apply_settings("F1")
+        self.assertEqual(st["state"], "applied")
+        self.assertIn("form_settings.gs", st["outdated"])
+
+    def test_script_error_is_failure(self):
+        err = {"error": {"code": 3, "details": [{"errorMessage": "No item with the given ID could be found"}]}}
+        with mock.patch.object(G, "api", return_value=err):
+            st = G.apply_settings("F1")
+        self.assertEqual(st["state"], "failed")
+        self.assertIn("No item with the given ID", st["reason"])
+
+    def test_no_deployment_is_manual(self):
+        (self.dir / "apps_script.json").unlink()
+        with mock.patch.object(G, "api") as api:
+            st = G.apply_settings("F1")
+        self.assertEqual(st["state"], "manual")
+        api.assert_not_called()
+
+    def test_old_sign_in_without_scope(self):
+        G.save_token({"access_token": "A", "refresh_token": "R", "expires_at": time.time() + 600, "scope": G.SCOPES[0]})
+        with mock.patch.object(G, "api") as api:
+            st = G.apply_settings("F1")
+        self.assertEqual(st["state"], "failed")
+        self.assertIn("gforms.py login", st["reason"])
+        api.assert_not_called()
+
+    def test_bad_deployment_id_refused(self):
+        with self.assertRaises(SystemExit):
+            G.remember_deployment("not an id")
+        self.assertEqual(oct((self.dir / "apps_script.json").stat().st_mode & 0o777), "0o600")
+
+    def form(self, items):
+        def fake(method, url, body=None):
+            self.calls.append((method, url, body))
+            return {"items": items} if method == "GET" else {}
+        return fake
+
+    def test_name_section_added_to_older_form(self):
+        name = G.Q.labels().get("form_name_question", "Name")
+        with mock.patch.object(G, "api", side_effect=self.form([{"title": name}, {"title": "Q1", "questionItem": {}}])):
+            self.assertTrue(G.ensure_name_section("F1"))
+        self.assertEqual(self.calls[-1][2]["requests"][0]["createItem"]["location"], {"index": 1})
+
+    def test_name_section_kept(self):
+        with mock.patch.object(G, "api", side_effect=self.form([{"title": "x"}, {"pageBreakItem": {}}])):
+            self.assertFalse(G.ensure_name_section("F1"))
+        self.assertEqual([c[0] for c in self.calls], ["GET"])
+
+    def test_unknown_first_item_refused(self):
+        with mock.patch.object(G, "api", side_effect=self.form([{"title": "Something else"}, {"questionItem": {}}])), \
+                self.assertRaises(G.AuthError):
+            G.ensure_name_section("F1")
+
+
+class Create(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.env = mock.patch.dict(os.environ, {"ATA_LIB": str(self.root)})
+        self.env.start()
+        self.script = mock.patch.object(G, "APPS_SCRIPT", self.root / "no-apps-script.json")
+        self.script.start()
+        self.registry = self.root / "registry"
+        self.registry.mkdir()
+        (self.registry / f"{SEM}.md").write_text('---\nstate_created: "x-created"\n---\n\n| a |\n| --- |\n', encoding="utf-8")
+        self.reg = mock.patch.object(G, "REGISTRY", self.registry)
+        self.reg.start()
+        self.b = Q.brief("6", "lesson", 10, SEM)
+        Path(self.b["dir"]).mkdir(parents=True)
+        self.path = Path(self.b["files"]["test"])
+        self.path.write_text(json.dumps(make_test(self.b)), encoding="utf-8")
+
+    def tearDown(self):
+        self.script.stop()
+        self.reg.stop()
+        self.env.stop()
+
+    def fake_api(self, method, url, body=None):
+        self.calls.append((method, url.split("forms/")[-1] if "forms/" in url else "forms", body))
+        if method == "POST" and url == G.API:
+            return {"formId": self.form_id}
+        if method == "GET":
+            items = [{"title": f"Question {n}", "questionItem": {"question": {"questionId": f"q{n}"}}} for n in range(1, 11)]
+            return {"formId": self.form_id, "responderUri": "https://docs.google.com/forms/d/e/X/viewform", "items": [{}] + items}
+        return {}
+
+    form_id = "F1"
+
+    def test_create_publish_record(self):
+        self.calls = []
+        with mock.patch.object(G, "api", side_effect=self.fake_api):
+            info = G.create(str(self.path))
+        self.assertEqual([c[:2] for c in self.calls], [("POST", "forms"), ("POST", "F1:batchUpdate"), ("POST", "F1:setPublishSettings"), ("GET", "F1")])
+        self.assertEqual(info["settings"]["state"], "manual")   # no Apps Script deployment here: still made and published
+        self.assertTrue(self.calls[2][2]["publishSettings"]["publishState"]["isPublished"])
+        self.assertEqual(json.loads((self.path.parent / G.FORM_FILE).read_text())["formId"], "F1")
+        row = (self.registry / f"{SEM}.md").read_text(encoding="utf-8").splitlines()[-1]
+        self.assertIn("| 6/lesson-10 |", row)
+        self.assertIn("| F1 | https://docs.google.com/forms/d/e/X/viewform | x-created |", row)
+        self.assertEqual(info["items"], 11)
+        self.assertEqual(info["questions"]["q3"], 3)
+        with mock.patch.object(G, "api", side_effect=self.fake_api), self.assertRaises(SystemExit):
+            G.create(str(self.path))  # a second form for the same test is refused without --replace
+
+    def test_settings_before_publishing(self):
+        self.calls = []
+        applied = {"state": "applied"}
+        with mock.patch.object(G, "api", side_effect=self.fake_api), \
+                mock.patch.object(G, "apply_settings", side_effect=lambda f: self.calls.append(("SCRIPT", f, None)) or applied):
+            info = G.create(str(self.path))
+        self.assertEqual([c[:2] for c in self.calls][1:3], [("POST", "F1:batchUpdate"), ("SCRIPT", "F1")])
+        self.assertEqual(json.loads((self.path.parent / G.FORM_FILE).read_text())["settings"], applied)
+        self.assertEqual(info["settings"], applied)
+
+    def test_replace_rewrites_form_and_row(self):
+        self.calls = []
+        with mock.patch.object(G, "api", side_effect=self.fake_api):
+            G.create(str(self.path))
+            self.form_id = "F2"
+            info = G.create(str(self.path), replace=True)
+        self.assertEqual(info["replaces"], "F1")
+        self.assertEqual(json.loads((self.path.parent / G.FORM_FILE).read_text())["formId"], "F2")
+        rows = [r for r in (self.registry / f"{SEM}.md").read_text(encoding="utf-8").splitlines() if r.startswith("| 6/lesson-10 |")]
+        self.assertEqual(len(rows), 1)
+        self.assertIn("| F2 |", rows[0])
+
+    def drive(self):
+        """Fake Drive for Desktop: <home>/My Drive/Teaching/<root>; returns (home, my_drive, root)."""
+        home = Path(tempfile.mkdtemp())
+        my_drive = home / "My Drive"
+        root = my_drive / "Teaching" / "classroom"
+        root.mkdir(parents=True)
+        (self.path.parent / G.FORM_FILE).write_text(json.dumps({"formId": "F1"}), encoding="utf-8")
+        return home, my_drive, root
+
+    def stub(self, folder, form_id="F1", name="Form.gform"):
+        (folder / name).write_text(json.dumps({"doc_id": form_id}), encoding="utf-8")
+
+    def test_file_moves_form_from_my_drive_root(self):
+        home, my_drive, root = self.drive()
+        self.stub(my_drive, "OTHER", "Other.gform")
+        self.stub(my_drive)
+        state, dest = G.file_form(str(self.path), wait=0, root=root, home=home)
+        self.assertEqual(state, "moved")
+        self.assertEqual(dest, root / "forms" / SEM / "grade-06" / "Form.gform")
+        self.assertTrue(dest.exists())
+        self.assertFalse((my_drive / "Form.gform").exists())
+        self.assertTrue((my_drive / "Other.gform").exists())   # another form is left alone
+        self.assertEqual(G.file_form(str(self.path), wait=0, root=root, home=home), ("in-place", dest.parent))
+
+    def test_file_waits_and_reports_not_found(self):
+        home, my_drive, root = self.drive()
+        with mock.patch.object(G, "DRIVE_POLL", 0):
+            state, path = G.file_form(str(self.path), wait=0, root=root, home=home)
+        self.assertEqual((state, path), ("not-found", root / "forms" / SEM / "grade-06"))
+        self.assertFalse(path.exists())   # no empty folder left behind
+
+    def test_file_never_looks_above_home(self):
+        home, my_drive, root = self.drive()
+        self.stub(home.parent, name=f"{home.name}-outside.gform")
+        try:
+            self.assertEqual(G.file_form(str(self.path), wait=0, root=root, home=home)[0], "not-found")
+        finally:
+            (home.parent / f"{home.name}-outside.gform").unlink()
+
+    def test_invalid_test_refused(self):
+        t = make_test(self.b)
+        t["sections"][0]["questions"].pop()
+        self.path.write_text(json.dumps(t), encoding="utf-8")
+        with mock.patch.object(G, "api") as api, self.assertRaises(SystemExit):
+            G.create(str(self.path))
+        api.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

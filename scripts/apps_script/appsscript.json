@@ -1,0 +1,7 @@
+{
+  "timeZone": "Europe/Kyiv",
+  "exceptionLogging": "STACKDRIVER",
+  "runtimeVersion": "V8",
+  "oauthScopes": ["https://www.googleapis.com/auth/forms"],
+  "executionApi": {"access": "MYSELF"}
+}
