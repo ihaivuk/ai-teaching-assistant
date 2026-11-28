@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Check the skills and pack them into a plugin file for Claude (Cowork / claude.ai).
+
+Usage:
+  python3 scripts/build_plugin.py            # check, then write dist/<name>.plugin
+  python3 scripts/build_plugin.py --check    # check only
+
+The plugin holds .claude-plugin/plugin.json and skills/ only: data, scripts and
+materials stay in the repository and in iCloud, the skills find them at run time.
+Checks: manifest name and semver version; every skills/<dir>/SKILL.md has front
+matter with name == <dir> (kebab-case), a description of at most 1024 characters
+and a semver version. Exit code 1 if a check fails.
+"""
+import json
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MANIFEST = ROOT / ".claude-plugin/plugin.json"
+SKILLS = ROOT / "skills"
+DIST = ROOT / "dist"
+KEBAB = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
+SKIP = {".DS_Store", "__pycache__", "node_modules", "evals"}  # evals: test prompts stay in the repository
+DESCRIPTION_MAX = 1024
+
+
+def front_matter(path):
+    """Flat front matter of a SKILL.md (quoted values unquoted)."""
+    m = re.match(r"^---\n(.*?)\n---\n", path.read_text(encoding="utf-8"), re.S)
+    if not m:
+        return None
+    fm = {}
+    for line in m[1].splitlines():
+        if ":" in line and not line.startswith(" "):
+            key, value = line.split(":", 1)
+            fm[key.strip()] = value.strip().strip('"')
+    return fm
+
+
+def check():
+    """(manifest, [(skill, version)], [problems])."""
+    problems = []
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    if not KEBAB.match(manifest.get("name", "")):
+        problems.append(f"{MANIFEST.relative_to(ROOT)}: name must be kebab-case")
+    if not SEMVER.match(manifest.get("version", "")):
+        problems.append(f"{MANIFEST.relative_to(ROOT)}: version must be MAJOR.MINOR.PATCH")
+    skills = []
+    for d in sorted(p for p in SKILLS.iterdir() if p.is_dir()):
+        path = d / "SKILL.md"
+        where = str(path.relative_to(ROOT))
+        fm = front_matter(path) if path.exists() else None
+        if fm is None:
+            problems.append(f"{where}: missing file or front matter")
+            continue
+        if fm.get("name") != d.name or not KEBAB.match(d.name):
+            problems.append(f"{where}: name '{fm.get('name')}' must equal the folder name in kebab-case")
+        if not fm.get("description"):
+            problems.append(f"{where}: no description")
+        elif len(fm["description"]) > DESCRIPTION_MAX:
+            problems.append(f"{where}: description longer than {DESCRIPTION_MAX} characters")
+        if not SEMVER.match(fm.get("version", "")):
+            problems.append(f"{where}: version must be MAJOR.MINOR.PATCH")
+        skills.append((d.name, fm.get("version")))
+    if not skills:
+        problems.append("no skills found")
+    return manifest, skills, problems
+
+
+def files():
+    """Files that go into the plugin, as (path on disk, path in the archive)."""
+    yield MANIFEST, ".claude-plugin/plugin.json"
+    for p in sorted(SKILLS.rglob("*")):
+        if p.is_file() and not SKIP & set(p.relative_to(SKILLS).parts):
+            yield p, str(p.relative_to(ROOT))
+
+
+def build(manifest):
+    DIST.mkdir(exist_ok=True)
+    out = DIST / f"{manifest['name']}.plugin"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for path, arc in files():
+            z.write(path, arc)
+    return out
+
+
+def main():
+    manifest, skills, problems = check()
+    print(f"{manifest.get('name')} {manifest.get('version')}")
+    for name, version in skills:
+        print(f"  {name:<28} {version}")
+    for p in problems:
+        print("ERROR", p)
+    if problems:
+        sys.exit(1)
+    if "--check" not in sys.argv:
+        out = build(manifest)
+        count = len(zipfile.ZipFile(out).namelist())
+        print(f"Wrote {out.relative_to(ROOT)} ({count} files, {out.stat().st_size // 1024} KB)")
+
+
+if __name__ == "__main__":
+    main()
