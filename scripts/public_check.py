@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Finds the teacher's private data in what goes to the public code repository.
+
+Usage:
+  python3 scripts/public_check.py              # files tracked by git in the code repository
+  python3 scripts/public_check.py --staged     # files staged for the next commit (pre-commit hook)
+  python3 scripts/public_check.py --stdin      # any text stream, e.g. git log -p --all | ...
+  python3 scripts/public_check.py FILE...      # given files
+
+The code repository is public; the teacher's data/ is a separate private repository and
+is never checked here. Two kinds of findings:
+- general patterns: e-mail addresses, Google file IDs, Google Forms, Sheets and Meet links
+  (made-up ones in examples/ and tests are allowed: see ALLOWED; so is the commit author's
+  e-mail from git config user.email, which is public in the commits anyway);
+- exact values from the teacher's data/ when it is there: the teacher's name, Mriia IDs,
+  the grades table ID, form IDs and links, the Meet link, the AI salt texts, the bell times.
+A line with the mark "public-check: fake" is skipped: made-up values in the tests of this script.
+Exit code 1 when anything is found.
+"""
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+PRIVATE = REPO / "data"  # the real data/, never ATA_DATA: tests point that at examples/data
+
+EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+FAKE_MARK = "public-check: fake"  # a line with this mark holds made-up values on purpose (tests of this script)
+GOOGLE_ID = re.compile(r"(?<![A-Za-z0-9_-])1[A-Za-z0-9_-]{32,43}(?![A-Za-z0-9_-])")
+LINKS = (
+    ("Google Forms link", re.compile(r"docs\.google\.com/forms/d/(?:e/)?[A-Za-z0-9_-]{8,}|forms\.gle/[A-Za-z0-9]+")),
+    ("Google Sheets link", re.compile(r"docs\.google\.com/spreadsheets/d/[A-Za-z0-9_-]{8,}")),
+    ("Google Meet link", re.compile(r"meet\.google\.com/[a-z]{3}-[a-z]{4}-[a-z]{3}")),
+)
+ALLOWED = (
+    re.compile(r"noreply@anthropic\.com|@users\.noreply\.github\.com|@example\.(?:com|org)"),
+    re.compile(r"docs\.google\.com/forms/d/(?:e/)?(?:EXAMPLE|X)\b"),
+    re.compile(r"meet\.google\.com/(?:abc-defg-hij|aaa-bbbb-ccc)"),
+)
+SKIP_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".pdf", ".zip", ".plugin", ".xlsx", ".docx", ".pptx")
+
+
+def author_email():
+    r = subprocess.run(["git", "-C", str(REPO), "config", "user.email"], capture_output=True, text=True)
+    return r.stdout.strip()
+
+
+def allowed(text, author=""):
+    return (author and text == author) or any(a.search(text) for a in ALLOWED)
+
+
+def mixed(token):
+    """A Google ID has upper and lower case letters and digits; hashes and words do not."""
+    return any(c.isupper() for c in token) and any(c.islower() for c in token) and any(c.isdigit() for c in token)
+
+
+def front(text, key):
+    m = re.search(rf"^{key}:\s*(.+?)\s*(?:#.*)?$", text, re.M)
+    return m[1].strip().strip("\"'") if m else ""
+
+
+def table_cells(text):
+    for line in text.splitlines():
+        if line.startswith("|") and not re.match(r"^\|\s*-", line):
+            yield [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def private_values(data=PRIVATE):
+    """[(label, exact text)] taken from the teacher's data folder; [] without it."""
+    found = []
+
+    def add(label, value):
+        value = value.strip()
+        if value and (label, value) not in found:
+            found.append((label, value))
+
+    teacher = data / "config" / "teacher.yaml"
+    if teacher.exists():
+        t = teacher.read_text(encoding="utf-8")
+        name = front(t, "teacher")
+        add("teacher's name", name)
+        if name.split():
+            add("teacher's surname", name.split()[0])
+        add("Meet link", front(t, "online_lesson_link"))
+        for v in re.findall(r"mriia_epy_id:\s*(\d+)", t):
+            add("Mriia journal ID", v)
+        for v in re.findall(r"mriia_class_id:\s*(\d+)", t):
+            for form in (f"classId={v}", f"class_id: {v}", f"classId: {v}"):
+                add("Mriia class ID", form)
+    for f in ("journal-source.md", "journal-book.md"):
+        p = data / "config" / f
+        if p.exists():
+            add("grades table ID", front(p.read_text(encoding="utf-8"), "source_id"))
+    for p in sorted((data / "tests").glob("*.md")):
+        text = p.read_text(encoding="utf-8")
+        for token in re.findall(r"[A-Za-z0-9_-]{25,}", text):
+            add("test form ID", token)
+        for url in re.findall(r"https?://[^\s|)`]+", text):
+            add("test form link", url)
+    salt = data / "config" / "test-salt.md"
+    if salt.exists():
+        for cells in table_cells(salt.read_text(encoding="utf-8")):
+            for cell in cells[2:]:
+                if len(cell) >= 25:
+                    add("AI salt text", cell)
+    for p in sorted((data / "schedule").glob("*.md")):
+        for start, end in re.findall(r"(\d\d:\d\d)\s*[\u2013-]\s*(\d\d:\d\d)", p.read_text(encoding="utf-8")):
+            for sep in ("\u2013", "-", "\\u2013"):
+                add("real bell time", f"{start}{sep}{end}")
+    return found
+
+
+def scan(text, where, values, author=""):
+    """[(where, line number, what, excerpt)] in one text."""
+    out = []
+    numbers = [v for label, v in values if v.isdigit()]
+    others = [(label, v) for label, v in values if not v.isdigit()]
+    for no, line in enumerate(text.splitlines(), 1):
+        if FAKE_MARK in line:
+            continue
+        hits = []
+        for m in EMAIL.finditer(line):
+            if not allowed(m[0], author):
+                hits.append(("e-mail address", m[0]))
+        for m in GOOGLE_ID.finditer(line):
+            if mixed(m[0]) and not allowed(line):
+                hits.append(("Google file ID", m[0]))
+        for label, rx in LINKS:
+            for m in rx.finditer(line):
+                if not allowed(m[0]):
+                    hits.append((label, m[0]))
+        for label, v in others:
+            if v in line:
+                hits.append((label, v))
+        for v in numbers:
+            if re.search(rf"(?<![\w.]){v}(?![\w.])", line):
+                hits.append(("Mriia journal ID", v))
+        for what, value in hits:
+            out.append((where, no, what, value[:60]))
+    return out
+
+
+def tracked(staged=False):
+    cmd = ["git", "-C", str(REPO), "diff", "--cached", "--name-only", "--diff-filter=ACMR"] if staged else \
+          ["git", "-C", str(REPO), "ls-files"]
+    names = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout.splitlines()
+    return [REPO / n for n in names if not n.startswith("data/")]
+
+
+def read(path, staged=False):
+    if staged:
+        rel = path.relative_to(REPO).as_posix()
+        r = subprocess.run(["git", "-C", str(REPO), "show", f":{rel}"], capture_output=True)
+        data = r.stdout
+    else:
+        data = path.read_bytes()
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def stream_scan(text, values, author=""):
+    """git log -p: findings are reported with the commit and the file they are in."""
+    out, commit, path, start = [], "", "", 0
+    lines = text.splitlines()
+    for i, line in enumerate(lines + ["commit END"]):
+        if line.startswith("commit ") or line.startswith("+++ ") or i == len(lines):
+            chunk = "\n".join(lines[start:i])
+            where = " ".join(x for x in (commit[:10], path) if x) or "stdin"
+            for _, no, what, value in scan(chunk, where, values, author):
+                out.append((where, start + no, what, value))
+            start = i
+            if line.startswith("commit "):
+                commit, path = line.split()[1], ""
+            elif line.startswith("+++ "):
+                path = line[4:].removeprefix("b/")
+    return out
+
+
+def main(argv):
+    values, author = private_values(), author_email()
+    if "--stdin" in argv:
+        findings = stream_scan(sys.stdin.read(), values, author)
+    else:
+        staged = "--staged" in argv
+        files = [Path(a).resolve() for a in argv if not a.startswith("--")] or tracked(staged)
+        findings = []
+        for f in files:
+            if f.suffix.lower() in SKIP_SUFFIXES or (not staged and not f.is_file()):
+                continue
+            text = read(f, staged)
+            if text is not None:
+                rel = f.relative_to(REPO) if f.is_relative_to(REPO) else f
+                findings += scan(text, str(rel), values, author)
+    for where, no, what, value in findings:
+        print(f"{where}:{no}: {what}: {value}")
+    source = "with the teacher's data/" if values else "without data/ (general patterns only)"
+    print(f"{len(findings)} finding(s), checked {source}")
+    return 1 if findings else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

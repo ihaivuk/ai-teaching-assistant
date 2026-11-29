@@ -1,0 +1,8 @@
+#!/bin/sh
+# Git pre-commit hook of the code repository: no broken data, failing tests or private data.
+# Install (run yourself): cp scripts/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+# The teacher's data/ (a separate private repository) is validated when it is there;
+# the tests run on examples/data; public_check.py finds private values in the staged files.
+if [ -d data ]; then python3 scripts/validate.py || exit 1; fi
+python3 -m unittest discover -s tests -q || exit 1
+python3 scripts/public_check.py --staged

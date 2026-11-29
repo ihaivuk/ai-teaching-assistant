@@ -1,0 +1,6 @@
+#!/bin/sh
+# Git pre-commit hook of the private data repository cloned into data/ of the code repository.
+# Install (run yourself, from the code repository):
+#   cp scripts/pre-commit-data data/.git/hooks/pre-commit && chmod +x data/.git/hooks/pre-commit
+# Git runs the hook in data/: the code is one level up.
+cd .. && python3 scripts/validate.py
