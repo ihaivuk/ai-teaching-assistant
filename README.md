@@ -1,5 +1,7 @@
 # ai-teaching-assistant
 
+*Replacing myself as a teacher with AI*
+
 Claude skills and Python scripts that take the routine off a school computer-science teacher in Ukraine:
 
 - **Lessons from data.** Lesson dates and topics come from the timetable, the school calendar and the thematic plan, with cancelled, moved and merged lessons.
