@@ -43,79 +43,81 @@ The teacher asks in plain words ("prepare tomorrow's lessons", "what do I have o
 
 ## Skills and how they depend on each other
 
-There are 19 skills in two families. All `lesson-*` skills, plus `mriia-homework-task` and `mriia-study-notes`, first read `lesson-core`: class profile, headers, classroom programs, paths, rendering. All `mriia-*` skills first read `mriia-core`: data, Mriia IDs, finding a lesson in Mriia, the "preview → yes → write → check" protocol and the action log.
-
-### Lesson materials
+19 skills in four groups by what they may change. Skills that work with Mriia reach the data and Mriia only through the core `mriia-core`; lesson preparation skills go through the core `lesson-core`.
 
 ```mermaid
 flowchart TB
-  core[["lesson-core<br/>(read first by every skill below)"]]
-  pack["lesson-materials-pack<br/>a day or one lesson"]
-  content["lesson-content<br/>sources.md, lesson.md"]
-  lesson[("lesson.md<br/>reviewed by the teacher")]
-  subgraph built ["made only from lesson.md"]
-    slides["lesson-slides<br/>slides, cards, presenter notes"]
-    practice["lesson-practice<br/>practice task"]
-    hw["mriia-homework-task<br/>homework"]
-    sn["mriia-study-notes<br/>study notes"]
-    notes["lesson-notes<br/>lesson notes, teacher's notes"]
-  end
-  gforms["lesson-gforms-test<br/>Google Forms test, grading"]
-  day[("day folder in iCloud<br/>+ copy on Google Drive")]
-  publish["mriia-lesson-publish"]
-
-  pack -- "runs first" --> content
-  content --> lesson
-  lesson --> built
-  lesson --> gforms
-  pack -- "then runs" --> built
-  built --> day
-  gforms -- "test links for the day note" --> notes
-  day --> publish
-  publish -- "after yes" --> mriia[("Mriia")]
+    T1["Teacher in Claude Code or Cowork"] --> G0 & G1 & G2 & G3
+    subgraph G0["Lesson preparation · files only, nothing written to Mriia"]
+        P0["lesson-materials-pack<br/>runs the set for a day or a lesson"]
+        P1["lesson-content<br/>sources → lesson.md"]
+        P2["lesson-slides<br/>slides, cards, presenter notes"]
+        P3["lesson-practice<br/>practice task in class"]
+        P6["mriia-homework-task<br/>homework as Mriia takes it"]
+        P4["lesson-notes<br/>lesson notes from the template"]
+        P5["mriia-study-notes<br/>study notes as Mriia's editor takes them"]
+        P0 --> P1 --> P2 & P3 & P6 & P4 & P5
+    end
+    G0 --> LC["lesson-core<br/>class profile · headers · classroom · lesson.md format · file checks"]
+    LC --> D1 & D2
+    subgraph G1["Planning and publishing · writes what pupils see"]
+        S1["mriia-plan-builder"]
+        S3["lesson-gforms-test"]
+        S4["mriia-lesson-publish"]
+        S13["mriia-online-lessons<br/>online on a date and back"]
+    end
+    P1 -.->|lesson.md| S3
+    subgraph G2["Grading · writes marks and attendance"]
+        S6["mriia-journal-fill<br/>marks and absences from the Sheet"]
+        S7["mriia-thematic-fill<br/>thematic grades from the Sheet"]
+    end
+    subgraph G3["Overview and reports · reads Mriia only"]
+        S9["mriia-day-brief"]
+        S10["mriia-journal-export"]
+        S11["mriia-student-lists-check"]
+        S12["mriia-grades-backup"]
+    end
+    G1 & G2 & G3 --> C["mriia-core<br/>data · lessons of a day · journal IDs · preview → yes → write → check · action log"]
+    C --> D1[("Data repository<br/>data/")]
+    C --> D2[("iCloud Drive<br/>materials/, lessons/, logs/")]
+    C --> M1["Mriia · read<br/>GET /api/v2"]
+    C --> M2["Mriia · write<br/>web interface only, after yes"]
+    S3 --> GF["Google Forms"]
+    S6 & S7 & S11 --> GS[("Google Sheet<br/>marks and absences")]
 ```
 
-### Mriia: plan, journals and marks
+A typical evening: `mriia-day-brief` finds tomorrow's lessons and plan topics → one set of materials per grade (`lesson-materials-pack`) → preview → "yes" for each lesson → `mriia-lesson-publish` → check in Mriia. The grading skills run only when the teacher asks.
+
+### Lesson preparation
+
+How a lesson is prepared depends on the class, so the settings live in the data, not in the skills. A new variation is a new line in a profile file.
 
 ```mermaid
-flowchart TB
-  core[["mriia-core<br/>(read first by every skill below)"]]
-  sheet[("teacher's Google Sheet<br/>marks and absences")]
-  mriia[("Mriia")]
-
-  brief["mriia-day-brief"]
-  plan["mriia-plan-builder"]
-  export["mriia-journal-export"]
-  lists["mriia-student-lists-check"]
-  fill["mriia-journal-fill"]
-  them["mriia-thematic-fill"]
-  online["mriia-online-lessons"]
-  backup["mriia-grades-backup"]
-  publish["mriia-lesson-publish"]
-
-  plan -- "file the teacher imports" --> mriia
-  plan -- "check after the import" --> export
-  sheet --> lists
-  lists -- "verdict: can marks go in" --> fill
-  lists -- "blocks on each class sheet" --> sheet
-  sheet --> fill
-  fill -- "thematic grades" --> them
-  fill -- "after yes" --> mriia
-  them -- "after yes" --> mriia
-  online -- "after yes" --> mriia
-  publish -- "after yes" --> mriia
-  mriia -. read .-> brief
-  mriia -. read .-> export
-  mriia -. read .-> lists
-  mriia -. export .-> backup
-
-  classDef reads fill:#e8f3fd,stroke:#1e88e5
-  classDef writes fill:#fff1de,stroke:#e67700
-  class brief,export,lists,backup reads
-  class fill,them,online,publish writes
+flowchart LR
+    subgraph CFG["Settings · data/"]
+        PR["profiles/<br/>rules by class"]
+        HD["profiles/headers.md<br/>headers"]
+        CL["config/classroom.md<br/>pupils' computers"]
+        ST["config/storage.md<br/>folders and file names"]
+    end
+    ST --> CH
+    TP["Thematic plan<br/>lesson number; topic for grades 5+"] --> SRC
+    PR --> SRC
+    SRC["1 · sources.md<br/>list of sources"] --> LM["2 · lesson.md<br/>full lesson material"]
+    MAT["Textbook · workbook · presentations · Internet"] --> LM
+    LM --> V{{"review by the teacher"}}
+    V --> SL["lesson-slides"]
+    V --> PA["lesson-practice"]
+    V --> HW["mriia-homework-task"]
+    V --> NO["lesson-notes"]
+    V --> SN["mriia-study-notes"]
+    V -.-> TE["lesson-gforms-test<br/>separately, later"]
+    HD --> SL & PA & HW & NO & SN
+    CL --> PA
+    PR --> SL & PA & HW & NO & SN
+    FMT["references/notes-format.md<br/>what Mriia's editor supports"] --> SN
+    SL & PA & HW & NO & SN --> CH["3 · checks and pack.md"]
 ```
-
-Blue skills only read Mriia; orange ones write to it, each write after the teacher's "yes". `mriia-plan-builder` writes nothing itself: the teacher imports its file. `mriia-thematic-fill` also works on its own, for one class or for every thematic date.
 
 ## Layout
 
