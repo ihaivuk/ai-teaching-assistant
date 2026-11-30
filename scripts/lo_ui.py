@@ -13,7 +13,8 @@ Usage:
 
 Settings, the names of windows and dialog groups and every word the reference needs
 come from data/config/libreoffice-ui.md; the step separator from data/config/menus.md.
-The reference lives in its 'reference_dir': menus.md and dialogs-<group>.md.
+The reference lives in its 'reference_dir': menus.md and dialogs-<group>.md. Its texts are
+LibreOffice's and keep LibreOffice's license (MPL-2.0, the 'license' line of every file).
 Menus: modules/<module>/menubar/menubar.xml give the structure, the command labels come
 from the registry (main *.xcd and res/registry_<lang>.xcd): ContextLabel, else Label, as the
 menu bar shows them (PopupLabel is what context menus show). Dialogs: the .ui files of
@@ -118,10 +119,14 @@ def norm(s, drop=()):
 
 
 # ---------- reference files ----------
+# the texts are LibreOffice's own (its language pack): they keep LibreOffice's license, not the project's MIT
+LICENSE = "MPL-2.0: interface texts of LibreOffice, (c) The Document Foundation and contributors, https://www.mozilla.org/MPL/2.0/"
+
+
 def front(fm, extra):
     keys = ("program", "version", "ui_language", "source", "generated")
     lines = ["---"] + [f'{k}: "{fm[k]}"' if k == "source" else f"{k}: {fm[k]}" for k in keys if k in fm]
-    return "\n".join(lines + [f"{k}: {v}" for k, v in extra] + ["---", ""])
+    return "\n".join(lines + [f'license: "{LICENSE}"'] + [f"{k}: {v}" for k, v in extra] + ["---", ""])
 
 
 def table(header, rows):

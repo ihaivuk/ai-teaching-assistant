@@ -156,4 +156,4 @@ To use it for real, put your own data in `data/`, preferably a private git repos
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE), except `reference/libreoffice/`: its menu and dialog texts are LibreOffice's own, taken from its Ukrainian language pack, and stay under LibreOffice's [MPL-2.0](https://www.mozilla.org/MPL/2.0/) (© The Document Foundation and contributors).

@@ -4,6 +4,7 @@ version: 24.2.7
 ui_language: uk
 source: "libreoffice-l10n-uk 4:24.2.7-0ubuntu0.24.04.7, Ubuntu 24.04"
 generated: 2026-11-29
+license: "MPL-2.0: interface texts of LibreOffice, (c) The Document Foundation and contributors, https://www.mozilla.org/MPL/2.0/"
 step_separator: " → "
 ---
 

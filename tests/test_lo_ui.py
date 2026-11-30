@@ -148,6 +148,11 @@ class Base(unittest.TestCase):
 
 
 class Dump(Base):
+    def test_every_file_names_the_license(self):
+        for f in sorted(Path(self.ref).glob("*.md")) + sorted((U.ROOT / "reference/libreoffice").glob("*.md")):
+            head = f.read_text(encoding="utf-8").split("\n---\n", 1)[0]
+            self.assertIn(f'license: "{U.LICENSE}"', head, f)
+
     def test_menu_labels_as_the_menu_bar_shows_them(self):
         paths = [m["path"] for m in U.load_menus()]
         # ContextLabel over Label; Label (not PopupLabel) when there is no ContextLabel; mnemonics and product name resolved
