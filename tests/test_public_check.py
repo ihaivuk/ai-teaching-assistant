@@ -87,5 +87,67 @@ class GeneralPatterns(unittest.TestCase):
         self.assertEqual(found, [])
 
 
+def rows(*classes):
+    return "parallels:\n" + "".join(f"  - {{class: {c}, group: {g}, mriia_epy_id: 1, students: {s}}}\n" for c, g, s in classes)
+
+
+def grid(*days):
+    """A timetable: one column per weekday, given as {lesson number: cell}."""
+    lines = ["| n | t | " + " | ".join(C.WEEKDAYS[:len(days)]) + " |", "| --- | --- |" + " --- |" * len(days)]
+    for n in range(1, 8):
+        lines.append(f"| {n} | x | " + " | ".join(d.get(n, "") for d in days) + " |")
+    return "\n".join(lines) + "\n"
+
+
+REAL = rows(("5-A", 1, 14), ("5-B", 2, 12), ("9-A", 2, 10), ("9-B", 1, 9))
+MON = {1: "9-A", 3: "5-B", 4: "9-B (x), 9-A (y)"}
+
+
+class ExampleCopies(unittest.TestCase):
+    """The made-up examples must not repeat the teacher's real classes and timetable."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.data, self.ex = Path(self.tmp.name, "data"), Path(self.tmp.name, "ex")
+        self.write(self.data, REAL, grid(MON, {2: "5-A"}), "computers: 9\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, root, teacher, schedule, classroom):
+        for rel, text in (("config/teacher.yaml", teacher), ("schedule/s1.md", schedule), ("config/classroom.md", classroom)):
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text, encoding="utf-8")
+
+    def found(self):
+        return sorted(what for _, _, what, _ in C.example_copies(self.data, self.ex))
+
+    def test_made_up_examples_pass(self):
+        self.write(self.ex, rows(("5-A", 2, 15), ("5-V", 1, 11), ("9-G", 1, 12)), grid({}, {2: "9-G", 5: "5-A"}), "computers: 12\n")
+        self.assertEqual(self.found(), [])
+
+    def test_copy_of_a_data_file(self):
+        self.write(self.ex, rows(("6-A", 1, 20)), grid({1: "6-A"}), "computers: 9\n")
+        self.assertEqual(self.found(), ["copy of data/"])
+
+    def test_real_classes_with_new_ids(self):
+        self.write(self.ex, REAL.replace("mriia_epy_id: 1", "mriia_epy_id: 7"), grid({1: "6-A"}), "computers: 12\n")
+        self.assertEqual(self.found(), ["real classes, groups and pupil counts"])
+
+    def test_same_set_of_classes(self):
+        self.write(self.ex, rows(("5-A", 3, 1), ("5-B", 3, 1), ("9-A", 3, 1), ("9-B", 3, 1)), grid({1: "6-A"}), "computers: 12\n")
+        self.assertEqual(self.found(), ["the real set of classes"])
+
+    def test_real_day_on_another_weekday(self):
+        moved = {1: "9-G", 3: "5-V", 4: "9-V (x), 9-G (y)"}  # other letters, same grades in the same lessons
+        self.write(self.ex, rows(("6-A", 1, 20)), grid({}, {}, moved), "computers: 12\n")
+        (_, _, what, value), = C.example_copies(self.data, self.ex)
+        self.assertEqual((what, value), ("real day of the timetable", "Wed = real Mon"))
+
+    def test_no_data_no_findings(self):
+        self.write(self.ex, REAL, grid(MON), "computers: 9\n")
+        self.assertEqual(C.example_copies(Path(self.tmp.name, "none"), self.ex), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -79,7 +79,7 @@ tests/           тести скриптів
 - `scripts/check_env.py` — перевірка середовища на Mac: Python 3.9+, git, Node з пакетами, LibreOffice, poppler, `openpyxl`, папки iCloud і Google Drive, доступ Claude Code до них, pre-commit hook, версія плагіна в акаунті; підказує, як встановити відсутнє.
 - `scripts/build_plugin.py` — перевірка скілів і збирання плагіна `dist/ai-teaching-assistant.plugin`.
 - `tests/` — тести скриптів на стандартному `unittest`, без залежностей: `python3 -m unittest discover -s tests`.
-- `scripts/public_check.py` — пошук приватного в публічному репозиторії: пошта, ID і посилання Google, а за наявності `data/` — ПІБ вчителя, ID Мрії, ID таблиці, форми тестів, «сіль», час дзвінків; `--stdin` — для `git log -p`.
+- `scripts/public_check.py` — пошук приватного в публічному репозиторії: пошта, ID і посилання Google, а за наявності `data/` — ПІБ вчителя, ID Мрії, ID таблиці, форми тестів, «сіль», час дзвінків, а також чи не повторює `examples/data` справжніх класів, груп, кількості учнів і розкладу (навіть в інші дні тижня); `--stdin` — для `git log -p`.
 - `scripts/pre-commit` — git-hook коду: не пускає коміт із помилками в даних, з тестами, що падають, чи з приватним у файлах коміту. `scripts/pre-commit-data` — hook репозиторію даних (`validate.py`). Встановлення (один раз на кожному комп'ютері): `cp scripts/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit` і `cp scripts/pre-commit-data data/.git/hooks/pre-commit && chmod +x data/.git/hooks/pre-commit`.
 
 ## Налаштування на новому комп'ютері

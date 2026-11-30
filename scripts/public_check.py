@@ -13,7 +13,11 @@ is never checked here. Two kinds of findings:
   (made-up ones in examples/ and tests are allowed: see ALLOWED; so is the commit author's
   e-mail from git config user.email, which is public in the commits anyway);
 - exact values from the teacher's data/ when it is there: the teacher's name, Mriia IDs,
-  the grades table ID, form IDs and links, the Meet link, the AI salt texts, the bell times.
+  the grades table ID, form IDs and links, the Meet link, the AI salt texts, the bell times;
+- the teacher's real teaching load in the made-up examples/data (not with --stdin or FILE
+  arguments; the working tree is compared): example files that must be made up but are copies
+  of data/, the real classes with their groups and pupil counts, a real day of the timetable
+  (the classes' grades in the same lesson numbers), even on another weekday.
 A line with the mark "public-check: fake" is skipped: made-up values in the tests of this script.
 Exit code 1 when anything is found.
 """
@@ -24,6 +28,13 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 PRIVATE = REPO / "data"  # the real data/, never ATA_DATA: tests point that at examples/data
+EXAMPLES = REPO / "examples" / "data"
+# example files that describe the teacher, the classes and the timetable: made up, never a copy of data/
+OWN_FILES = ("config/teacher.yaml", "config/classroom.md", "config/journal-book.md", "config/journal-source.md",
+             "config/test-salt.md", "schedule", "exceptions", "tests")
+SAME_CLASSES = 3  # this many classes with the real group and pupil count make a finding
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+CLASS_ROW = re.compile(r"\{\s*class:\s*([^,}]+?)\s*,(.*?)\}")
 
 EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 FAKE_MARK = "public-check: fake"  # a line with this mark holds made-up values on purpose (tests of this script)
@@ -141,6 +152,55 @@ def scan(text, where, values, author=""):
     return out
 
 
+def class_rows(path):
+    """{class: (group, students)} from a teacher.yaml; {} without the file."""
+    rows = {}
+    if path.is_file():
+        for cls, rest in CLASS_ROW.findall(path.read_text(encoding="utf-8")):
+            fields = dict((k.strip(), v.strip()) for k, _, v in (f.partition(":") for f in rest.split(",")))
+            rows[cls] = (fields.get("group", ""), fields.get("students", ""))
+    return rows
+
+
+def day_patterns(path):
+    """{weekday: ((lesson number, grade), ...)} of a timetable: who comes when, without the class letters."""
+    days = {}
+    if path.is_file():
+        for cells in table_cells(path.read_text(encoding="utf-8")):
+            if not cells[0].isdigit():
+                continue
+            for i, cell in enumerate(cells[2:]):
+                for grade in re.findall(r"(\d+)-", cell):
+                    days.setdefault(WEEKDAYS[i] if i < len(WEEKDAYS) else str(i), []).append((int(cells[0]), int(grade)))
+    return {day: tuple(sorted(lessons)) for day, lessons in days.items()}
+
+
+def example_copies(data=PRIVATE, examples=EXAMPLES):
+    """[(where, line, what, excerpt)]: the made-up examples repeat the teacher's real teaching load."""
+    out = []
+    if not (data / "config" / "teacher.yaml").is_file():
+        return out
+    for rel in OWN_FILES:
+        base = examples / rel
+        for p in sorted(base.glob("*.md")) if base.is_dir() else [base]:
+            real = data / p.relative_to(examples)
+            if p.is_file() and real.is_file() and p.read_bytes() == real.read_bytes():
+                out.append((str(p.relative_to(REPO) if p.is_relative_to(REPO) else p), 1, "copy of data/", real.name))
+    where = examples / "config" / "teacher.yaml"
+    real, made_up = class_rows(data / "config" / "teacher.yaml"), class_rows(where)
+    same = sorted(c for c in made_up if real.get(c) == made_up[c])
+    if made_up and (len(same) >= SAME_CLASSES or set(made_up) == set(real)):
+        what = "real classes, groups and pupil counts" if same else "the real set of classes"
+        out.append((str(where.relative_to(REPO) if where.is_relative_to(REPO) else where), 1, what, ", ".join(same or sorted(real))))
+    for p in sorted((examples / "schedule").glob("*.md")):
+        real_days = {pattern: day for day, pattern in day_patterns(data / "schedule" / p.name).items() if len(pattern) > 1}
+        for day, pattern in day_patterns(p).items():
+            if pattern in real_days:
+                out.append((str(p.relative_to(REPO) if p.is_relative_to(REPO) else p), 1, "real day of the timetable",
+                            f"{day} = real {real_days[pattern]}"))
+    return out
+
+
 def tracked(staged=False):
     cmd = ["git", "-C", str(REPO), "diff", "--cached", "--name-only", "--diff-filter=ACMR"] if staged else \
           ["git", "-C", str(REPO), "ls-files"]
@@ -194,6 +254,8 @@ def main(argv):
             if text is not None:
                 rel = f.relative_to(REPO) if f.is_relative_to(REPO) else f
                 findings += scan(text, str(rel), values, author)
+        if not [a for a in argv if not a.startswith("--")]:
+            findings += example_copies()
     for where, no, what, value in findings:
         print(f"{where}:{no}: {what}: {value}")
     source = "with the teacher's data/" if values else "without data/ (general patterns only)"

@@ -150,7 +150,7 @@ To use it for real, put your own data in `data/`, preferably a private git repos
 ## Privacy
 
 - **The teacher's data.** It lives only in `data/`, a separate private repository. Tests and public evals use the made-up `examples/data`.
-- **Leak check.** `scripts/public_check.py` (also in the pre-commit hook) looks for private values in what is committed here: e-mails, Google IDs and links, and, when `data/` is present, the teacher's name, Mriia IDs and other values taken from it.
+- **Leak check.** `scripts/public_check.py` (also in the pre-commit hook) looks for private values in what is committed here: e-mails, Google IDs and links, and, when `data/` is present, the teacher's name, Mriia IDs and other values taken from it, and whether `examples/data` repeats the real classes, groups, pupil counts or timetable.
 - **Pupils' data.** Pupils' names, marks and attendance never go to any repository. They stay in Mriia and in the teacher's own Google Sheet.
 - **Copyrighted materials.** Textbooks and presentations are not included; `data/` holds only their tables of contents.
 
