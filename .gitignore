@@ -25,6 +25,10 @@ tmp/
 # Claude Code (локальні налаштування)
 .claude/settings.local.json
 
+# package.json only lists the global Node packages: no local install here
+node_modules/
+package-lock.json
+
 # Plugin archive built by scripts/build_plugin.py
 dist/
 

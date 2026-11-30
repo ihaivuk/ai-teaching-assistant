@@ -91,7 +91,7 @@ tests/           тести скриптів
 1. **iCloud** (`core`). Увійти тим самим Apple ID, увімкнути iCloud Drive. У Finder: iCloud Drive → `Teaching` → `ai-teaching-assistant` → «Зберігати завантаженим», щоб файли були на диску, а не лише в хмарі.
 2. **Google Drive** (`drive`). Встановити Google Drive for Desktop і увійти тим самим акаунтом Google. Папка `My Drive/Teaching/ai-teaching-assistant-classroom` з'явиться сама або створиться першим запуском `scripts/drive_sync.py`.
 3. **Репозиторії** (`core`, `repo`). Клонувати код у `~/Projects/ai-teaching-assistant`, а приватний репозиторій даних — у його `data/`: `git clone <адреса репозиторію даних> data`. Встановити обидва hooks: `cp scripts/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit` і `cp scripts/pre-commit-data data/.git/hooks/pre-commit && chmod +x data/.git/hooks/pre-commit`.
-4. **Програми** (`materials`, `render`, `xlsx`). Node.js із пакетами, LibreOffice, poppler, `openpyxl` — `check_env.py` підкаже, що й як встановити.
+4. **Програми** (`materials`, `render`, `xlsx`). Node.js із пакетами, LibreOffice, poppler, `openpyxl` — `check_env.py` підкаже, що й як встановити. Версії пакетів — у `requirements.txt` (Python: `python3 -m pip install --user -r requirements.txt`) і `package.json` (Node, глобально: `npm install -g` з назвами й версіями звідти).
 5. **Доступ Claude Code до папок і сайтів** (`access`). У `.claude/settings.local.json` (не в git, на кожному комп'ютері свій):
 
    ```json

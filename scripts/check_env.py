@@ -7,9 +7,9 @@ Usage:
 Groups (what needs them):
   core       every skill: Python 3.9+, git, the data repository in data/ (private, with a remote), valid data,
              the iCloud root folder
-  materials  lesson files (slides, cards, documents): Node.js and its global packages
+  materials  lesson files (slides, cards, documents): Node.js and its global packages (package.json)
   render     checking files as PDF/images: LibreOffice, poppler
-  xlsx       .xlsx files: the openpyxl package (test results, plan export, journal fill and check,
+  xlsx       .xlsx files: the openpyxl package of requirements.txt (test results, plan export, journal fill and check,
              Mriia backups, student lists)
   repo       working on the repositories: pre-commit hooks of the code and of data/, plugin checks
   backup     dated copies of lessons/ and logs/ outside iCloud (scripts/backup_lessons.py)
@@ -41,7 +41,9 @@ import profiles as P  # noqa: E402
 MIN_PYTHON = (3, 9)
 EXTRA_DIRS = ["/opt/homebrew/bin", "/usr/local/bin"]
 SOFFICE_MAC = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
-NODE_PACKAGES = ["docx", "pptxgenjs", "react", "react-dom", "react-icons", "sharp"]
+# Node packages and their versions: package.json (installed globally); Python packages: requirements.txt
+NODE_DEPENDENCIES = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["dependencies"]
+NODE_PACKAGES = sorted(NODE_DEPENDENCIES)
 POPPLER = [("pdfinfo", "page counts"), ("pdftoppm", "page images"), ("pdfunite", "print files 00_*.pdf")]
 HOOK = ROOT / ".git/hooks/pre-commit"
 HOOK_SOURCE = ROOT / "scripts/pre-commit"
@@ -150,7 +152,7 @@ def check_materials():
             missing.append(pkg)
     add("materials", "node packages", "WARN" if missing else "OK",
         ("cannot load: " + ", ".join(missing)) if missing else ", ".join(NODE_PACKAGES) + f" in {out}",
-        ("npm install -g " + " ".join(missing)) if missing else "")
+        ("npm install -g " + " ".join(f"{p}@{NODE_DEPENDENCIES[p]}" for p in missing)) if missing else "")
 
 
 def check_render():
@@ -165,7 +167,7 @@ def check_xlsx():
         add("xlsx", "openpyxl", "OK", f"{openpyxl.__version__} for {sys.executable}")
     except ImportError:
         add("xlsx", "openpyxl", "WARN", f"not installed for {sys.executable}; needed for test results, plan export, "
-            "journal fill and check, Mriia backups, student lists", f"{sys.executable} -m pip install --user openpyxl")
+            "journal fill and check, Mriia backups, student lists", f"{sys.executable} -m pip install --user -r {ROOT / 'requirements.txt'}")
 
 
 def check_forms(config=None):
