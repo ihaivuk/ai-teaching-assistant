@@ -28,7 +28,8 @@ def skill_of(case):
 
 class SkillEvals(unittest.TestCase):
     def test_there_are_cases(self):
-        self.assertGreaterEqual(len(cases()), 7)
+        # public ones only: a clone without data/ (CI) must find them too
+        self.assertGreaterEqual(len([c for c in cases() if c.is_relative_to(SKILLS)]), 5)
 
     def test_case_layout(self):
         for case in cases():
