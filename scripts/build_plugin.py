@@ -8,8 +8,8 @@ Usage:
 The plugin holds .claude-plugin/plugin.json and skills/ only: data, scripts and
 materials stay in the repository and in iCloud, the skills find them at run time.
 Checks: manifest name and semver version; every skills/<dir>/SKILL.md has front
-matter with name == <dir> (kebab-case), a description of at most 1024 characters
-and a semver version. Exit code 1 if a check fails.
+matter with name == <dir> (kebab-case), a description of at most 1024 characters without
+XML-like tags (claude.ai refuses '<' and '>' there: write placeholders as {semester}) and a semver version. Exit code 1 if a check fails.
 """
 import json
 import re
@@ -62,6 +62,8 @@ def check():
             problems.append(f"{where}: no description")
         elif len(fm["description"]) > DESCRIPTION_MAX:
             problems.append(f"{where}: description longer than {DESCRIPTION_MAX} characters")
+        elif re.search(r"[<>]", fm["description"]):
+            problems.append(f"{where}: description cannot contain '<' or '>' (claude.ai reads them as XML tags); write {{semester}}")
         if not SEMVER.match(fm.get("version", "")):
             problems.append(f"{where}: version must be MAJOR.MINOR.PATCH")
         skills.append((d.name, fm.get("version")))

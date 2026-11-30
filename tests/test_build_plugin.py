@@ -52,6 +52,10 @@ class BrokenSkills(unittest.TestCase):
         problems = self.check_with("x-skill", f"---\nname: x-skill\ndescription: {'d' * 1025}\nversion: 1.0.0\n---\n")
         self.assertTrue([p for p in problems if "description longer" in p], problems)
 
+    def test_tag_in_description(self):
+        problems = self.check_with("x-skill", "---\nname: x-skill\ndescription: table journal_<semester>\nversion: 1.0.0\n---\n")
+        self.assertTrue([p for p in problems if "XML tags" in p], problems)
+
     def test_no_front_matter(self):
         problems = self.check_with("x-skill", "# Skill\n")
         self.assertTrue([p for p in problems if "front matter" in p], problems)
