@@ -1,6 +1,6 @@
 # Requirements
 
-The software the project depends on: external services and platforms, apps, command-line tools and libraries, without which it does not work. Only software is listed here. Files and folders are described in `data/config/storage-map.md`, the setup of a Mac (accounts, sign-ins, folder access, the git hook) in README, section «Налаштування на новому комп'ютері».
+The software the project depends on: external services and platforms, apps, command-line tools and libraries, without which it does not work. Only software is listed here. Files and folders are described in `data/config/storage-map.md`, the setup of a Mac (accounts, sign-ins, folder access, the git hook) in `docs/README.uk.md`, section «Налаштування на новому комп'ютері».
 
 Versions of the packages to install: `requirements.txt` (Python) and `package.json` (Node). They also let GitHub warn about vulnerable versions.
 
