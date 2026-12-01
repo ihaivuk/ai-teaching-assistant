@@ -1,8 +1,10 @@
 # ai-teaching-assistant
 
+[![tests](https://github.com/ihaivuk/ai-teaching-assistant/actions/workflows/tests.yml/badge.svg)](https://github.com/ihaivuk/ai-teaching-assistant/actions/workflows/tests.yml)
+
 *Replacing myself as a teacher with AI*
 
-> Claude skills and Python scripts that take the routine off a school computer-science teacher in Ukraine. Lesson dates and topics come from the timetable, the school calendar and the thematic plan; lesson materials (lesson text, slides, practice sheets, lesson notes, Google Forms tests) are built per class profile; results are published to and checked against [Mriia](https://school.mriia.gov.ua), the Ukrainian school portal, only after the teacher's explicit "yes". It is one teacher's working setup, not a product, so everything except the code is in Ukrainian. Unofficial: not affiliated with Mriia or the Ministry of Education and Science of Ukraine.
+> Claude skills and Python scripts that take the routine off a school computer-science teacher in Ukraine. Lesson dates and topics come from the timetable, the school calendar and the thematic plan; lesson materials (lesson text, slides, practice sheets, lesson notes, Google Forms tests) are built per class profile; results are published to and checked against [Mriia](https://school.mriia.gov.ua), the Ukrainian school portal, only after the teacher's explicit "yes". It is one teacher's working setup, not a product, so lesson materials, data and most docs are in Ukrainian. Unofficial: not affiliated with Mriia or the Ministry of Education and Science of Ukraine.
 
 Скіли Claude і скрипти Python, що знімають рутину з вчителя інформатики в українській школі:
 
@@ -34,7 +36,7 @@
 **Мрія**
 - Публікація в урок опорного конспекту, домашнього завдання й презентації, без дублікатів.
 - Звірка журналів з розкладом і КТП: уроки, яких бракує чи зайві, теми не за КТП, уроки без теми, конспекту чи ДЗ.
-- Оцінки й «н» з таблиці вчителя на Google Drive в Мрію: лише нові позначки, конфлікти показуються, після запису все перевіряється. Для тематичних оцінок на уроці створюється окрема колонка «Тематична».
+- Оцінки й «н» з таблиці вчителя на Google Drive в Мрію: лише нові позначки, конфлікти показуються, після запису все перевіряється. Для тематичних оцінок на уроці створюється окрема колонка «Тематична загальна».
 - Звірка списків учнів таблиці з групами в Мрії, з висновком, чи можна вносити оцінки, і листом для адміністратора Мрії в школі.
 - Переведення уроків на дистанційне навчання й назад, з одним посиланням на Google Meet для всіх класів.
 - Резервні копії журналів через вбудований експорт Мрії.
@@ -126,7 +128,10 @@ flowchart LR
 ## Структура
 
 ```
+CLAUDE.md        вказівки для Claude в цьому репозиторії: правила, сховища, мова, команди
+REQUIREMENTS.md  програмні залежності: сервіси, програми, бібліотеки
 skills/          скіли Claude (у кожного свій SKILL.md); evals/ — тестові запити без справжніх даних
+.claude/skills   посилання на skills/, через яке скіли видно в Claude Code
 scripts/         уроки й дати, профілі класів, папки дня, перевірки, Google Forms, помічники для Мрії, збирання плагіна
 tests/           тести на unittest, працюють на examples/data
 examples/data/   повний вигаданий набір даних зі структурою data/ (examples/README.md)
@@ -138,6 +143,16 @@ requirements.txt, package.json   версії пакетів Python і Node (REQ
 data/            справжні дані вчителя — НЕ в цьому репозиторії: окремий приватний репозиторій, склонований сюди
 ```
 
+## Що потрібно
+
+- **Скрипти й тести** — лише Python 3.9+ зі стандартною бібліотекою.
+- **Скіли** — Claude Code чи Claude Cowork; для Мрії — розширення Claude in Chrome і обліковий запис вчителя в Мрії.
+- **Таблиця оцінок і тести** — акаунт Google (Google Drive, Sheets, Forms).
+- **Матеріали до уроків** — Node.js з пакетами, LibreOffice, poppler.
+- **Комп'ютер** — Mac: на Windows і Linux проєкт не перевірено (що прив'язано до macOS — у [docs/README.uk.md](docs/README.uk.md)).
+
+Повний список з версіями й тим, що без чого не працює, — [REQUIREMENTS.md](REQUIREMENTS.md); `python3 scripts/check_env.py` перевіряє, чого бракує на цьому комп'ютері.
+
 ## Спробувати на прикладах
 
 Для скриптів і тестів досить Python 3.9+ і стандартної бібліотеки:
@@ -148,6 +163,16 @@ ATA_DATA=examples/data python3 scripts/validate.py                     # пер�
 ATA_DATA=examples/data python3 scripts/lessons.py on 2026-11-11        # уроки дня з темами КТП
 ATA_DATA=examples/data python3 scripts/profiles.py day 2026-11-12      # папки уроків дня, паралелі разом
 ```
+
+Так виглядають уроки дня на вигаданих даних (`lessons.py on 2026-11-11`):
+
+```
+2. 09:10–09:55  3-А   lesson 10: Безпека в інтернеті
+4. 11:05–11:50  5-Б   lesson 10: Інтернет для навчання. Практична робота № 2 «Пошук матеріалів в Інтернеті та їх оцінювання». Узагальнення навчального матеріалу з теми. Тематичне оцінювання.
+5. 12:00–12:45  6-А   lesson 10: Прості умови та оператори розгалуження. Перевірка істинності умов.
+```
+
+Скіли: у Claude Code досить відкрити репозиторій — скіли видно через `.claude/skills`. Для Cowork зберіть плагін (`python3 scripts/build_plugin.py` → `dist/ai-teaching-assistant.plugin`) і завантажте його в акаунт: Settings → Customize → Plugins.
 
 Щоб працювати по-справжньому, покладіть свої дані в `data/`, краще — в окремий приватний git-репозиторій. Почніть з копії `examples/data/`; формат — у [docs/FORMAT.md](docs/FORMAT.md). Повне налаштування на новому Mac — у [docs/README.uk.md](docs/README.uk.md): папки iCloud і Google Drive, Claude Code і Cowork, LibreOffice, пакети Node, Google Forms. Програмні залежності проєкту — у [REQUIREMENTS.md](REQUIREMENTS.md).
 
