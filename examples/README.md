@@ -1,45 +1,45 @@
-# Example data
+# Приклад даних
 
-`examples/data/` has the same structure as `data/`, the folder the scripts and skills read. Every value in it is made up:
-- the teacher, Mriia IDs, Google IDs and links, the test registry and the AI salt are invented;
-- the classes, groups, pupil counts, the timetable and its bell times, the classroom are invented;
-- the calendar and the thematic plans follow the real 2026-27 school year and programs.
+`examples/data/` має ту саму структуру, що й `data/` — папка, з якої читають скрипти й скіли. Усі значення в ній вигадані:
+- вчитель, ID Мрії, ID і посилання Google, реєстр тестів і «сіль» для ШІ — вигадані;
+- класи, групи, кількість учнів, розклад і час дзвінків, кабінет — вигадані;
+- календар і КТП відповідають справжньому 2026-27 навчальному року й програмам.
 
-The tests and the public evals (tag `examples-data`) run on it.
+На ньому працюють тести й публічні evals (тег `examples-data`).
 
 ```
-data/                     <- your data: a separate private git repository cloned here
-  config/                 teacher.yaml (classes, groups, Mriia IDs, rules), classroom, storage, Mriia, reports...
-  calendar/<year>.md      school year: terms, holidays, days off
-  schedule/<semester>.md  timetable of a term; the file name is the term id (2026-27-s1)
-  exceptions/<semester>.md  cancelled, moved, merged and online lessons
-  thematic-plan/<semester>/grade-NN.md  thematic plan of a grade for the term
-  curriculum/             indices of textbooks, workbooks and sample presentations
-  profiles/               settings of lesson materials by class, file headers
-  tests/<semester>.md     registry of Google Forms tests
-  criteria/               assessment criteria
-  notes/                  your working notes (not in the example)
-  evals/                  skill test prompts on your real environment (not in the example)
-  CLAUDE.md               your private instructions for Claude (not in the example)
+data/                     <- ваші дані: окремий приватний git-репозиторій, склонований сюди
+  config/                 teacher.yaml (класи, групи, ID Мрії, правила), кабінет, сховища, Мрія, звіти...
+  calendar/<year>.md      навчальний рік: семестри, канікули, вихідні
+  schedule/<semester>.md  розклад семестру; назва файлу — ID семестру (2026-27-s1)
+  exceptions/<semester>.md  скасовані, перенесені, об'єднані й дистанційні уроки
+  thematic-plan/<semester>/grade-NN.md  КТП паралелі на семестр
+  curriculum/             покажчики підручників, зошитів і зразкових презентацій
+  profiles/               налаштування матеріалів за класами, заголовки файлів
+  tests/<semester>.md     реєстр тестів Google Forms
+  criteria/               критерії оцінювання
+  notes/                  ваші робочі нотатки (у прикладі немає)
+  evals/                  тестові запити скілів на вашому справжньому середовищі (у прикладі немає)
+  CLAUDE.md               ваші приватні вказівки для Claude (у прикладі немає)
 ```
 
-The format of every file is in [docs/FORMAT.md](../docs/FORMAT.md).
+Формат кожного файлу — у [docs/FORMAT.md](../docs/FORMAT.md).
 
-## Run on the example
+## Запуск на прикладі
 
-Without `data/` the scripts need the folder in `ATA_DATA`:
+Без `data/` скриптам потрібна папка в `ATA_DATA`:
 
 ```bash
 ATA_DATA=examples/data python3 scripts/lessons.py on 2026-11-11
 ```
 
-## Your own data
+## Власні дані
 
-`data/` is in `.gitignore`: nothing in it can reach this public repository. Keep your data in a private repository of its own, which also keeps the history of its changes.
+`data/` у `.gitignore`: ніщо звідти не потрапить у цей публічний репозиторій. Тримайте дані в окремому приватному репозиторії — там же зберігається й історія їхніх змін.
 
-1. Make a private repository and fill it from a copy of `examples/data/`.
-2. Clone it into the code repository: `git clone <URL of your data repository> data`.
-3. Install its hook: `cp scripts/pre-commit-data data/.git/hooks/pre-commit && chmod +x data/.git/hooks/pre-commit`.
-4. Run the checks: `python3 scripts/validate.py` and `python3 scripts/check_env.py`.
+1. Створіть приватний репозиторій і заповніть його з копії `examples/data/`.
+2. Склонуйте його в репозиторій коду: `git clone <адреса вашого репозиторію даних> data`.
+3. Встановіть його hook: `cp scripts/pre-commit-data data/.git/hooks/pre-commit && chmod +x data/.git/hooks/pre-commit`.
+4. Запустіть перевірки: `python3 scripts/validate.py` і `python3 scripts/check_env.py`.
 
-Commit data changes in that repository (`git -C data ...`), not here.
+Зміни даних комітьте в тому репозиторії (`git -C data ...`), а не тут.
