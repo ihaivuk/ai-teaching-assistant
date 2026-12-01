@@ -13,7 +13,9 @@ Sections:
   - numbered books: table-of-contents lines "1.2. Title ... 11"; each section starts at
     the body page whose text has the heading "1.2. TITLE" (mostly upper case);
   - un-numbered books: TOC lines "Title ....... 11"; sections are numbered 1..N and start
-    at printed page + offset (offset found by locating the first title in the body).
+    at printed page + offset (offset found by locating the first title in the body);
+  - --scan-headings: sections from upper-case body headings; the offset between PDF and
+    printed pages is voted by lines that hold only a page number.
 
 Output: <out_dir>/s<unit>-<nn>.md (or t<nn>.md), page markers
 <!-- page <printed> (pdf <index>) -->, and index.md with [[links]].
@@ -23,6 +25,7 @@ import re
 import subprocess
 import sys
 import unicodedata
+from collections import Counter
 from pathlib import Path
 
 CP1251 = {c: bytes([c]).decode("cp1251") for c in list(range(0xC0, 0x100)) + [0xA5, 0xA8, 0xAA, 0xAF, 0xB2, 0xB3, 0xB4, 0xB8, 0xB9, 0xBA, 0xBF]}
@@ -32,6 +35,7 @@ TRAIL_NUM = re.compile(r"(\d{1,3})\s*$")
 LOWER = re.compile(r"^[a-z\u0430-\u045f\u0491]")
 END_PUNCT = tuple(".!?:;)\u00bb\u201d")
 BREAK = re.compile(r"^\S+\s+\d+\.\s|\u2116")   # "<Word> 2. ..." chapter lines, lines with the number sign
+PAGE_NUM = re.compile(r"^\s*(\d{1,3})\s*$", re.M)   # a line with only a number: the printed page number
 
 
 def nfc(s):
@@ -157,6 +161,24 @@ def scan_headings(pages, start, stop, skip):
     return found
 
 
+def printed_offset(pages, start, stop, skip, min_votes=3):
+    """PDF index minus (printed page - 1), voted by lines that hold only a page number.
+
+    Used when sections come from body headings and the TOC gives no printed pages.
+    Returns 0 when no offset gets at least min_votes pages.
+    """
+    votes = Counter()
+    for i in range(start, stop):
+        if i in skip:
+            continue
+        nums = {int(m[1]) for m in PAGE_NUM.finditer(pages[i])}
+        votes.update({i - (n - 1) for n in nums if n > 0 and i - (n - 1) >= 0})
+    if not votes:
+        return 0
+    offset, n = votes.most_common(1)[0]
+    return offset if n >= min_votes else 0
+
+
 def clean(text):
     out = []
     for line in (l.rstrip() for l in text.splitlines()):
@@ -199,7 +221,7 @@ def main():
     if a.scan_headings:
         for unit, nn, title, i in scan_headings(pages, body_start, body_end, skip):
             sections.append((f"s{unit}-{nn:02d}", f"{unit}.{nn}", title, i))
-        offset = 0
+        offset = printed_offset(pages, body_start, body_end, skip)
     elif numbered:
         pos, offsets = body_start, []
         for unit, nn, title, printed in numbered:
