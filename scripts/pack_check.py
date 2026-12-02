@@ -324,10 +324,14 @@ def main():
         if artifact in have:
             found = program_problems(text_of(files[artifact]), classroom_fm, settings)
             report(not found, f"{artifact} uses only classroom programs", ", ".join(found))
+    refs_allowed = lessons.profile_fields(entry["grade"]).get("textbook_refs", [])  # profile: artifacts that may cite the textbook
     for artifact in STUDENT_ARTIFACTS:
         if artifact in have:
             text = text_of(files[artifact])
-            report(SECTION_SIGN not in text, f"{artifact} has no textbook reference")
+            if artifact in refs_allowed:
+                print(f"SKIP {artifact} textbook reference: allowed by the profile (textbook_refs)")
+            else:
+                report(SECTION_SIGN not in text, f"{artifact} has no textbook reference")
             found = class_and_date_mentions(text)
             report(not found, f"{artifact} has no class names or dates", ", ".join(found))
     print(f"{len(failed)} failed")

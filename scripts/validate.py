@@ -451,7 +451,7 @@ def check_profiles(parallels, artifacts):
         return {}
     general = check_common(common, common.read_text(encoding="utf-8"), ("general_section",)).get("general_section")
     grades = {int(par.split("-")[1]) for par in parallels}
-    allowed = {"topic_from": ("workbook", "plan")}
+    allowed = {"topic_from": ("workbook", "plan"), "print_lesson": ("true", "false")}
     source_kinds = ("workbook", "presentation", "textbook", "internet")
     titles = set(artifacts.values()) | {general}
     owners, band_names = {}, set()
@@ -477,6 +477,9 @@ def check_profiles(parallels, artifacts):
         for kind in fm.get("source_priority", []):
             if kind not in source_kinds:
                 err(path, f"source_priority: '{kind}' is not one of {', '.join(source_kinds)}")
+        for name in fm.get("textbook_refs", []):
+            if name not in artifacts:
+                err(path, f"textbook_refs: unknown artifact '{name}' (see config/storage.md)")
         for name in fm.get("artifacts", []):
             if name not in artifacts:
                 err(path, f"artifacts: unknown artifact '{name}' (see config/storage.md)")

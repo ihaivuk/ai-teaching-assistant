@@ -11,7 +11,8 @@ What is printed comes from the column of the artifacts table in data/config/stor
   print_per_student   one copy per pupil of the classes of the day folder (teacher.yaml students)
 The PDF (artifact print_lesson, in the day folder of the lesson) repeats every document as
 many times as copies are needed, so it is printed once, one-sided. A lesson with nothing to
-print gets no PDF. Needs LibreOffice and pdfunite (poppler).
+print gets no PDF, nor does a parallel whose profile has 'print_lesson: false' (e.g. an individual
+lesson at the pupil's home). Needs LibreOffice and pdfunite (poppler).
 """
 import shutil
 import subprocess
@@ -48,6 +49,11 @@ def same_file(a, b):
     return a is not None and b is not None and a.exists() and b.exists() and a.read_bytes() == b.read_bytes()
 
 
+def prints(grade):
+    """False when the profile of a parallel turns the print file off (print_lesson: false)."""
+    return L.profile_fields(grade).get("print_lesson") != "false"
+
+
 def plan(date):
     """[(day folder name, artifact, title, path or None, copies, note)] for a date."""
     fm, artifacts = P.storage()
@@ -56,6 +62,8 @@ def plan(date):
     layout = P.Layout(L.semester_for(L.date(date)))
     out = []
     for entry in P.day(date):
+        if not prints(entry["grade"]):
+            continue
         folder = Path(entry["dir"]).name
         meta = PD.lesson_meta(entry)
         expected = PD.expected_artifacts(entry, meta) if meta else []

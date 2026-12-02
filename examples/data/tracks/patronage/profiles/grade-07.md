@@ -1,4 +1,6 @@
 ---
+textbook_refs: [homework, homework_file]
+print_lesson: false                # без файлу для друку
 publish_artifacts: []              # журнал у Мрії ще не налаштовано — нічого не публікуємо
 updated: 2026-12-02
 ---

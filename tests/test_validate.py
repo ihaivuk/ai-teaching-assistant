@@ -228,6 +228,13 @@ class Tracks(unittest.TestCase):
         _, errors, _ = self.run_with(edit)
         self.assertTrue([e for e in errors if "class 9-" + A + " is also in" in e], errors)
 
+    def test_unknown_textbook_refs_artifact(self):
+        def edit(track):
+            p = track / "profiles/grade-07.md"
+            p.write_text(p.read_text(encoding="utf-8").replace("textbook_refs: [homework,", "textbook_refs: [homewrk,"), encoding="utf-8")
+        _, errors, _ = self.run_with(edit)
+        self.assertTrue([e for e in errors if "textbook_refs: unknown artifact 'homewrk'" in e], errors)
+
     def test_track_classroom_is_checked(self):
         def edit(track):
             p = track / "config/classroom.md"

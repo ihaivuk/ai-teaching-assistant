@@ -27,6 +27,13 @@ class Plan(Pack):
         self.assertEqual(first[4], 12)
         self.assertEqual((later[4], later[5]), (0, "printed on 2026-11-04"))
 
+    def test_profile_turns_print_file_off(self):
+        self.build("2026-11-04")
+        real = PR.L.profile_fields
+        with mock.patch.object(PR.L, "profile_fields", lambda g: {**real(g), "print_lesson": "false"} if int(g) == 5 else real(g)):
+            self.assertEqual(PR.plan("2026-11-04"), [])
+        self.assertIn("practice", self.rows("2026-11-04"))
+
     def test_practice_printed_again_when_changed(self):
         self.build("2026-11-04")
         self.build("2026-11-09")
