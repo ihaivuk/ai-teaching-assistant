@@ -61,5 +61,22 @@ class BrokenSkills(unittest.TestCase):
         self.assertTrue([p for p in problems if "front matter" in p], problems)
 
 
+class FrontMatter(unittest.TestCase):
+    def parse(self, text):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "SKILL.md"
+            path.write_text(text, encoding="utf-8")
+            return B.front_matter(path)
+
+    def test_quotes_removed(self):
+        fm = self.parse("---\nname: \"x-skill\"\nversion: '0.1.0'\ndescription: 'it''s d'\n---\n")
+        self.assertEqual(fm, {"name": "x-skill", "version": "0.1.0", "description": "it's d"})
+
+    def test_plain_values_kept(self):
+        fm = self.parse("---\nname: x-skill\nversion: 0.1.0\ndescription: don't 'quote' me\n---\n")
+        self.assertEqual(fm["version"], "0.1.0")
+        self.assertEqual(fm["description"], "don't 'quote' me")
+
+
 if __name__ == "__main__":
     unittest.main()

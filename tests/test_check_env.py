@@ -133,6 +133,13 @@ class Account(Base):
         self.assertEqual(self.status("plugin in account"), "OK")
         self.assertEqual(self.detail("plugin in account"), manifest["version"])
 
+    def test_same_version_quoted_in_synced_copy(self):
+        # the copy claude.ai syncs to the Mac writes versions as '0.1.0'
+        _, skills, _ = build_plugin.check()
+        self.synced_copy(build_plugin.check()[0]["version"], {name: f"'{version}'" for name, version in skills})
+        self.run_check()
+        self.assertEqual(self.status("plugin in account"), "OK")
+
     def test_older_skill(self):
         self.synced_copy(build_plugin.check()[0]["version"], {"mriia-core": "0.0.1"})
         self.run_check()

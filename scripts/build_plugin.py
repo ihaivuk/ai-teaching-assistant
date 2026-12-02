@@ -28,7 +28,8 @@ DESCRIPTION_MAX = 1024
 
 
 def front_matter(path):
-    """Flat front matter of a SKILL.md (quoted values unquoted)."""
+    """Flat front matter of a SKILL.md (quoted values unquoted, "..." and '...' alike:
+    the copy claude.ai syncs to the Mac writes versions as '0.1.0')."""
     m = re.match(r"^---\n(.*?)\n---\n", path.read_text(encoding="utf-8"), re.S)
     if not m:
         return None
@@ -36,8 +37,15 @@ def front_matter(path):
     for line in m[1].splitlines():
         if ":" in line and not line.startswith(" "):
             key, value = line.split(":", 1)
-            fm[key.strip()] = value.strip().strip('"')
+            fm[key.strip()] = unquote(value.strip())
     return fm
+
+
+def unquote(value):
+    """'x' -> x (YAML '' -> '), "x" -> x; other values as they are."""
+    if len(value) >= 2 and value[0] == value[-1] == "'":
+        return value[1:-1].replace("''", "'")
+    return value.strip('"')
 
 
 def check():
