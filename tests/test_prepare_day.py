@@ -96,6 +96,23 @@ class States(Pack):
         self.assertEqual((state, missing), ("incomplete", ["presentation"]))
 
 
+class TrackReminder(unittest.TestCase):
+    """The main day status names the tracks with lessons that day, without their packs."""
+
+    def test_track_lessons_of_a_day(self):
+        self.assertEqual(PD.track_lessons("2026-09-08"), {"patronage": [(["7-\u0411"], 1)]})
+        self.assertEqual(PD.track_lessons("2026-09-01"), {})  # cancelled in the track
+        self.assertIsNone(L.TRACK)
+        self.assertNotIn("grade-07", " ".join(i["dir"] for i in PD.status("2026-09-08")))
+
+    def test_nothing_inside_a_track(self):
+        L.use_track("patronage")
+        try:
+            self.assertEqual(PD.track_lessons("2026-09-08"), {})
+        finally:
+            L.use_track(None)
+
+
 class Tests(Pack):
     def grade5(self):
         return next(e for e in PD.status("2026-11-05") if e["grade"] == 5)

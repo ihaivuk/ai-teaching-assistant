@@ -8,6 +8,10 @@ Usage:
         # rendered: yes only if LibreOffice opens every .docx/.pptx of the day folder;
         # then a dated copy of lessons/ and logs/ (scripts/backup_lessons.py)
 
+Without ATA_TRACK, 'status' ends with a line per track that has lessons on that day
+('track <name>: <classes> lesson <N>'): a reminder only, the track is prepared separately
+with ATA_TRACK=<name>.
+
 States of a lesson on a day:
   no_material  base lesson.md does not exist yet
   build        material exists, nothing to copy from: artifacts must be built
@@ -197,6 +201,25 @@ def backup_after_record():
         print(f"backup: not made ({e})")
 
 
+def track_lessons(date):
+    """{track: [(classes, lesson)]} of the tracks with lessons on a date; {} when working on a track."""
+    if L.TRACK:
+        return {}
+    out = {}
+    try:
+        for name in L.tracks():
+            L.use_track(name)
+            try:
+                found = [(e["classes"], e["lesson"]) for e in P.day(date)]
+            except (SystemExit, KeyError, ValueError):  # no schedule of that semester in the track, etc.
+                found = []
+            if found:
+                out[name] = found
+    finally:
+        L.use_track(None)
+    return out
+
+
 def copy(date):
     done = []
     for item in status(date):
@@ -234,6 +257,9 @@ def main():
             print("day_note:", "exists" if items[0]["day_note"] else "missing")
         else:
             print("No lessons.")
+        for name, found in track_lessons(args[1]).items():
+            lessons = "; ".join(f"{', '.join(c)} lesson {k}" for c, k in found)
+            print(f"track {name}: {lessons}  (prepared separately: ATA_TRACK={name})")
     elif len(args) == 2 and args[0] == "copy":
         done = copy(args[1])
         print("Copied:", ", ".join(done) if done else "nothing")
