@@ -30,7 +30,7 @@ from pathlib import Path
 
 CP1251 = {c: bytes([c]).decode("cp1251") for c in list(range(0xC0, 0x100)) + [0xA5, 0xA8, 0xAA, 0xAF, 0xB2, 0xB3, 0xB4, 0xB8, 0xB9, 0xBA, 0xBF]}
 SECTION = re.compile(r"^(\d{1,2})\.\s?(\d{1,2})\.?\s+(\S.*)$")
-LEADER = re.compile(r"(\.\s?){2,}|\u2026|:{2,}|(\.:|:\.)")
+LEADER = re.compile(r"(\.\s{0,3}){2,}|\u2026|:{2,}|(\.:|:\.)")
 TRAIL_NUM = re.compile(r"(\d{1,3})\s*$")
 LOWER = re.compile(r"^[a-z\u0430-\u045f\u0491]")
 END_PUNCT = tuple(".!?:;)\u00bb\u201d")
@@ -42,6 +42,42 @@ def nfc(s):
     return unicodedata.normalize("NFC", s)
 
 
+SIGNS = (0xD7, 0xF7)   # multiplication and division signs: legacy letters only next to a letter
+LEGACY_WORD = re.compile("(?:[^\\W\\d_]|[" + re.escape("".join(chr(c) for c in sorted(CP1251))) + "])+")   # letters and legacy bytes
+
+
+LEGACY_PAGE = 0.3   # share of legacy letters among the letters of a page: above it the whole page is legacy
+
+
+def fix_char(text, i):
+    """The repaired character at text[i]; the multiplication / division signs only next to a letter."""
+    c = text[i]
+    if ord(c) not in CP1251:
+        return c
+    near = (i > 0 and text[i - 1].isalpha()) or (i + 1 < len(text) and text[i + 1].isalpha())
+    return CP1251[ord(c)] if ord(c) not in SIGNS or near else c
+
+
+def fix_legacy(text):
+    """Repair cp1251 bytes shown as Latin-1 in a page's text.
+
+    A page set mostly in a legacy font: every legacy byte. A normal page with a few legacy words:
+    word by word (a word: letters and legacy bytes, so 'QR-' and the legacy word after it are apart),
+    only words with Cyrillic letters or without Latin letters, so a real accented Latin word stays.
+    The multiplication / division signs change only next to a letter (1280 x 720 stays)."""
+    cyr = sum(1 for c in text if 0x0400 <= ord(c) <= 0x04FF)
+    legacy = sum(1 for c in text if 0xC0 <= ord(c) <= 0xFF and c.isalpha())
+    if legacy > LEGACY_PAGE * max(cyr + legacy, 1):
+        return "".join(fix_char(text, i) for i in range(len(text)))
+
+    def word(m):
+        w = m.group()
+        if not any(0x0400 <= ord(c) <= 0x04FF for c in w) and any(c.isascii() and c.isalpha() for c in w):
+            return w
+        return "".join(fix_char(w, i) for i in range(len(w)))
+    return LEGACY_WORD.sub(word, text)
+
+
 def load_pages(a):
     if a.pages_dir:
         files = sorted(Path(a.pages_dir).glob("page-*.txt"))
@@ -50,7 +86,7 @@ def load_pages(a):
         out = subprocess.run(["pdftotext", "-q", a.pdf, "-"], capture_output=True, text=True).stdout
         pages = out.split("\f")
     if a.fix_cp1251:
-        pages = ["".join(CP1251.get(ord(c), c) if 0xA0 <= ord(c) <= 0xFF else c for c in p) for p in pages]
+        pages = [fix_legacy(p) for p in pages]
     return [nfc(p) for p in pages]
 
 
