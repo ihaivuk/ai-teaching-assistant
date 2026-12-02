@@ -161,6 +161,15 @@ class Track(unittest.TestCase):
 
 
 class MainWithoutTrack(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()   # a root folder: none on a CI runner
+        self.env = mock.patch.dict(os.environ, {"ATA_LIB": self.tmp.name})
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        self.tmp.cleanup()
+
     def test_track_classes_are_not_seen(self):
         self.assertNotIn("grade-07", " ".join(e["dir"] for e in P.day("2026-11-10")))
         with self.assertRaises(SystemExit) as e:

@@ -99,6 +99,15 @@ class States(Pack):
 class TrackReminder(unittest.TestCase):
     """The main day status names the tracks with lessons that day, without their packs."""
 
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()   # a root folder: none on a CI runner
+        self.env = mock.patch.dict(os.environ, {"ATA_LIB": self.tmp.name})
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        self.tmp.cleanup()
+
     def test_track_lessons_of_a_day(self):
         self.assertEqual(PD.track_lessons("2026-09-08"), {"patronage": [(["7-\u0411"], 1)]})
         self.assertEqual(PD.track_lessons("2026-09-01"), {})  # cancelled in the track
