@@ -35,19 +35,22 @@ import pack_check as PC
 import prepare_day as PD
 import profiles as P
 
-CONFIG = L.DATA / "config/teacher.yaml"
+CONFIG = L.MAIN_TEACHER   # rules; the classes: L.TEACHER (of the track with ATA_TRACK)
 TITLE_LIMIT = 100
 OWN_PLACES = ("study_notes", "homework", "homework_file")   # published in their own Mriia fields, not as lesson files
 
 
 def teacher_config():
-    """(class -> {group, mriia_epy_id, mriia_class_id}, rules) from teacher.yaml."""
+    """(class -> {group, mriia_epy_id, mriia_class_id}, rules) from teacher.yaml: the classes of the
+    current lessons (main or the ATA_TRACK track), the rules of the main file."""
     classes, rules, in_rules = {}, {}, False
-    for line in CONFIG.read_text(encoding="utf-8").splitlines():
+    for line in L.TEACHER.read_text(encoding="utf-8").splitlines():
         m = re.match(r"^\s+- \{(.*)\}\s*$", line)
         if m:
             rec = {k.strip(): v.strip() for k, v in (kv.split(":", 1) for kv in m[1].split(","))}
             classes[rec.pop("class")] = {k: (None if v == "null" else v) for k, v in rec.items()}
+    for line in CONFIG.read_text(encoding="utf-8").splitlines():
+        if re.match(r"^\s+- \{(.*)\}\s*$", line):
             continue
         if re.match(r"^\S", line):
             in_rules = line.startswith("rules:")

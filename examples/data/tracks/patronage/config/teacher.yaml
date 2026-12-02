@@ -1,0 +1,8 @@
+# Вигаданий приклад: класи напряму «педагогічний патронаж» (data/tracks/patronage/), окремо від основних занять.
+# Решта налаштувань вчителя — у config/teacher.yaml. Скрипти бачать ці класи лише з ATA_TRACK=patronage.
+updated: 2026-12-02
+
+parallels:
+  grade-07:
+    classes:
+      - {class: 7-Б, group: null, mriia_epy_id: null, mriia_class_id: null, students: 2}

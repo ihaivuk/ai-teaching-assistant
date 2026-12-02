@@ -11,6 +11,9 @@ lessons/<semester>/days/<date>/...
 What is copied: the day note and the day folder of every lesson in state 'ready'
 (scripts/prepare_day.py status); --any-state copies existing folders in other states too.
 Base folders (lesson.md, tests, results with pupils' names) are never copied.
+A track (ATA_TRACK=<track>, lessons kept apart from the main ones) has one folder per lesson
+with the day note inside: it is copied the same way, to the same path on Drive, without the
+base material files and the test folders.
 
 Every file gets a state:
   new        not on Drive yet: copied
@@ -91,11 +94,23 @@ def plan_file(src, dst):
     return [{"state": compare(src, dst), "src": src, "dst": dst}]
 
 
-def plan_folder(src_dir, dst_dir, patterns):
-    """States of every file of a folder (recursive) and of files only on Drive."""
+TEST_DIRS = ("test", "test-unit-*")   # test folders next to the lesson material (scripts/quiz.py)
+
+
+def base_patterns():
+    """Names left out of a track lesson folder: the base material files and the test folders."""
+    _, artifacts = P.storage()
+    return [a["file"] for a in artifacts.values() if a["place"] == "base" and a["file"]] + list(TEST_DIRS)
+
+
+def plan_folder(src_dir, dst_dir, patterns, exclude=()):
+    """States of every file of a folder (recursive) and of files only on Drive.
+    exclude: names of files at the top of the folder and of folders anywhere in it that are left out."""
     items, seen = [], set()
     for src in sorted(p for p in Path(src_dir).rglob("*") if p.is_file()):
         rel = src.relative_to(src_dir)
+        if exclude and (skipped(rel.parts[0], exclude) or any(skipped(d, exclude) for d in rel.parts[:-1])):
+            continue
         real = placeholder(src.name)
         if real:
             seen.add(rel.with_name(real))
@@ -108,6 +123,8 @@ def plan_folder(src_dir, dst_dir, patterns):
     if Path(dst_dir).is_dir():
         for dst in sorted(p for p in Path(dst_dir).rglob("*") if p.is_file()):
             rel = dst.relative_to(dst_dir)
+            if exclude and any(skipped(part, exclude) for part in rel.parts):
+                continue
             if rel not in seen and not skipped(dst.name, patterns):
                 items.append({"state": "extra", "src": None, "dst": dst})
     return items
@@ -257,17 +274,18 @@ def plan_day(date, root, drive, patterns, any_state=False):
     if not entries:
         return out
     note = Path(entries[0]["day_files"]["day_note"])
-    if note.exists():
+    if note.exists() and not any(note.parent == Path(e["dir"]) for e in entries):  # a track: the note is in the lesson folder
         out.append((f"{date}/{note.name}", plan_file(note, drive / note.relative_to(root)), ""))
     for e in entries:
         folder = Path(e["dir"])
         label = f"{date}/{folder.name}"
+        exclude = base_patterns() if e["dir"] == e.get("base_dir") else ()  # a track: base material in the folder
         if not e["exists"]:
             out.append((label, None, f"skipped: no folder ({e['state']})"))
         elif e["state"] != "ready" and not any_state:
             out.append((label, None, f"skipped: state {e['state']}"))
         else:
-            out.append((label, plan_folder(folder, drive / folder.relative_to(root), patterns), ""))
+            out.append((label, plan_folder(folder, drive / folder.relative_to(root), patterns, exclude), ""))
     return out
 
 

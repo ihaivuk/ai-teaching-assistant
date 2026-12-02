@@ -137,7 +137,7 @@ class ClassesAndDates(unittest.TestCase):
 class Programs(unittest.TestCase):
     def setUp(self):
         self.settings = P.resolve("5")
-        self.fm = PC.lessons.frontmatter(P.CLASSROOM.read_text(encoding="utf-8"))
+        self.fm = PC.lessons.frontmatter(PC.lessons.CLASSROOM.read_text(encoding="utf-8"))
 
     def test_classroom_programs_pass(self):
         allowed = [list(p.values())[1] for p in self.settings["classroom"]["programs"]]

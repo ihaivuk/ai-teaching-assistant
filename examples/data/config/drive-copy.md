@@ -4,6 +4,7 @@ folder: "ai-teaching-assistant-classroom"   # папка копій; створ�
 readme: "README_CLASSROOM.docx"                   # файл-пояснення в папці копій (.docx — документ Word, .txt — простий текст), текст — нижче
 journal_dir: "journal/{semester}"           # таблиця `journal_<semester>` семестру (Google Sheet), від кореня
 forms_dir: "forms/{semester}/grade-{grade}"  # форми тестів Google Forms паралелі, від кореня
+track_forms_dir: "forms/{semester}/{track}/grade-{grade}"  # форми тестів напряму (ATA_TRACK), окремо від основних
 skip: [".DS_Store", "~$*", ".~lock.*"]    # що не копіювати (шаблони назв файлів)
 updated: 2026-11-28
 ---

@@ -112,6 +112,68 @@ class Day(WithExceptions):
         self.assertIsNone(first["copy_from"])
 
 
+class Track(unittest.TestCase):
+    """A track (data/tracks/<track>/, ATA_TRACK): lessons apart from the main ones, one folder per lesson."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.env = mock.patch.dict(os.environ, {"ATA_LIB": self.tmp.name})
+        self.env.start()
+        L.use_track("patronage")
+
+    def tearDown(self):
+        L.use_track(None)
+        self.env.stop()
+        self.tmp.cleanup()
+
+    def test_own_profile_layers_and_lessons(self):
+        self.assertEqual(P.resolve("7-" + B)["layers"], ["common", "band-patronage", "grade-07"])
+        self.assertEqual([e["date"] for e in P.paths("7-" + B, 1, SEM)["days"]], ["2026-09-08"])  # 2026-09-01 cancelled
+
+    def test_own_classroom(self):
+        programs = [p["\u041f\u0440\u043e\u0433\u0440\u0430\u043c\u0430"] for p in P.resolve("7-" + B)["classroom"]["programs"]]
+        self.assertTrue(any("Online Python" in p for p in programs), programs)
+        L.use_track(None)
+        self.assertFalse(any("Online Python" in p["\u041f\u0440\u043e\u0433\u0440\u0430\u043c\u0430"] for p in P.resolve("9")["classroom"]["programs"]))
+        L.use_track("patronage")
+
+    def test_base_day_and_day_note_share_one_folder(self):
+        p = P.paths("7-" + B, 2, SEM)
+        self.assertTrue(p["base_dir"].endswith("/2026-27-s1/patronage/grade-07/lesson-02"))
+        day = p["days"][0]
+        self.assertEqual(day["dir"], p["base_dir"])
+        self.assertEqual(day["day_files"]["day_note"], p["base_dir"] + "/00_day_note.docx")
+        self.assertTrue(day["files"]["presentation"].startswith(p["base_dir"] + "/class/"))
+        Path(p["base_dir"]).mkdir(parents=True)
+        self.assertIsNone(P.paths("7-" + B, 2, SEM)["days"][0]["copy_from"])
+
+    def test_day_lists_only_the_track(self):
+        self.assertEqual([(Path(e["dir"]).name, e["classes"]) for e in P.day("2026-11-10")], [("lesson-09", ["7-" + B])])
+
+    def test_test_folder_is_inside_the_lesson_folder(self):
+        import quiz
+        self.assertTrue(quiz.brief("7-" + B, "lesson", 3, SEM)["dir"].endswith("/2026-27-s1/patronage/grade-07/lesson-03/test"))
+
+    def test_main_classes_are_not_seen(self):
+        with self.assertRaises(SystemExit) as e:
+            P.locate("9-" + A)
+        self.assertIn("run without ATA_TRACK", str(e.exception))
+
+
+class MainWithoutTrack(unittest.TestCase):
+    def test_track_classes_are_not_seen(self):
+        self.assertNotIn("grade-07", " ".join(e["dir"] for e in P.day("2026-11-10")))
+        with self.assertRaises(SystemExit) as e:
+            P.locate("7-" + B)
+        self.assertIn("ATA_TRACK=patronage", str(e.exception))
+
+    def test_unknown_track(self):
+        with self.assertRaises(SystemExit) as e:
+            L.use_track("nope")
+        self.assertIn("Tracks: patronage", str(e.exception))
+        self.assertIsNone(L.TRACK)
+
+
 class DayWithCancel(WithExceptions):
     rows = "| 2026-11-12 | 1 | 9-\u0410 | x-cancel |  |  |  |\n| 2026-11-12 | 3 | 5-\u0412 | x-cancel |  |  |  |\n"
 

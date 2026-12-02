@@ -40,7 +40,7 @@ class Validation(unittest.TestCase):
     def check(self, old, new):
         p = self.tmp / "profiles/common.md"
         p.write_text(p.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
-        with mock.patch.object(V, "DATA", self.tmp):
+        with mock.patch.object(V, "DATA", self.tmp), mock.patch.object(V.L, "PROFILES", self.tmp / "profiles"):
             V.check_test_params()
         return " ".join(V.errors)
 

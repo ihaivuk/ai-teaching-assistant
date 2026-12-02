@@ -151,6 +151,21 @@ class Run(unittest.TestCase):
         totals, _ = self.run_sync("2026-11-23", "2026-11-23", any_state=True)
         self.assertEqual(totals, {"new": 3})
 
+    def test_track_folder_without_base_material_and_tests(self):
+        folder = self.root / "lessons/s1/patronage/grade-07/lesson-01"
+        for name in ("00_day_note.docx", "00_teacher_note.docx", "class/c.pptx", "lesson.md", "sources.md", "pack.md",
+                     "test/test.json", "test-unit-1/results.xlsx"):
+            put(folder / name)
+        self.entries["2026-11-24"] = [{"dir": str(folder), "base_dir": str(folder), "exists": True, "state": "ready",
+                                       "day_files": {"day_note": str(folder / "00_day_note.docx")}}]
+        totals, out = self.run_sync("2026-11-24", "2026-11-24")
+        self.assertEqual(totals, {"new": 3})
+        self.assertEqual([p for p in self.copied() if "patronage" in p],
+                         ["lessons/s1/patronage/grade-07/lesson-01/" + n for n in ("00_day_note.docx", "00_teacher_note.docx", "class/c.pptx")])
+        self.assertNotIn("24/00_day_note", out)  # the day note is copied once, inside the folder
+        self.entries["2026-11-24"][0]["state"] = "incomplete"
+        self.assertEqual(self.run_sync("2026-11-24", "2026-11-24")[0], {})
+
     def test_dry_run_writes_nothing(self):
         totals, _ = self.run_sync("2026-11-23", "2026-11-23", dry_run=True)
         self.assertEqual(totals, {"new": 2})

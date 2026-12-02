@@ -145,8 +145,9 @@ def key_mentioned(note_text, key_name):
 
 
 def class_names():
-    """Class names from data/config/teacher.yaml."""
-    text = (lessons.DATA / "config/teacher.yaml").read_text(encoding="utf-8")
+    """Class names from data/config/teacher.yaml and the teacher.yaml of every track."""
+    files = [lessons.MAIN_TEACHER] + [lessons.TRACKS / t / "config/teacher.yaml" for t in lessons.tracks()]
+    text = "\n".join(p.read_text(encoding="utf-8") for p in files if p.exists())
     return re.findall(r"\{class:\s*([^,}\s]+)", text)
 
 
@@ -268,7 +269,7 @@ def main():
         sys.exit(f"No day folder yet: {entry['dir']}. Build or copy the pack first (prepare_day.py status {date}).")
     files = entry["files"]
     meta = lessons.frontmatter(lesson_md.read_text(encoding="utf-8"))
-    classroom_fm = lessons.frontmatter(P.CLASSROOM.read_text(encoding="utf-8"))
+    classroom_fm = lessons.frontmatter(lessons.CLASSROOM.read_text(encoding="utf-8"))
     skip, extra = meta.get("skip_artifacts", []), meta.get("extra_artifacts", [])
     for artifact in [a for a in settings["artifacts"] if a not in skip] + extra:
         report(Path(files[artifact]).exists(), f"{artifact} exists", Path(files[artifact]).name)

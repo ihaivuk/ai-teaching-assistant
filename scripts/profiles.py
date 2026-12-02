@@ -4,7 +4,9 @@
 Usage:
   python3 scripts/profiles.py 5-B [--json]          # settings of a class (or a grade number)
   python3 scripts/profiles.py paths 5-B 9 [--json]  # base folder of a lesson and its day folders
-                                                    # (today's semester; --semester 2026-27-s2 for another)
+                                                    # (today's semester; --semester 2026-27-s2 for another);
+                                                    # a track (ATA_TRACK) has one folder per lesson
+                                                    # (track_dir in storage.md), day note inside it
   python3 scripts/profiles.py day 2026-11-09 [--json]  # day folders in schedule order
   python3 scripts/profiles.py root                  # root folder with materials/lessons/logs
   python3 scripts/profiles.py menus [<program>] [--json]  # verified menu steps for the operating systems in use
@@ -26,9 +28,8 @@ import lessons as L
 
 DATA = L.DATA
 STORAGE = DATA / "config/storage.md"
-CLASSROOM = DATA / "config/classroom.md"
 MENUS = DATA / "config/menus.md"
-HEADERS = L.PROFILES / "headers.md"
+HEADERS = L.COMMON_PROFILES / "headers.md"
 LAYER_FIELDS = ("source_priority", "topic_from", "artifacts")
 TEST_PREFIX = "test_"   # test parameters: every front matter field with this prefix, more specific layer wins
 
@@ -94,7 +95,7 @@ def locate(who, sem=None):
         for pfm, topics in plans.values():
             if pfm["grade"] == who:
                 return pfm, topics
-    sys.exit(f"Unknown class or grade: {who}")
+    sys.exit(f"Unknown class or grade: {who}{L.class_hint(who)}")
 
 
 def resolve_headers(grade, band, artifacts):
@@ -122,7 +123,7 @@ def resolve_headers(grade, band, artifacts):
 
 def resolve_classroom():
     """Classroom settings with only the rows that apply to the operating systems in use."""
-    text = read(CLASSROOM)
+    text = read(L.CLASSROOM)
     fm = L.frontmatter(text)
     columns, rows = table(text)
     active = set(fm.get("os", []))
@@ -142,7 +143,7 @@ def menus(program=None):
     if not MENUS.exists():
         return []
     columns, rows = table(read(MENUS))
-    fm = L.frontmatter(read(CLASSROOM))
+    fm = L.frontmatter(read(L.CLASSROOM))
     active = set(fm.get("os", []))
     out = []
     for r in rows:
@@ -160,7 +161,7 @@ def resolve(who):
     layers = L.profile_layers(grade)
     band = next((p.stem for p in layers if p.stem.startswith("band-")), None)
     fields = L.profile_fields(grade)
-    general = L.frontmatter(read(L.PROFILES / "common.md")).get("general_section")
+    general = L.frontmatter(read(L.COMMON_PROFILES / "common.md")).get("general_section")
     _, artifacts = storage()
     by_title = {v["title"]: k for k, v in artifacts.items()}
     by_title[general] = "general"
@@ -222,19 +223,32 @@ class Layout:
         name = short_topic(topic, int(self.fm.get("topic_max", 40))).replace(" ", "_") if topic else ""
         return {k: str(folder / v["file"].format(topic=name)) for k, v in self.artifacts.items() if v["place"] == place}
 
+    def separate_dir(self, pfm, lesson):
+        """The one folder of a lesson of a track (ATA_TRACK), apart from base/ and days/: base material,
+        pack, tests and day note together. None for the main lessons."""
+        if not L.TRACK:
+            return None
+        if "track_dir" not in self.fm:
+            sys.exit("ATA_TRACK is set, but data/config/storage.md has no track_dir")
+        return self.root / self.fm["track_dir"].format(**self.values(pfm, lesson), track=L.TRACK)
+
     def base(self, pfm, topics, lesson):
         topic, _ = L.real_topic(pfm, topics, lesson)
-        folder = self.root / self.fm["base_dir"].format(**self.values(pfm, lesson))
+        folder = self.separate_dir(pfm, lesson) or self.root / self.fm["base_dir"].format(**self.values(pfm, lesson))
         return {"topic": topic, "base_dir": str(folder), "base_exists": folder.is_dir(), "base_files": self.files(folder, "base", topic)}
+
+    def named_day_dir(self, pfm, lesson, date, slots, sep):
+        return self.root / self.fm["day_dir"].format(**self.values(pfm, lesson), date=date, slots=sep.join(str(n) for n in slots))
 
     def day_dir(self, pfm, lesson, date, slots):
         """Day folder; an existing folder named with a legacy separator is used when the new one does not exist."""
-        def named(sep):
-            return self.root / self.fm["day_dir"].format(**self.values(pfm, lesson), date=date, slots=sep.join(str(n) for n in slots))
-        folder = named(self.fm.get("slot_separator", "+"))
+        separate = self.separate_dir(pfm, lesson)
+        if separate:
+            return separate
+        folder = self.named_day_dir(pfm, lesson, date, slots, self.fm.get("slot_separator", "+"))
         if not folder.is_dir():
-            legacy = next((named(s) for s in self.fm.get("legacy_slot_separators", []) if named(s).is_dir()), None)
-            folder = legacy or folder
+            legacy = (self.named_day_dir(pfm, lesson, date, slots, s) for s in self.fm.get("legacy_slot_separators", []))
+            folder = next((f for f in legacy if f.is_dir()), folder)
         return folder
 
     def day_entry(self, pfm, topics, date, lesson):
@@ -245,12 +259,14 @@ class Layout:
         source = None
         for d in earlier:
             candidate = self.day_dir(pfm, lesson, d, self.groups[(d, pfm["grade"], lesson)]["slots"])
-            if candidate.is_dir():
+            if candidate.is_dir() and candidate != folder:
                 source = str(candidate)
                 break
+        # The date folder (day note): days/<date>/ for the main lessons, the lesson folder itself for a track.
+        date_dir = folder if L.TRACK else self.named_day_dir(pfm, lesson, date, group["slots"], self.fm.get("slot_separator", "+")).parent
         return {"date": date, "grade": int(pfm["grade"]), "lesson": lesson, "topic": topic, "slots": group["slots"],
                 "classes": group["classes"], "dir": str(folder), "exists": folder.is_dir(), "copy_from": source,
-                "files": self.files(folder, "day", topic), "day_files": self.files(folder.parent, "date", topic), **self.base(pfm, topics, lesson)}
+                "files": self.files(folder, "day", topic), "day_files": self.files(date_dir, "date", topic), **self.base(pfm, topics, lesson)}
 
 
 def paths(who, lesson, sem=None):

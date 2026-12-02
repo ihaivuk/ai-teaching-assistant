@@ -11,7 +11,7 @@ Usage:
       the old form id is printed (trash it in Google Drive: the script has no Drive access)
       then the form is filed on Google Drive (as `file` below)
   python3 scripts/gforms.py file <test.json>     # move the form into forms_dir of data/config/drive-copy.md
-      (forms/<semester>/grade-NN/ in the Drive root). The Forms API has no folder parameter: every new form
+      (forms/<semester>/grade-NN/ in the Drive root; a track: forms/<semester>/<track>/grade-NN/). The Forms API has no folder parameter: every new form
       lands in the My Drive root. The move goes through the Google Drive for Desktop folder: the script waits
       for the form's .gform file (matched by form id) next to the Drive root and moves it; nothing else is touched.
   python3 scripts/gforms.py responses <test.json> # responses -> responses.json next to test.json (iCloud only);
@@ -70,7 +70,7 @@ SCRIPT_API = "https://script.googleapis.com/v1/scripts"
 SCRIPT_SOURCE = Path(__file__).resolve().parent / "apps_script" / "form_settings.gs"
 WANTED_SETTINGS = {"shuffleQuestions": True, "allowResponseEdits": False, "respondAgainLink": False,
                    "collectsEmail": False, "limitOneResponse": False}   # the last two: no Google sign-in for pupils
-REGISTRY = L.DATA / "tests"
+REGISTRY = L.TESTS   # data/tests, or data/tracks/<track>/tests with ATA_TRACK
 FORM_FILE = "form.json"
 RESPONSES_FILE = "responses.json"
 STUB_GLOB = "*.gform"     # Google Drive for Desktop file of a form: JSON with doc_id
@@ -78,7 +78,7 @@ DRIVE_WAIT = 180          # seconds to wait for Drive for Desktop to show a new 
 DRIVE_POLL = 5
 
 
-MAC_REPO = "~/Projects/ai-teaching-assistant"   # the repository on the teacher's Mac (docs/README.uk.md: new computer setup)
+MAC_REPO = "~/Projects/ai-teaching-assistant"   # the repository on the teacher's Mac (docs/SETUP.md: new computer setup)
 
 
 class AuthError(Exception):
@@ -417,12 +417,14 @@ def print_settings(st, test_path):
 
 # ---------- place on Google Drive ----------
 def form_dir(b, root=None):
-    """Drive folder for the form: forms_dir of drive-copy.md in the Drive root; None without Drive for Desktop."""
+    """Drive folder for the form: forms_dir of drive-copy.md in the Drive root (a track, ATA_TRACK:
+    track_forms_dir); None without Drive for Desktop."""
     fm, _ = DS.settings()
     root = root or DS.find_drive(fm)
-    if root is None or not fm.get("forms_dir"):
+    key = "track_forms_dir" if L.TRACK else "forms_dir"
+    if root is None or not fm.get(key):
         return None
-    return root / fm["forms_dir"].format(semester=b["semester"], grade=f"{int(b['grade']):02d}")
+    return root / fm[key].format(semester=b["semester"], grade=f"{int(b['grade']):02d}", track=L.TRACK or "")
 
 
 def find_stub(form_id, places):
@@ -539,7 +541,7 @@ def main():
     except NoSignIn as e:
         sys.exit(f"{e}\n{no_sign_in_hint(args)}" if len(args) >= 2 and args[0] in ("create", "responses", "settings") else str(e))
     except NoScript as e:
-        sys.exit(f"{e}: docs/README.uk.md, Google Forms (Apps Script step), then  python3 scripts/gforms.py apps-script <deployment id>")
+        sys.exit(f"{e}: docs/SETUP.md, Google Forms (Apps Script step), then  python3 scripts/gforms.py apps-script <deployment id>")
     except AuthError as e:
         sys.exit(str(e))
 

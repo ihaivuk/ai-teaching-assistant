@@ -49,7 +49,7 @@ import publish_prep
 BASE_URL = "https://school.mriia.gov.ua"
 INDEX = "backup.json"
 MRIIA = L.DATA / "config/mriia.md"
-TEACHER = L.DATA / "config/teacher.yaml"
+TEACHER = L.MAIN_TEACHER
 CLOCK_SLACK = 2          # seconds: file times are rounded
 TRASH = Path.home() / ".Trash"
 

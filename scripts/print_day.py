@@ -51,7 +51,7 @@ def same_file(a, b):
 def plan(date):
     """[(day folder name, artifact, title, path or None, copies, note)] for a date."""
     fm, artifacts = P.storage()
-    computers = int(L.frontmatter(P.CLASSROOM.read_text(encoding="utf-8")).get("computers", 0) or 0)
+    computers = int(L.frontmatter(L.CLASSROOM.read_text(encoding="utf-8")).get("computers", 0) or 0)
     students = {c: v.get("students") for c, v in publish_prep.teacher_config()[0].items()}
     layout = P.Layout(L.semester_for(L.date(date)))
     out = []

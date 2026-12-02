@@ -13,6 +13,7 @@
 | Що | Де |
 | --- | --- |
 | Дані (джерело правди): конфіг, календар, розклад, винятки з розкладу, КТП, покажчики | `data/` |
+| Напрями окремо від основних занять (напр. педагогічний патронаж): свої класи, розклад, винятки, КТП, профілі, тести; скрипти бачать їх лише з `ATA_TRACK=<track>` | `data/tracks/<track>/` (формат — `docs/FORMAT.md`) |
 | Налаштування підготовки: профілі класів, заголовки, середовище кабінету, структура папок | `data/profiles/`, `data/config/classroom.md`, `data/config/storage.md` |
 | Довідник інтерфейсу LibreOffice мовою кабінету: меню й діалогові вікна (згенерований, вручну не правиться) | `reference/libreoffice/`, налаштування — `data/config/libreoffice-ui.md` |
 | Таблиця оцінок і відвідування `journal_<semester>` на Google Drive (без ПІБ): як читати, як оформлена, як зробити на новий семестр | `data/config/journal-source.md`, `data/config/journal-book.md` |
@@ -68,7 +69,8 @@ python3 scripts/journal_fill.py plan ... --thematic       # тематичні: 
 python3 scripts/journal_blocks.py src.json grades.json --date YYYY-MM-DD --text  # блоки аркуша класу в journal_<semester>: звірка з висновком і стан внесення (скіл mriia-student-lists-check)
 python3 scripts/mriia_backup.py plan|take|status|list|prune ...  # копії журналів з Мрії (експорт .xlsx) в iCloud; prune [--yes] — старі в Кошик після кінця навч. року (скіл mriia-grades-backup)
 python3 scripts/online_lessons.py expect|plan 2026-12-01 [2026-12-05] [--mriia state.json]  # дистанційні уроки: дані й що змінити в Мрії (скіл mriia-online-lessons)
-python3 scripts/validate.py                        # перевірка даних
+python3 scripts/validate.py                        # перевірка даних (основні заняття й усі напрями)
+ATA_TRACK=patronage python3 scripts/prepare_day.py status 2026-12-02  # будь-яка команда для напряму data/tracks/<track>/: лише його заняття
 python3 scripts/drive_sync.py 2026-11-23 [2026-11-27] [--dry-run]  # копії готових комплектів дня на Google Drive (iCloud -> Drive)
 python3 scripts/check_env.py                       # чи готовий цей комп'ютер: інструменти, пакети, iCloud, hook, копії, плагін
 python3 scripts/backup_lessons.py [--list]          # резервна копія lessons/ і logs/ поза iCloud (якщо щось змінилося)

@@ -1,7 +1,7 @@
 ---
 name: lesson-core
 description: Спільне ядро скілів підготовки уроку інформатики — профіль класу, заголовки, середовище кабінету, шляхи до файлів, формат sources.md, lesson.md і pack.md, рендер файлів. Інші lesson-* скіли читають його першим. Українською.
-version: 0.1.19
+version: 0.1.20
 ---
 
 # lesson-core — ядро підготовки уроку
@@ -63,6 +63,7 @@ python3 scripts/profiles.py paths <class> <lesson> --json
 
 - **`base/`** — матеріал уроку, один на паралель: `sources.md`, `lesson.md`, `pack.md`. Результат `paths`: `base_dir`, `base_exists`, `base_files`, `topic`.
 - **`days/<date>/`** — усе готове до уроків цього дня: по папці на паралель і урок, у назві — номери уроків у розкладі через `+` (`slot4+5_grade-11`; старі папки з дефісом теж знаходяться). Результат: `days[]` з полями `date`, `slots`, `classes`, `dir`, `exists`, `files`, `copy_from`.
+- **Напрям** (`data/tracks/<track>/`, напр. `patronage` — педагогічний патронаж) — заняття окремо від основних: свої класи, розклад, КТП і профіль. Усі команди для нього — з `ATA_TRACK=<track>` (`ATA_TRACK=patronage python3 scripts/prepare_day.py status <date>`); без змінної скрипти бачать лише основні заняття, а для класу напряму підкажуть `ATA_TRACK`. Папка — одна на урок (`track_dir` у `storage.md`): `base_dir` і `dir` збігаються, матеріал уроку, тести, комплект і нотатка на день лежать разом, `copy_from` порожнє. Основні й напрям в одному запуску не змішуй: окремий `status`, окрема нотатка, окрема копія на Google Drive.
 
 ```bash
 python3 scripts/profiles.py day 2026-11-09 --json   # day folders in schedule order

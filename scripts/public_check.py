@@ -94,6 +94,10 @@ def private_values(data=PRIVATE):
         if name.split():
             add("teacher's surname", name.split()[0])
         add("Meet link", front(t, "online_lesson_link"))
+    for teacher_file in [teacher] + sorted((data / "tracks").glob("*/config/teacher.yaml")):  # main and tracks
+        if not teacher_file.exists():
+            continue
+        t = teacher_file.read_text(encoding="utf-8")
         for v in re.findall(r"mriia_epy_id:\s*(\d+)", t):
             add("Mriia journal ID", v)
         for v in re.findall(r"mriia_class_id:\s*(\d+)", t):

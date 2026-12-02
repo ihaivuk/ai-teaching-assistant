@@ -23,6 +23,13 @@ lesson keeps its place in the day's list with 'cancelled: true' and no plan less
 later plan topics shift to the following lessons. An online lesson (distance learning)
 is held as usual and has 'online: true'; plan topics do not shift.
 
+Tracks: a set of lessons kept apart from the main ones (e.g. pedagogical patronage) has
+its own data/tracks/<track>/ with config/teacher.yaml (its classes), config/classroom.md
+(where the pupils work; without it - the main classroom), schedule/, exceptions/,
+thematic-plan/, profiles/ (band and grade layers; common.md and headers.md stay shared) and
+tests/. With ATA_TRACK=<track> every script works on that track only; without it - on the
+main lessons only.
+
 The script has no language-specific literals: data files are parsed by column
 position, and the markers it needs (parity marks, day-off types) come from the
 data files' front matter. See docs/FORMAT.md.
@@ -37,10 +44,54 @@ REPO = Path(__file__).resolve().parent.parent
 # Data folder: data/ next to the code (a separate private repository), or ATA_DATA
 # (tests and evals point it at examples/data; a git worktree at the main checkout).
 DATA = Path(os.environ["ATA_DATA"]).expanduser().resolve() if os.environ.get("ATA_DATA") else REPO / "data"
-SCHEDULES = DATA / "schedule"
-PLANS_ROOT = DATA / "thematic-plan"
-PROFILES = DATA / "profiles"
-EXCEPTIONS = DATA / "exceptions"
+TRACKS = DATA / "tracks"          # data/tracks/<track>/: lessons kept apart from the main ones
+COMMON_PROFILES = DATA / "profiles"   # common.md and headers.md: shared by the main lessons and every track
+TRACK_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
+
+
+def use_track(name=None):
+    """Point the data folders at a track (data/tracks/<name>/) or, with None, at the main lessons."""
+    global TRACK, TRACK_DIR, SCHEDULES, PLANS_ROOT, PROFILES, EXCEPTIONS, TEACHER, TESTS, CLASSROOM
+    if name and not (TRACK_NAME.fullmatch(name) and (TRACKS / name).is_dir()):
+        known = ", ".join(tracks()) or "none"
+        sys.exit(f"Unknown track '{name}' (ATA_TRACK): no folder {TRACKS / name}. Tracks: {known}")
+    TRACK = name or None
+    TRACK_DIR = TRACKS / name if name else DATA
+    SCHEDULES = TRACK_DIR / "schedule"
+    PLANS_ROOT = TRACK_DIR / "thematic-plan"
+    PROFILES = TRACK_DIR / "profiles"   # band-*.md and grade-NN.md layers
+    EXCEPTIONS = TRACK_DIR / "exceptions"
+    TEACHER = TRACK_DIR / "config/teacher.yaml"   # classes; the other teacher settings: MAIN_TEACHER
+    TESTS = TRACK_DIR / "tests"
+    own = TRACK_DIR / "config/classroom.md"   # where the pupils work: a track may have its own
+    CLASSROOM = own if own.exists() else DATA / "config/classroom.md"
+
+
+def tracks():
+    """Names of the tracks in data/tracks/."""
+    return sorted(p.name for p in TRACKS.iterdir() if p.is_dir() and TRACK_NAME.fullmatch(p.name)) if TRACKS.is_dir() else []
+
+
+def track_of_class(cls):
+    """Track whose config/teacher.yaml lists a class ('' for the main lessons), or None."""
+    pattern = re.compile(r"\{class:\s*" + re.escape(cls) + r"\s*,")
+    for name, path in [("", DATA / "config/teacher.yaml")] + [(n, TRACKS / n / "config/teacher.yaml") for n in tracks()]:
+        if path.exists() and pattern.search(path.read_text(encoding="utf-8")):
+            return name
+    return None
+
+
+def class_hint(cls):
+    """Where to look for a class that is not in the current lessons: '' or a hint about its track."""
+    where = track_of_class(cls)
+    if where is None or where == (TRACK or ""):
+        return ""
+    return f" (class {cls} is in track '{where}': run with ATA_TRACK={where})" if where else \
+        f" (class {cls} is in the main lessons: run without ATA_TRACK)"
+
+
+MAIN_TEACHER = DATA / "config/teacher.yaml"
+use_track(os.environ.get("ATA_TRACK", "").strip() or None)
 ACTIONS = ("cancel", "move", "merge", "online")
 WEEKDAY = ["Mon", "Tue", "Wed", "Thu", "Fri"]
 
@@ -212,7 +263,7 @@ def load_plan(path):
 def profile_layers(grade):
     """Profile files that apply to a grade, least specific first."""
     grade = int(grade)
-    layers = [PROFILES / "common.md"]
+    layers = [COMMON_PROFILES / "common.md"]
     for p in sorted(PROFILES.glob("band-*.md")):
         if str(grade) in frontmatter(p.read_text(encoding="utf-8")).get("grades", []):
             layers.append(p)
@@ -320,7 +371,8 @@ def load_plans(sem):
     plans = {}
     for p in (PLANS_ROOT / sem).glob("grade-*.md"):
         pfm, topics = load_plan(p)
-        pfm["_path"] = str(p.relative_to(PLANS_ROOT.parent.parent))  # data/thematic-plan/<semester>/grade-NN.md
+        # data/[tracks/<track>/]thematic-plan/<semester>/grade-NN.md
+        pfm["_path"] = str(p.relative_to(DATA.parent) if p.is_relative_to(DATA.parent) else p)
         pfm["_fields"] = profile_fields(pfm["grade"])
         pfm["_workbook"] = load_workbook(pfm["grade"]) if pfm["_fields"].get("topic_from") == "workbook" else {}
         for c in pfm["classes"]:
@@ -446,7 +498,7 @@ def main():
     fm, slots, off, plans = load_semester(sem)
     known = sorted({s["class"] for s in slots})
     if cmd == "class" and arg not in known:
-        sys.exit(f"Unknown class {arg}: not in {schedule_path(sem).name}. Classes: {', '.join(known)}")
+        sys.exit(f"Unknown class {arg}: not in {schedule_path(sem).name}. Classes: {', '.join(known)}{class_hint(arg)}")
     if cmd == "class":
         recs = [lesson_record(arg, k, day, s, plans.get(arg))
                 for k, day, s in class_lessons(arg, fm, slots, off, first_lesson(arg, sem, plans))]

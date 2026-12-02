@@ -3,6 +3,7 @@ root_marker: materials            # коренева папка — та, де �
 root_candidates: ["Library/Mobile Documents/com~apple~CloudDocs/Teaching/ai-teaching-assistant", "mnt/*"]   # шляхи від домашньої папки: Mac, Cowork
 base_dir: "lessons/{semester}/base/grade-{grade}/lesson-{lesson}"   # матеріал уроку, один на паралель
 day_dir: "lessons/{semester}/days/{date}/slot{slots}_grade-{grade}"       # готовий комплект на день
+track_dir: "lessons/{semester}/{track}/grade-{grade}/lesson-{lesson}"   # напрям окремо від основних занять (data/tracks/<track>/, ATA_TRACK): одна папка на урок — матеріал уроку, тести, комплект і нотатка на день разом
 tests_dir: "lessons/{semester}/base/grade-{grade}/lesson-{lesson}/{test}"   # тест разом із матеріалом уроку: test/ — до уроку, test-unit-N/ — тематичний, у папці останнього уроку теми
 test_key_file: "Відповіді_до_тесту.docx"   # файл відповідей у папці тесту
 test_results_file: "Результати_тесту.xlsx"  # бали й оцінки учнів у папці тесту (лише iCloud)
@@ -23,6 +24,7 @@ print_per_student: "учень"         # колонка «Друк»: по ко
 lesson_plan_template: materials/templates/lesson-notes-template.docx
 plan_template: materials/templates/mriia-plan-template.xlsx   # порожній шаблон КТП з Мрії (data/config/mriia.md)
 plan_dir: "thematic-plan/{semester}"            # заповнені шаблони КТП для імпорту в Мрію
+track_plan_dir: "thematic-plan/{semester}/{track}"   # заповнені шаблони КТП напряму (ATA_TRACK), окремо від основних
 plan_file: "КТП_{grade}_клас.xlsx"
 updated: 2026-11-28
 ---

@@ -1,6 +1,7 @@
 """Tests for scripts/validate.py: the example data passes, broken data is caught."""
 import contextlib
 import io
+import shutil
 import sys
 import tempfile
 import unittest
@@ -203,6 +204,43 @@ class PublishArtifacts(unittest.TestCase):
     def test_unknown_semester(self):
         _, warnings = self.check(lambda t: t.replace("publish_artifacts_2026-27-s1", "publish_artifacts_2030-31-s1"))
         self.assertTrue([w for w in warnings if "2030-31-s1" in w], warnings)
+
+
+class Tracks(unittest.TestCase):
+    """data/tracks/<track>/ is checked like the main lessons, with its own classes and profile layers."""
+
+    def run_with(self, edit):
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copytree(L.TRACKS, Path(tmp, "tracks"))
+            edit(Path(tmp, "tracks/patronage"))
+            with mock.patch.object(L, "TRACKS", Path(tmp, "tracks")):
+                return run_main()
+
+    def test_example_track_is_checked(self):
+        _, errors, warnings = run_main()
+        self.assertEqual(errors, [])
+        self.assertTrue([w for w in warnings if "tracks/patronage/thematic-plan" in w and "7-" + B in w], warnings)
+
+    def test_class_in_two_places(self):
+        def edit(track):
+            p = track / "config/teacher.yaml"
+            p.write_text(p.read_text(encoding="utf-8").replace("7-" + B, "9-" + A), encoding="utf-8")
+        _, errors, _ = self.run_with(edit)
+        self.assertTrue([e for e in errors if "class 9-" + A + " is also in" in e], errors)
+
+    def test_track_classroom_is_checked(self):
+        def edit(track):
+            p = track / "config/classroom.md"
+            p.write_text(p.read_text(encoding="utf-8").replace("primary_os: ubuntu", "primary_os: macos"), encoding="utf-8")
+        _, errors, _ = self.run_with(edit)
+        self.assertTrue([e for e in errors if "tracks/patronage/config/classroom.md" in e and "primary_os" in e], errors)
+
+    def test_track_profile_errors(self):
+        def edit(track):
+            p = track / "profiles/band-patronage.md"
+            p.write_text(p.read_text(encoding="utf-8").replace("homework_file]", "homework_fil]"), encoding="utf-8")
+        _, errors, _ = self.run_with(edit)
+        self.assertTrue([e for e in errors if "band-patronage.md" in e and "homework_fil" in e], errors)
 
 
 class DriveCopy(unittest.TestCase):

@@ -90,7 +90,7 @@ def check_common(path, text, required):
 
 # ---------- config ----------
 def load_config():
-    path = DATA / "config/teacher.yaml"
+    path = L.TEACHER   # data/config/teacher.yaml, or data/tracks/<track>/config/teacher.yaml
     text = path.read_text(encoding="utf-8")
     parallels, current = {}, None
     for no, line in enumerate(text.splitlines(), 1):
@@ -413,6 +413,7 @@ def check_storage():
     text = path.read_text(encoding="utf-8")
     fm = check_common(path, text, ("root_marker", "root_candidates", "base_dir", "day_dir", "materials_dir", "logs_dir", "lesson_plan_template"))
     allowed = {"base_dir": {"semester", "grade", "lesson"}, "day_dir": {"semester", "grade", "lesson", "date", "slots"},
+               "track_dir": {"semester", "track", "grade", "lesson"}, "track_plan_dir": {"semester", "track"},
                "tests_dir": {"semester", "grade", "lesson", "test"},
                "mriia_backup_dir": {"semester", "date"}, "mriia_backup_file": {"class"}}
     for key, names in allowed.items():
@@ -443,8 +444,8 @@ def check_storage():
 
 
 def check_profiles(parallels, artifacts):
-    profiles = L.PROFILES
-    common = profiles / "common.md"
+    profiles = L.PROFILES   # band and grade layers of the main lessons or of the track being checked
+    common = L.COMMON_PROFILES / "common.md"
     if not common.exists():
         err(common, "file not found")
         return {}
@@ -454,7 +455,7 @@ def check_profiles(parallels, artifacts):
     source_kinds = ("workbook", "presentation", "textbook", "internet")
     titles = set(artifacts.values()) | {general}
     owners, band_names = {}, set()
-    files = [common] + sorted(profiles.glob("band-*.md")) + sorted(profiles.glob("grade-*.md"))
+    files = ([] if L.TRACK else [common]) + sorted(profiles.glob("band-*.md")) + sorted(profiles.glob("grade-*.md"))
     for path in files:
         text = path.read_text(encoding="utf-8")
         is_band = path.stem.startswith("band-")
@@ -504,7 +505,7 @@ def check_profiles(parallels, artifacts):
 
 
 def check_headers(artifacts, band_names, grades):
-    path = L.PROFILES / "headers.md"
+    path = L.COMMON_PROFILES / "headers.md"
     if not path.exists():
         err(path, "file not found")
         return
@@ -583,8 +584,8 @@ def check_storage_map(path=None, storage=None, drive=None):
             err(path, f"no row for '{key}' of {src.name}: {norm(value)}")
 
 
-def check_classroom():
-    path = DATA / "config/classroom.md"
+def check_classroom(path=None):
+    path = path or DATA / "config/classroom.md"
     if not path.exists():
         err(path, "file not found")
         return
@@ -682,7 +683,7 @@ def check_workbook_topics(parallels):
         grade = int(par.split("-")[1])
         if L.profile_fields(grade).get("topic_from") != "workbook":
             continue
-        for plan in sorted((DATA / "thematic-plan").glob(f"*/{par}.md")):
+        for plan in sorted(L.PLANS_ROOT.glob(f"*/{par}.md")):
             check_workbook_plan(plan, grade)
 
 
@@ -724,7 +725,7 @@ def check_test_params():
     """test_* fields of the profile layers: known names, numbers in range, true/false, salt kinds from config/test-salt.md."""
     salt_path = DATA / "config/test-salt.md"
     kinds = {r[0] for r in L.table_rows(salt_path.read_text(encoding="utf-8"))} if salt_path.exists() else set()
-    for path in sorted((DATA / "profiles").glob("*.md")):
+    for path in sorted(L.PROFILES.glob("*.md")):   # the main layers with common.md, or a track's layers
         for key, value in L.frontmatter(path.read_text(encoding="utf-8")).items():
             if not key.startswith("test_"):
                 continue
@@ -831,26 +832,94 @@ def check_preparation(parallels):
         check_workbook_topics(parallels)
 
 
+def shown(path):
+    """A data path for messages: from the folder above data/ when it is inside it."""
+    return path.relative_to(DATA.parent) if path.is_relative_to(DATA.parent) else path
+
+
+def check_tracks():
+    """data/tracks/<track>/: Latin lower-case names, the track_dir folders in storage.md, classes in one place only."""
+    if not L.TRACKS.is_dir():
+        return
+    for p in sorted(L.TRACKS.iterdir()):
+        if p.is_dir() and not L.TRACK_NAME.fullmatch(p.name):
+            err(p, "track name must be Latin lower-case letters, digits and '-'")
+    names = L.tracks()
+    if not names:
+        return
+    sfm = L.frontmatter((DATA / "config/storage.md").read_text(encoding="utf-8")) if (DATA / "config/storage.md").exists() else {}
+    for key in ("track_dir", "track_plan_dir"):
+        if key not in sfm:
+            err(DATA / "config/storage.md", f"no {key} for the tracks in data/tracks/")
+    dfm = L.frontmatter((DATA / "config/drive-copy.md").read_text(encoding="utf-8")) if (DATA / "config/drive-copy.md").exists() else {}
+    if "track_forms_dir" not in dfm:
+        err(DATA / "config/drive-copy.md", "no track_forms_dir for the tracks in data/tracks/")
+    elif "{track}" not in dfm["track_forms_dir"]:
+        err(DATA / "config/drive-copy.md", "track_forms_dir has no {track}")
+    folders = set(sfm.get("base_dir", "").split("/") + sfm.get("day_dir", "").split("/"))
+    seen = {}
+    for name in [""] + names:
+        path = L.MAIN_TEACHER if not name else L.TRACKS / name / "config/teacher.yaml"
+        if name in folders:
+            err(L.TRACKS / name, f"track name '{name}' is a folder of base_dir or day_dir in config/storage.md")
+        if not path.exists():
+            err(path, "file not found (the classes of the track)")
+            continue
+        for cls in re.findall(r"\{class:\s*([^,}\s]+)", path.read_text(encoding="utf-8")):
+            if cls in seen:
+                err(path, f"class {cls} is also in {seen[cls]}")
+            seen.setdefault(cls, shown(path))
+
+
 def main():
-    cfg_path, parallels, config_classes = load_config()
     check_code_ascii()
-    check_preparation(parallels)
-    schedules = sorted((DATA / "schedule").glob("*.md"))
+    check_tracks()
+    if L.TRACK:  # ATA_TRACK set: the main lessons first all the same
+        L.use_track(None)
+    check_lessons(full=True)
+    tracks = L.tracks()
+    for track in tracks:
+        L.use_track(track)
+        check_lessons(full=False)
+    if tracks:
+        L.use_track(None)
+    for line in errors:
+        print("ERROR   ", line)
+    for line in warnings:
+        print("WARNING ", line)
+    print(f"{len(errors)} error(s), {len(warnings)} warning(s)")
+    sys.exit(1 if errors else 0)
+
+
+def check_lessons(full=True):
+    """Classes, profiles, schedules, exceptions and plans of the main lessons (full: and the shared
+    settings) or of the current track (L.use_track)."""
+    cfg_path, parallels, config_classes = load_config()
+    if full:
+        check_preparation(parallels)
+    else:
+        check_profiles(parallels, check_storage())
+        check_test_params()
+        if L.CLASSROOM != DATA / "config/classroom.md":
+            check_classroom(L.CLASSROOM)
+        if not errors:
+            check_workbook_topics(parallels)
+    schedules = sorted(L.SCHEDULES.glob("*.md"))
     for orphan in sorted(set(p.name for p in L.EXCEPTIONS.glob("*.md")) - set(p.name for p in schedules)):
-        err(L.EXCEPTIONS / orphan, "no schedule file with this name in data/schedule/")
+        err(L.EXCEPTIONS / orphan, f"no schedule file with this name in {shown(L.SCHEDULES)}/")
     if not schedules:
-        err(DATA / "schedule", "no schedule files")
+        err(L.SCHEDULES, "no schedule files")
     for sched in schedules:
         fm = L.frontmatter(sched.read_text(encoding="utf-8"))
         cal_fm, semesters = check_calendar(fm.get("school_year", ""))
         check_schedule(sched, config_classes, semesters)
-        plan_dir = DATA / f"thematic-plan/{sched.stem}"
+        plan_dir = L.PLANS_ROOT / sched.stem
         prev_sem = L.previous_semester(sched.stem)
         plan_counts = {}
         for par in sorted(set(parallels) - {p.stem for p in plan_dir.glob("grade-*.md")}):
             warn(plan_dir, f"no thematic plan for {par} in {sched.stem}")
         for plan in sorted(plan_dir.glob("grade-*.md")):
-            prev = plan_end(DATA / f"thematic-plan/{prev_sem}/{plan.name}") if prev_sem else None
+            prev = plan_end(L.PLANS_ROOT / prev_sem / plan.name) if prev_sem else None
             pfm, count = check_plan(plan, parallels, prev)
             for c in pfm.get("classes", []):
                 plan_counts[c] = (plan, count)
@@ -870,12 +939,6 @@ def main():
                 warn(plan, f"{cls}: {have} lessons in the term, plan has {count} ({count - have} not covered)")
             elif have > count:
                 warn(plan, f"{cls}: {have} lessons in the term, plan has only {count}")
-    for line in errors:
-        print("ERROR   ", line)
-    for line in warnings:
-        print("WARNING ", line)
-    print(f"{len(errors)} error(s), {len(warnings)} warning(s)")
-    sys.exit(1 if errors else 0)
 
 
 if __name__ == "__main__":

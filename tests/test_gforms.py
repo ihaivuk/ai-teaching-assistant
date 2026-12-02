@@ -326,6 +326,16 @@ class Create(unittest.TestCase):
     def stub(self, folder, form_id="F1", name="Form.gform"):
         (folder / name).write_text(json.dumps({"doc_id": form_id}), encoding="utf-8")
 
+    def test_track_form_dir(self):
+        b = {"semester": SEM, "grade": 7}
+        root = Path("/x")
+        self.assertEqual(G.form_dir(b, root), root / "forms" / SEM / "grade-07")
+        G.L.use_track("patronage")
+        try:
+            self.assertEqual(G.form_dir(b, root), root / "forms" / SEM / "patronage" / "grade-07")
+        finally:
+            G.L.use_track(None)
+
     def test_file_moves_form_from_my_drive_root(self):
         home, my_drive, root = self.drive()
         self.stub(my_drive, "OTHER", "Other.gform")

@@ -72,8 +72,10 @@ def brief(who, kind, number, sem=None):
     fm, artifacts = P.storage()
     test_id = f"{kind}-{number:02d}" if kind == "lesson" else f"{kind}-{number}"
     # next to the lesson material: test/ of the lesson, or test-unit-N/ of the last lesson of the unit
-    folder = layout.root / fm["tests_dir"].format(semester=sem, grade=f"{int(pfm['grade']):02d}", lesson=f"{lessons[-1]:02d}",
-                                                  test="test" if kind == "lesson" else f"test-unit-{number}")
+    test_name = "test" if kind == "lesson" else f"test-unit-{number}"
+    separate = layout.separate_dir(pfm, lessons[-1])  # a parallel kept apart: the test goes into its lesson folder
+    folder = separate / test_name if separate else layout.root / fm["tests_dir"].format(
+        semester=sem, grade=f"{int(pfm['grade']):02d}", lesson=f"{lessons[-1]:02d}", test=test_name)
     sources = []
     for k in lessons:
         base = layout.base(pfm, topics, k)
@@ -156,7 +158,7 @@ def check(test, b, settings):
     found = PC.class_and_date_mentions(pupil_text)
     if found:
         errors.append("class names or dates in the test: " + ", ".join(found))
-    classroom_fm = L.frontmatter(P.CLASSROOM.read_text(encoding="utf-8"))
+    classroom_fm = L.frontmatter(L.CLASSROOM.read_text(encoding="utf-8"))
     programs = PC.program_problems(pupil_text, classroom_fm, settings)
     if programs:
         errors.append("programs not in the classroom: " + ", ".join(programs))

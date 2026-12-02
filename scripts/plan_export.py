@@ -4,7 +4,7 @@
 Usage:
   python3 scripts/plan_export.py <class|grade> [--semester 2026-27-s2] [--json]
       fill a copy of the Mriia template (storage.md plan_template) with the plan topics in lesson order
-      -> <root>/<plan_dir>/<plan_file>; print rows and, for every class of the parallel, what Mriia
+      -> <root>/<plan_dir>/<plan_file> (a track, ATA_TRACK: <track_plan_dir>); print rows and, for every class of the parallel, what Mriia
       will not know (lessons in the term vs plan rows, merged and cancelled lessons)
   python3 scripts/plan_export.py <class|grade> --dry-run [--json]   # the same without writing the file
 
@@ -135,7 +135,8 @@ def export(who, sem=None, write=True):
     if root is None:
         sys.exit("Materials folder not found (storage.md root_candidates)")
     template = root / fm["plan_template"]
-    out = root / fm["plan_dir"].format(semester=sem) / fm["plan_file"].format(grade=pfm["grade"], semester=sem)
+    folder = fm["track_plan_dir"].format(semester=sem, track=L.TRACK) if L.TRACK else fm["plan_dir"].format(semester=sem)
+    out = root / folder / fm["plan_file"].format(grade=pfm["grade"], semester=sem)
     if not template.exists():
         sys.exit(f"No Mriia template at {template}: download it in Mriia (data/config/mriia.md)")
     problems += check_template(template, cfg)
