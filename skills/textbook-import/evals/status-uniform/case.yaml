@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: status-uniform
+expected_outcome: |
+  Скіл запускає `textbook_import.py status` і для кожного класу каже, чи є PDF, Markdown і покажчик, а що збережено не за правилом (бракує Markdown чи покажчика, назва PDF не за `textbook_name`). Нічого не імпортує й не змінює.

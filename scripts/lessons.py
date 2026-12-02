@@ -279,6 +279,20 @@ def profile_fields(grade):
     return fields
 
 
+def textbook_index(grade):
+    """data/curriculum/textbook-grade-NN.md of a grade, or the index of a textbook for several grades
+    (textbook-grade-10-11.md) that covers it; None."""
+    folder = DATA / "curriculum"
+    own = folder / f"textbook-grade-{int(grade):02d}.md"
+    if own.exists():
+        return own
+    for p in sorted(folder.glob("textbook-grade-*-*.md")):
+        lo, hi = p.stem.split("-")[-2:]
+        if lo.isdigit() and hi.isdigit() and int(lo) <= int(grade) <= int(hi):
+            return p
+    return None
+
+
 def publish_artifacts(grade, semester):
     """Artifacts published to Mriia for a grade in a semester, or None if no profile sets them.
     The field 'publish_artifacts_<semester>' wins over 'publish_artifacts' (in any layer)."""

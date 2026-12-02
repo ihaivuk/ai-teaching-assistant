@@ -11,6 +11,9 @@ slot_separator: "+"               # між номерами уроків у {slo
 legacy_slot_separators: ["-"]     # роздільники старих папок: їх знаходять, якщо папки з новою назвою немає
 topic_max: 40                     # скільки символів теми в назві файлу
 materials_dir: materials
+textbooks_dir: materials/textbooks          # підручники PDF, один на клас; назва — textbook_name + .pdf (скіл textbook-import)
+textbooks_md_dir: "materials/textbooks-md/grade-{grade}"   # підручник у Markdown: файл на параграф і index.md (pdf_to_md.py)
+textbook_name: "Інформатика {grade} клас — {authors} ({publisher}, {year})"   # назва підручника: ім'я PDF без .pdf, поле book у Markdown і textbook у покажчику; {authors} — «Й. Ривкінд, Т. Лисенко»
 logs_dir: logs
 backup_dir: Backups/ai-teaching-assistant   # резервні копії lessons/ і logs/ (шлях від домашньої папки, поза iCloud)
 reports_dir: reports                # звіти .xlsx (mriia-journal-export)

@@ -52,7 +52,7 @@ python3 scripts/lessons.py on 2026-11-13 --json
 ```
 
 Кожен запис: `date, slot, time, class, grade, lesson` (номер уроку за КТП), `unit, unit_title, topic, notes`,
-посилання `textbook` (§ у `data/curriculum/textbook-grade-NN.md`), `workbook` (теми в `workbook-grade-NN.md`),
+посилання `textbook` (§ у `data/curriculum/textbook-grade-NN.md` чи в покажчику на кілька класів, що охоплює клас, напр. `textbook-grade-10-11.md`), `workbook` (теми в `workbook-grade-NN.md`),
 `presentation` (номери уроків-папок у `presentations-grade-NN.md`, збірки — у `presentations`), `safety_briefing`.
 `in_plan: false` — урок за розкладом є, а теми в КТП семестру немає.
 

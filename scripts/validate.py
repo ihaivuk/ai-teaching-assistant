@@ -378,9 +378,10 @@ def check_links(path, fm, text):
     grade = path.stem.split("-")[-1]
     refs = {}
     if "textbook" in columns:
-        refs["textbook"] = index_first_column(DATA / f"curriculum/textbook-grade-{grade}.md")
+        index = L.textbook_index(grade)   # textbook-grade-NN.md or one for several grades (10-11)
+        refs["textbook"] = index_first_column(index) if index else None
         if refs["textbook"] is None:
-            err(path, f"textbook column but no curriculum/textbook-grade-{grade}.md")
+            err(path, f"textbook column but no curriculum/textbook-grade-{grade}.md (nor one for several grades)")
     if "workbook" in columns:
         refs["workbook"] = index_first_column(DATA / f"curriculum/workbook-grade-{grade}.md")
         if refs["workbook"] is None:
@@ -414,6 +415,7 @@ def check_storage():
     fm = check_common(path, text, ("root_marker", "root_candidates", "base_dir", "day_dir", "materials_dir", "logs_dir", "lesson_plan_template"))
     allowed = {"base_dir": {"semester", "grade", "lesson"}, "day_dir": {"semester", "grade", "lesson", "date", "slots"},
                "track_dir": {"semester", "track", "grade", "lesson"}, "track_plan_dir": {"semester", "track"},
+               "textbooks_md_dir": {"grade"}, "textbook_name": {"grade", "authors", "publisher", "year"},
                "tests_dir": {"semester", "grade", "lesson", "test"},
                "mriia_backup_dir": {"semester", "date"}, "mriia_backup_file": {"class"}}
     for key, names in allowed.items():

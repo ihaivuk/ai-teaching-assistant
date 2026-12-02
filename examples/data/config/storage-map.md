@@ -60,8 +60,8 @@ updated: 2026-11-29
 | Шлях | Що зберігається | Хто пише | ПІБ і оцінки | Копія на Drive |
 | --- | --- | --- | --- | --- |
 | `materials/` | Навчальні матеріали з авторським правом; у репозиторії — лише покажчики `data/curriculum/` | вчитель | ні | ні |
-| `materials/textbooks/` | Підручники PDF | вчитель | ні | ні |
-| `materials/textbooks-md/grade-<grade>/` | Підручники в Markdown: файл на параграф і `index.md`; `.obsidian/` у `textbooks-md/` — налаштування Obsidian | `pdf_to_md.py` | ні | ні |
+| `materials/textbooks/` | Підручники PDF, один на клас; назва — `textbook_name` зі `storage.md` («Інформатика 7 клас — Й. Ривкінд, … (Генеза, 2024).pdf») | `textbook_import.py` (скіл `textbook-import`) | ні | ні |
+| `materials/textbooks-md/grade-<grade>/` | Підручники в Markdown: файл на параграф і `index.md`; `.obsidian/` у `textbooks-md/` — налаштування Obsidian | `textbook_import.py` (через `pdf_to_md.py`) | ні | ні |
 | `materials/workbooks/` | Робочі зошити 3–4 класу PDF | вчитель | ні | ні |
 | `materials/presentations/<collection>/<lesson>/` | Збірки авторів підручників (папка «NN клас - Автор рік»): презентації, конспекти авторів `.docx`, проєкти Scratch, моделі Blender | вчитель | ні | ні |
 | `materials/presentations/_docs-review/<collection>/` | Навчальні програми й календарні планування до збірок (рішення вчителя 22.11.2026) | вчитель | ні | ні |
