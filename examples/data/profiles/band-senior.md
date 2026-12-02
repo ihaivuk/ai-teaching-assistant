@@ -3,6 +3,7 @@ grades: [9, 11]
 source_priority: [presentation, textbook, internet]
 topic_from: plan
 artifacts: [teacher_note, presentation, presenter_notes, lesson_plan, study_notes, practice, homework]
+test_option_style: verbose          # варіанти розгорнуті: повне твердження з поясненням, щоб і їх читати уважно (рішення вчителя 03.12.2026)
 updated: 2026-11-08
 ---
 

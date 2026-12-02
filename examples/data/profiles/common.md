@@ -9,6 +9,7 @@ test_points_choice: 1              # балів за запитання з ви�
 test_points_open: 2                # балів за відкрите запитання
 test_distractors: true             # правдоподібні хибні варіанти
 test_noise: true                   # зайві деталі в умові
+test_option_style: plain             # формулювання варіантів відповіді: short — 1–4 слова; plain — коротка фраза з однією думкою; verbose — повне твердження з поясненням, 6+ слів, варіанти однакової будови й довжини (рішення вчителя 03.12.2026)
 test_cognitive_noise: true         # без розуміння теми готової відповіді не знайти
 test_ai_salt: [marked_trap, detail_dependency, false_premise]   # прийоми з data/config/test-salt.md; [] — без «солі»
 test_ai_salt_share: 50             # % запитань із «сіллю»

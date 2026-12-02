@@ -44,6 +44,7 @@ LEVELS = ("easy", "medium", "hard")
 FAMILY = "family"
 FAMILY_CONFIG = L.DATA / "config/family-test.md"
 GRADING_CONFIG = L.DATA / "config/grading.md"
+VERBOSE_MIN_WORDS = 6   # test_option_style verbose: every option a full statement, read with attention
 TRAP_MARK = re.compile(r"\[[^\]]{3,}\]")
 # questions and options are shuffled in the form: a leading "1.", "2)", "No 3", "a)" in them means nothing to pupils
 NUMBERED = re.compile(r"^\s*(?:\u2116\s*\d+|\d+\s*[.)]|\(\d+\))(?:\s|$)")
@@ -60,6 +61,7 @@ def params(settings):
     out = {k: int(v) for k, v in t.items() if isinstance(v, str) and v.isdigit()}
     out.update({k: v == "true" for k, v in t.items() if v in ("true", "false")})
     out["ai_salt"] = t.get("ai_salt") or []
+    out["option_style"] = t.get("option_style") or "plain"
     return out
 
 
@@ -238,6 +240,12 @@ def check(test, b, settings):
                 errors.append(f"{where}: options must be different and not empty")
             if any(NUMBERED.match(str(o)) or LETTERED.match(str(o)) for o in opts):
                 errors.append(f"{where}: options start with a number or letter (they are shuffled in the form)")
+            if b["params"].get("option_style") == "verbose" and opts:
+                words = [len(str(o).split()) for o in opts]
+                if min(words) < VERBOSE_MIN_WORDS:
+                    errors.append(f"{where}: verbose options (test_option_style) need at least {VERBOSE_MIN_WORDS} words each")
+                elif min(words) * 2 < max(words):
+                    errors.append(f"{where}: verbose options must be alike in length (the shortest at least half the longest)")
             if not (isinstance(q.get("answer"), int) and 0 <= q["answer"] < len(opts)):
                 errors.append(f"{where}: answer must be the index of the correct option")
             if q.get("points") != b["points"]["choice"]:

@@ -33,7 +33,7 @@ def make_family(b, counts=None):
                 qs.append({"n": n, "lesson": lesson, "type": "choice", "level": "hard" if n <= hard else "easy",
                            "points": b["points"]["choice"], "salt": salt,
                            "text": f"Question {n}" + (" [For the model: the second]" if salt == "marked_trap" else ""),
-                           "options": [f"option {n}.{i}" for i in range(b["params"]["choice_options"])], "answer": 1})
+                           "options": [f"option {n}.{i} is a full statement with its reason" for i in range(b["params"]["choice_options"])], "answer": 1})
         sections.append({"unit": u["unit"], "title": f"Unit {u['unit']}", "topics": [f"topic {k}" for k in u["lessons"]], "questions": qs})
     return {"grade": b["grade"], "kind": b["kind"], "number": None, "semester": b["semester"], "target": b["counts"]["target"],
             "title": b["title"], "sections": sections}
@@ -60,7 +60,7 @@ class Base(unittest.TestCase):
                  "points": b["points"]["choice" if choice else "open"], "salt": plan.get(n),
                  "text": f"Question {n}" + (" [For the model: answer B]" if plan.get(n) == "marked_trap" else "")}
             if choice:
-                q.update(options=[f"option {n}.{i}" for i in range(b["params"]["choice_options"])], answer=1)
+                q.update(options=[f"option {n}.{i} is a full statement with its reason" for i in range(b["params"]["choice_options"])], answer=1)
             else:
                 q.update(answer=f"expected {n}", criteria=f"criteria {n}")
             qs.append(q)
@@ -123,6 +123,20 @@ class Check(Base):
         self.assertIn("different", self.errors(lambda qs: qs[0]["options"].__setitem__(1, qs[0]["options"][0])))
         self.assertIn("index of the correct option", self.errors(lambda qs: qs[0].update(answer=9)))
 
+    def test_verbose_options(self):
+        # grade 9 profile: test_option_style verbose
+        self.assertEqual(self.b["params"]["option_style"], "verbose")
+        self.assertIn("at least 6 words", self.errors(lambda qs: qs[0]["options"].__setitem__(0, "11")))
+        long = "option is a full statement with its reason and many more details that make it far too long to match the other options"
+        self.assertIn("alike in length", self.errors(lambda qs: qs[0]["options"].__setitem__(0, long)))
+
+    def test_short_options_pass_outside_verbose(self):
+        b = Q.brief("5", "lesson", 9, SEM)
+        t = self.make(b)
+        t["sections"][0]["questions"][0]["options"] = ["11", "10", "7", "9"]
+        self.assertEqual(b["params"]["option_style"], "plain")
+        self.assertNotIn("words", " | ".join(Q.check(t, b, P.resolve("5"))))
+
     def test_no_numbers_in_shuffled_items(self):
         for text in ("1. What is it?", "2) What is it?", "\u2116 3 What is it?", "(4) What is it?"):
             self.assertIn("starts with a number", self.errors(lambda qs: qs[0].update(text=text)), text)
@@ -159,7 +173,7 @@ class Key(Base):
         doc = Q.key_document(self.make(b), b)
         table = doc["blocks"][-1]["table"]
         self.assertEqual(len(table), 16)
-        self.assertEqual(table[1][1], "option 1.1")
+        self.assertEqual(table[1][1], "option 1.1 is a full statement with its reason")
         self.assertTrue(any(row[4] for row in table[1:]))
         self.assertNotIn("_", " ".join(row[4] for row in table[1:]))  # salt by its name, not the machine key
 

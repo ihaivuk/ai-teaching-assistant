@@ -22,7 +22,7 @@ class Layers(unittest.TestCase):
         self.assertEqual(senior["ai_salt"], ["marked_trap", "detail_dependency", "false_premise"])
 
     def test_every_grade_has_every_parameter(self):
-        names = set(V.TEST_NUMBERS) | set(V.TEST_FLAGS) | {"ai_salt"}
+        names = set(V.TEST_NUMBERS) | set(V.TEST_FLAGS) | set(V.TEST_CHOICES) | {"ai_salt"}
         for g in ("3", "4", "5", "6", "9", "11"):
             self.assertEqual(set(P.resolve(g)["test"]), names, g)
 
@@ -52,6 +52,13 @@ class Validation(unittest.TestCase):
 
     def test_flag(self):
         self.assertIn("test_noise must be true or false", self.check("test_noise: true", "test_noise: yes"))
+
+    def test_option_style_values(self):
+        self.assertIn("test_option_style must be one of short, plain, verbose",
+                      self.check("test_option_style: plain", "test_option_style: long"))
+
+    def test_option_style_by_band(self):
+        self.assertEqual([P.resolve(g)["test"]["option_style"] for g in ("3", "5", "9", "11")], ["short", "plain", "verbose", "verbose"])
 
     def test_unknown_salt_and_parameter(self):
         text = self.check("false_premise]", "false_premise, magic]")

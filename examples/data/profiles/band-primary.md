@@ -9,6 +9,7 @@ test_choice_share: 100             # лише запитання з варіан
 test_choice_options: 3
 test_hard_share: 10
 test_noise: false
+test_option_style: short            # варіанти — 1–4 знайомі слова (рішення вчителя 03.12.2026)
 test_cognitive_noise: false
 test_ai_salt: []                   # без «солі» до 6 класу включно (рішення вчителя 15.11.2026)
 publish_artifacts_2026-27-s1: [study_notes, homework, homework_file]   # у 1 семестрі 2026-27 без презентації (рішення вчителя 24.11.2026)

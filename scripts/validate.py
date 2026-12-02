@@ -728,6 +728,7 @@ TEST_NUMBERS = {"questions_lesson": (1, 60), "questions_per_lesson": (1, 20), "c
                 "family_questions": (1, 100)}
 FAMILY_PLACEHOLDERS = {"sections", "options", "max_points", "scale_max"}
 TEST_FLAGS = ("distractors", "noise", "cognitive_noise")
+TEST_CHOICES = {"option_style": ("short", "plain", "verbose")}
 
 
 def check_family_test():
@@ -771,7 +772,7 @@ def check_family_test():
 
 
 def check_test_params():
-    """test_* fields of the profile layers: known names, numbers in range, true/false, salt kinds from config/test-salt.md."""
+    """test_* fields of the profile layers: known names, numbers in range, true/false, listed values, salt kinds from config/test-salt.md."""
     salt_path = DATA / "config/test-salt.md"
     kinds = {r[0] for r in L.table_rows(salt_path.read_text(encoding="utf-8"))} if salt_path.exists() else set()
     for path in sorted(L.PROFILES.glob("*.md")):   # the main layers with common.md, or a track's layers
@@ -786,6 +787,9 @@ def check_test_params():
             elif name in TEST_FLAGS:
                 if value not in ("true", "false"):
                     err(path, f"{key} must be true or false (got '{value}')")
+            elif name in TEST_CHOICES:
+                if value not in TEST_CHOICES[name]:
+                    err(path, f"{key} must be one of {', '.join(TEST_CHOICES[name])} (got '{value}')")
             elif name == "ai_salt":
                 for kind in value if isinstance(value, list) else [value]:
                     if kind not in kinds:
