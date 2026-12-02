@@ -48,7 +48,7 @@ POPPLER = [("pdfinfo", "page counts"), ("pdftoppm", "page images"), ("pdfunite",
 HOOK = ROOT / ".git/hooks/pre-commit"
 HOOK_SOURCE = ROOT / "scripts/pre-commit"
 DATA_HOOK_SOURCE = ROOT / "scripts/pre-commit-data"
-DATA_CLONE = "git clone <URL of the private data repository> data   (docs/README.uk.md, setup on a new computer)"
+DATA_CLONE = "git clone <URL of the private data repository> data   (docs/SETUP.md, setup on a new computer)"
 SYNCED = Path.home() / ".claude/plugins/synced"
 SYNCED_SKILLS = Path.home() / ".claude/skills/synced"
 CLAUDE_SETTINGS = [ROOT / ".claude/settings.local.json", ROOT / ".claude/settings.json", Path.home() / ".claude/settings.json"]
@@ -182,7 +182,7 @@ def check_forms(config=None):
     script = config / G.APPS_SCRIPT.name
     add("forms", "Apps Script (form settings)", "OK" if script.is_file() else "WARN",
         str(script) if script.is_file() else "no deployment: shuffling and no-edit settings are set by hand in each form",
-        "" if script.is_file() else "docs/README.uk.md, Google Forms (Apps Script step); or copy apps_script.json from another Mac")
+        "" if script.is_file() else "docs/SETUP.md, Google Forms (Apps Script step); or copy apps_script.json from another Mac")
     if token.is_file() and script.is_file():
         try:
             scopes = json.loads(token.read_text(encoding="utf-8")).get("scope", "").split()

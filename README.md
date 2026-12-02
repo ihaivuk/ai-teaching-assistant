@@ -135,7 +135,7 @@ skills/          скіли Claude (у кожного свій SKILL.md); evals/
 scripts/         уроки й дати, профілі класів, папки дня, перевірки, Google Forms, помічники для Мрії, збирання плагіна
 tests/           тести на unittest, працюють на examples/data
 examples/data/   повний вигаданий набір даних зі структурою data/ (examples/README.md)
-docs/            FORMAT.md — формат файлів даних; README.uk.md — повний опис і налаштування
+docs/            FORMAT.md — формат файлів даних; SETUP.md — налаштування на новому Mac і структура data/
 reference/       меню й діалогові вікна LibreOffice українською, згенеровані scripts/lo_ui.py
 requirements.txt, package.json   версії пакетів Python і Node (REQUIREMENTS.md)
 .github/         GitHub Actions: validate.py на examples/data, тести й public_check.py після кожного пушу
@@ -149,7 +149,7 @@ data/            справжні дані вчителя — НЕ в цьому
 - **Скіли** — Claude Code чи Claude Cowork; для Мрії — розширення Claude in Chrome і обліковий запис вчителя в Мрії.
 - **Таблиця оцінок і тести** — акаунт Google (Google Drive, Sheets, Forms).
 - **Матеріали до уроків** — Node.js з пакетами, LibreOffice, poppler.
-- **Комп'ютер** — Mac: на Windows і Linux проєкт не перевірено (що прив'язано до macOS — у [docs/README.uk.md](docs/README.uk.md)).
+- **Комп'ютер** — Mac: на Windows і Linux проєкт не перевірено (що прив'язано до macOS — у [docs/SETUP.md](docs/SETUP.md)).
 
 Повний список з версіями й тим, що без чого не працює, — [REQUIREMENTS.md](REQUIREMENTS.md); `python3 scripts/check_env.py` перевіряє, чого бракує на цьому комп'ютері.
 
@@ -174,7 +174,7 @@ ATA_DATA=examples/data python3 scripts/profiles.py day 2026-11-12      # пап�
 
 Скіли: у Claude Code досить відкрити репозиторій — скіли видно через `.claude/skills`. Для Cowork зберіть плагін (`python3 scripts/build_plugin.py` → `dist/ai-teaching-assistant.plugin`) і завантажте його в акаунт: Settings → Customize → Plugins.
 
-Щоб працювати по-справжньому, покладіть свої дані в `data/`, краще — в окремий приватний git-репозиторій. Почніть з копії `examples/data/`; формат — у [docs/FORMAT.md](docs/FORMAT.md). Повне налаштування на новому Mac — у [docs/README.uk.md](docs/README.uk.md): папки iCloud і Google Drive, Claude Code і Cowork, LibreOffice, пакети Node, Google Forms. Програмні залежності проєкту — у [REQUIREMENTS.md](REQUIREMENTS.md).
+Щоб працювати по-справжньому, покладіть свої дані в `data/`, краще — в окремий приватний git-репозиторій. Почніть з копії `examples/data/`; формат — у [docs/FORMAT.md](docs/FORMAT.md). Повне налаштування на новому Mac — у [docs/SETUP.md](docs/SETUP.md): папки iCloud і Google Drive, Claude Code і Cowork, LibreOffice, пакети Node, Google Forms. Програмні залежності проєкту — у [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Приватність
 

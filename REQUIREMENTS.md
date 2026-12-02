@@ -1,6 +1,6 @@
 # Requirements
 
-The software the project depends on: external services and platforms, apps, command-line tools and libraries, without which it does not work. Only software is listed here. Files and folders are described in `data/config/storage-map.md`, the setup of a Mac (accounts, sign-ins, folder access, the git hook) in `docs/README.uk.md`, section «Налаштування на новому комп'ютері».
+The software the project depends on: external services and platforms, apps, command-line tools and libraries, without which it does not work. Only software is listed here. Files and folders are described in `data/config/storage-map.md`, the setup of a Mac (accounts, sign-ins, folder access, the git hook) in `docs/SETUP.md`, section «Налаштування на новому комп'ютері».
 
 Versions of the packages to install: `requirements.txt` (Python) and `package.json` (Node). They also let GitHub warn about vulnerable versions.
 
@@ -76,7 +76,7 @@ Required for: `mriia-student-lists-check`, `mriia-journal-fill`. Check: by hand.
 Required for: the whole project. Check: `core` (the version is in the report).
 
 - **Why:** the project is tested only on macOS. The storage paths (`Library/Mobile Documents`, `Library/CloudStorage`), the LibreOffice location, the Homebrew folders and the iCloud placeholder files are macOS ones.
-- **Used for:** everything. What to change for another system: docs/README.uk.md, table «Що прив'язано до macOS».
+- **Used for:** everything. What to change for another system: docs/SETUP.md, table «Що прив'язано до macOS».
 
 ### Claude desktop app (Cowork)
 
