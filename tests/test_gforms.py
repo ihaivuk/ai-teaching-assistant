@@ -70,6 +70,23 @@ class Requests(unittest.TestCase):
         self.assertEqual([i["title"] for i in items if "pageBreakItem" in i], ["A", "B"])
         self.assertIn("pageBreakItem", items[1])
 
+    def test_code_lines_go_to_the_description(self):
+        # the Forms API refuses a title with line breaks: the first line is the title, the rest the description
+        b = Q.brief("9", "lesson", 15, SEM)
+        t = make_test(b)
+        qs = t["sections"][0]["questions"]
+        qs[0]["text"] = "The function:\ndef area(a, b): return a * b\nWhat is area(2, 5)?"
+        qs[1]["text"] = "The function:\ndef show(x): print(x)\nWhat is r = show(4)?"
+        items = [r["createItem"]["item"] for r in G.form_requests(t, b)[1:]]
+        self.assertEqual(items[2]["title"], "The function:")
+        self.assertEqual(items[2]["description"], "def area(a, b): return a * b\nWhat is area(2, 5)?")
+        self.assertNotIn("description", items[4])               # a one-line text keeps the title alone
+        self.assertFalse(any("\n" in i["title"] for i in items))
+        form = {"items": [dict(i, questionItem={"question": {"questionId": f"q{k}"}}) for k, i in enumerate(items)
+                          if "questionItem" in i]}
+        ids = G.question_ids(t, form)
+        self.assertEqual((ids["q2"], ids["q3"], ids["q4"]), (1, 2, 3))   # same first line, told apart by the rest
+
 
 class FamilyForm(unittest.TestCase):
     def setUp(self):

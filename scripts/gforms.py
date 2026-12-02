@@ -224,9 +224,22 @@ def form_requests(test, b):
                 question["grading"]["correctAnswers"] = {"answers": [{"value": q["options"][q["answer"]]}]}
             else:
                 question["textQuestion"] = {"paragraph": True}   # multi-line field for open answers
-            items.append({"title": q["text"], "questionItem": {"question": question}})
+            items.append(dict(question_text(q["text"]), questionItem={"question": question}))
     reqs += [{"createItem": {"item": item, "location": {"index": i}}} for i, item in enumerate(items)]
     return reqs
+
+
+def question_text(text):
+    """Title and description of a question item. A title cannot hold line breaks (Forms API: "Displayed text
+    cannot contain newlines"): the first line is the title, the rest (a code fragment, the question) the description."""
+    first, _, rest = str(text).strip().partition("\n")
+    return {"title": first.strip(), "description": rest} if rest.strip() else {"title": first.strip()}
+
+
+def item_text(item):
+    """The test text of a form item: its title and, when there is one, its description on the next lines."""
+    desc = item.get("description", "")
+    return item.get("title", "") + ("\n" + desc if desc else "")
 
 
 def field_titles(b):
@@ -309,13 +322,13 @@ def field_ids(b, form):
 
 
 def question_ids(test, form):
-    """Form question id -> test question number, matched by title (titles carry no numbers)."""
-    by_text = {q["text"]: q["n"] for q in Q.questions(test)}
+    """Form question id -> test question number, matched by title and description (they carry no numbers)."""
+    by_text = {item_text(question_text(q["text"])): q["n"] for q in Q.questions(test)}
     out = {}
     for item in form.get("items", []):
         qid = item.get("questionItem", {}).get("question", {}).get("questionId")
-        if qid and item.get("title") in by_text:
-            out[qid] = by_text[item["title"]]
+        if qid and item_text(item) in by_text:
+            out[qid] = by_text[item_text(item)]
     return out
 
 
