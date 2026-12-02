@@ -5,6 +5,7 @@ base_dir: "lessons/{semester}/base/grade-{grade}/lesson-{lesson}"   # матер
 day_dir: "lessons/{semester}/days/{date}/slot{slots}_grade-{grade}"       # готовий комплект на день
 track_dir: "lessons/{semester}/{track}/grade-{grade}/lesson-{lesson}"   # напрям окремо від основних занять (data/tracks/<track>/, ATA_TRACK): одна папка на урок — матеріал уроку, тести, комплект і нотатка на день разом
 tests_dir: "lessons/{semester}/base/grade-{grade}/lesson-{lesson}/{test}"   # тест разом із матеріалом уроку: test/ — до уроку, test-unit-N/ — тематичний, у папці останнього уроку теми
+family_tests_dir: "family-tests/{semester}/grade-{grade}"   # контрольні тести сімейної форми за семестр — окремо від уроків (рішення вчителя 03.12.2026)
 test_key_file: "Відповіді_до_тесту.docx"   # файл відповідей у папці тесту
 test_results_file: "Результати_тесту.xlsx"  # бали й оцінки учнів у папці тесту (лише iCloud)
 slot_separator: "+"               # між номерами уроків у {slots}: slot1+7 — 1-й і 7-й урок

@@ -7,17 +7,25 @@ Usage:
       what the test must be: sources (lesson.md of the lesson or of every lesson of the
       plan unit), counts from the profile (test_* fields), points, the AI salt plan
       (question numbers and techniques, random but reproducible), where to save it
+  python3 scripts/quiz.py brief <class|grade> family [--questions N] [--semester S] [--json]
+      the end-of-semester test for pupils in family (home) education: every lesson of the semester,
+      one form section per plan unit, choice questions only; the number of questions is a target
+      (profile test_family_questions, or --questions) with a range around it (data/config/family-test.md);
+      lessons without lesson.md are listed in "missing". Not for tracks (ATA_TRACK).
   python3 scripts/quiz.py check <test.json>
       the written test against its brief and the rules; exit code 1 on errors
   python3 scripts/quiz.py key <test.json>
       the answer key for the teacher (.docx next to test.json, name from storage.md test_key_file)
 Tests live with the lesson material (storage.md tests_dir): test/ of the lesson, or
-test-unit-N/ in the folder of the last lesson of the unit.
+test-unit-N/ in the folder of the last lesson of the unit. Family tests live apart from the lessons:
+storage.md family_tests_dir (family-tests/<semester>/grade-NN/); their forms: drive-copy.md family_forms_dir.
 
 test.json: {"grade", "kind": "lesson"|"unit", "number": N, "title", "sections": [{"title", "questions": [
   {"n", "lesson", "type": "choice"|"open", "level": "easy"|"medium"|"hard", "text",
    "options": [...], "answer": <option index> | "<expected short sentence>",
    "criteria": "<open: what must be in the answer>", "points", "salt": null|"<technique>"}]}]}
+A family test also has "semester" and "target" (the target it was written for; "number" is null),
+and every section has "unit" (plan unit number) and "topics" (short topic lines shown to pupils).
 No language-specific literals: labels come from data/config/reports.md, techniques
 from data/config/test-salt.md.
 """
@@ -33,6 +41,9 @@ import pack_check as PC
 import profiles as P
 
 LEVELS = ("easy", "medium", "hard")
+FAMILY = "family"
+FAMILY_CONFIG = L.DATA / "config/family-test.md"
+GRADING_CONFIG = L.DATA / "config/grading.md"
 TRAP_MARK = re.compile(r"\[[^\]]{3,}\]")
 # questions and options are shuffled in the form: a leading "1.", "2)", "No 3", "a)" in them means nothing to pupils
 NUMBERED = re.compile(r"^\s*(?:\u2116\s*\d+|\d+\s*[.)]|\(\d+\))(?:\s|$)")
@@ -52,8 +63,97 @@ def params(settings):
     return out
 
 
-def brief(who, kind, number, sem=None):
+def section_text(text, heading):
+    """Raw text under '## heading' up to the next '## ' heading, stripped."""
+    body = re.sub(r"^---\n.*?\n---\n", "", text, flags=re.S)
+    m = re.search(rf"^##\s+{re.escape(heading)}\s*$(.*?)(?=^##\s|\Z)", body, re.M | re.S)
+    return m[1].strip() if m else ""
+
+
+def family_config():
+    """data/config/family-test.md: front matter, with the form description template from its section."""
+    if not FAMILY_CONFIG.exists():
+        sys.exit(f"No {FAMILY_CONFIG}: create it from docs/FORMAT.md")
+    text = FAMILY_CONFIG.read_text(encoding="utf-8")
+    fm = L.frontmatter(text)
+    fm["description"] = section_text(text, fm.get("description_section", ""))
+    return fm
+
+
+def scale_max():
+    """Highest grade of a test (data/config/grading.md), the same number test_grading.py uses."""
+    return int(L.frontmatter(GRADING_CONFIG.read_text(encoding="utf-8")).get("scale_max", 12))
+
+
+def spread(target, n, least):
+    """target questions over n lessons as evenly as possible, at least `least` each."""
+    return [max(least, (i + 1) * target // n - i * target // n) for i in range(n)]
+
+
+def test_folder(sem, pfm, last_lesson, test_name):
+    """Folder of a test: in the folder of the lesson it belongs to (storage.md tests_dir)."""
+    layout = P.Layout(sem)
+    fm, _ = P.storage()
+    separate = layout.separate_dir(pfm, last_lesson)  # a parallel kept apart: the test goes into its lesson folder
+    folder = separate / test_name if separate else layout.root / fm["tests_dir"].format(
+        semester=sem, grade=f"{int(pfm['grade']):02d}", lesson=f"{last_lesson:02d}", test=test_name)
+    return layout, fm, folder
+
+
+def family_brief(who, target=None, sem=None):
+    """The end-of-semester test of family education: every lesson, a section per unit, choice questions only."""
+    if L.TRACK:
+        sys.exit("Family tests are not for tracks (ATA_TRACK): run without it")
+    sem = L.pick_semester(sem)
+    pfm, topics = P.locate(who, sem)
+    settings = P.resolve(who)
+    p = params(settings)
+    cfg = family_config()
+    lessons = sorted(topics)
+    if not lessons:
+        sys.exit(f"No lessons in the plan of grade {pfm['grade']} ({sem})")
+    target = int(target or p.get("family_questions") or 0)
+    if target <= 0:
+        sys.exit("No target number of questions: test_family_questions in the profile, or --questions N")
+    least, tol = int(cfg.get("min_per_lesson", 1)), int(cfg.get("tolerance", 20))
+    per = spread(target, len(lessons), least)
+    floor_all = least * len(lessons)
+    lo = max(floor_all, target - target * tol // 100)
+    hi = max(floor_all, target + -(-target * tol // 100))
+    layout = P.Layout(sem)
+    fm, _ = P.storage()
+    if not fm.get("family_tests_dir"):
+        sys.exit("No family_tests_dir in data/config/storage.md")
+    # apart from the lesson folders: family_tests_dir of storage.md (family-tests/<semester>/grade-NN/)
+    folder = layout.root / fm["family_tests_dir"].format(semester=sem, grade=f"{int(pfm['grade']):02d}")
+    units, sources, missing = [], [], []
+    for k, count in zip(lessons, per):
+        unit = topics[k][0] or (0, "")
+        if not units or units[-1]["unit"] != unit[0]:
+            units.append({"unit": unit[0], "title": unit[1], "lessons": []})
+        units[-1]["lessons"].append(k)
+        base = layout.base(pfm, topics, k)
+        exists = Path(base["base_files"]["lesson"]).exists()
+        if not exists:
+            missing.append(k)
+        sources.append({"lesson": k, "unit": unit[0], "topic": L.real_topic(pfm, topics, k)[0] or topics[k][1],
+                        "lesson_md": base["base_files"]["lesson"], "exists": exists, "questions": count})
+    salt = {"share": p["ai_salt_share"], "techniques": p["ai_salt"]} if p["ai_salt"] else None
+    return {"id": FAMILY, "semester": sem, "grade": int(pfm["grade"]), "classes": pfm["classes"], "kind": FAMILY, "number": None,
+            "unit": None, "units": units, "sources": sources, "missing": missing, "params": p,
+            "counts": {"target": target, "min": lo, "max": hi, "total": sum(per), "choice": sum(per), "open": 0,
+                       "hard": round(target * p["hard_share"] / 100)},
+            "points": {"choice": int(cfg.get("points", 1)), "open": None},
+            "salt_plan": [], "salt": salt, "scale_max": scale_max(), "min_per_lesson": least,
+            "title": cfg.get("title", "").format(grade=int(pfm["grade"])),
+            "rules": settings["rules"].get("gforms_test", []) + settings["rules"].get("general", []),
+            "dir": str(folder), "files": {"test": str(folder / "test.json"), "key": str(folder / fm.get("test_key_file", "key.docx"))}}
+
+
+def brief(who, kind, number, sem=None, target=None):
     """Everything the writer of a test needs to know."""
+    if kind == FAMILY:
+        return family_brief(who, target, sem)
     sem = L.pick_semester(sem)
     pfm, topics = P.locate(who, sem)
     settings = P.resolve(who)
@@ -68,14 +168,10 @@ def brief(who, kind, number, sem=None):
         total = p["questions_per_lesson"] * len(lessons)
     if not lessons:
         sys.exit(f"No {kind} {number} in the plan of grade {pfm['grade']} ({sem})")
-    layout = P.Layout(sem)
-    fm, artifacts = P.storage()
     test_id = f"{kind}-{number:02d}" if kind == "lesson" else f"{kind}-{number}"
     # next to the lesson material: test/ of the lesson, or test-unit-N/ of the last lesson of the unit
     test_name = "test" if kind == "lesson" else f"test-unit-{number}"
-    separate = layout.separate_dir(pfm, lessons[-1])  # a parallel kept apart: the test goes into its lesson folder
-    folder = separate / test_name if separate else layout.root / fm["tests_dir"].format(
-        semester=sem, grade=f"{int(pfm['grade']):02d}", lesson=f"{lessons[-1]:02d}", test=test_name)
+    layout, fm, folder = test_folder(sem, pfm, lessons[-1], test_name)
     sources = []
     for k in lessons:
         base = layout.base(pfm, topics, k)
@@ -103,16 +199,20 @@ def check(test, b, settings):
     errors = []
     qs = questions(test)
     c = b["counts"]
+    family = b["kind"] == FAMILY
     if [q.get("n") for q in qs] != list(range(1, len(qs) + 1)):
         errors.append("questions must be numbered 1, 2, 3, ... across sections")
-    if len(qs) != c["total"]:
-        errors.append(f"{len(qs)} questions, the brief asks for {c['total']}")
-    kinds = [q.get("type") for q in qs]
-    if kinds.count("choice") != c["choice"] or kinds.count("open") != c["open"]:
-        errors.append(f"{kinds.count('choice')} choice / {kinds.count('open')} open, the brief asks for {c['choice']} / {c['open']}")
-    hard = sum(q.get("level") == "hard" for q in qs)
-    if abs(hard - c["hard"]) > 1:
-        errors.append(f"{hard} hard questions, the brief asks for about {c['hard']}")
+    if family:
+        errors += family_problems(test, b, qs)
+    else:
+        if len(qs) != c["total"]:
+            errors.append(f"{len(qs)} questions, the brief asks for {c['total']}")
+        kinds = [q.get("type") for q in qs]
+        if kinds.count("choice") != c["choice"] or kinds.count("open") != c["open"]:
+            errors.append(f"{kinds.count('choice')} choice / {kinds.count('open')} open, the brief asks for {c['choice']} / {c['open']}")
+        hard = sum(q.get("level") == "hard" for q in qs)
+        if abs(hard - c["hard"]) > 1:
+            errors.append(f"{hard} hard questions, the brief asks for about {c['hard']}")
     if b["kind"] == "unit":
         for src in b["sources"]:
             got = sum(q.get("lesson") == src["lesson"] for q in qs)
@@ -147,11 +247,16 @@ def check(test, b, settings):
                 errors.append(f"{where}: open questions need the expected answer and criteria")
             if q.get("points") != b["points"]["open"]:
                 errors.append(f"{where}: points must be {b['points']['open']}")
-        if q.get("salt") != plan.get(n):
+        if family:
+            allowed = (b["salt"] or {}).get("techniques", [])
+            if q.get("salt") is not None and q.get("salt") not in allowed:
+                errors.append(f"{where}: salt must be one of {allowed or 'none'} (got {q.get('salt')})")
+        elif q.get("salt") != plan.get(n):
             errors.append(f"{where}: salt must be {plan.get(n)} (got {q.get('salt')})")
         if q.get("salt") == "marked_trap" and not TRAP_MARK.search(str(q.get("text", ""))):
             errors.append(f"{where}: marked_trap needs a [bracketed] insert in the text")
     pupil_text = " ".join([test.get("title", "")] + [s.get("title", "") for s in test.get("sections", [])]
+                          + [str(t) for s in test.get("sections", []) for t in s.get("topics") or []]
                           + [str(q.get("text", "")) for q in qs] + [str(o) for q in qs for o in q.get("options") or []])
     if PC.SECTION_SIGN in pupil_text:
         errors.append("textbook references (paragraph sign) in the test")
@@ -162,7 +267,63 @@ def check(test, b, settings):
     programs = PC.program_problems(pupil_text, classroom_fm, settings)
     if programs:
         errors.append("programs not in the classroom: " + ", ".join(programs))
+    if family:
+        named = program_names(pupil_text, classroom_fm, settings)
+        if named:
+            errors.append("program names in a family test (no programs or environments): " + ", ".join(named))
+        refs = [ph for ph in family_config().get("reference_phrases", []) if ph and ph.casefold() in pupil_text.casefold()]
+        if refs:
+            errors.append("references to materials in the test (every question stands on its own): " + ", ".join(refs))
     return errors
+
+
+def family_problems(test, b, qs):
+    """Counts and structure of a family test: range, every lesson covered, choice only, a section per unit."""
+    errors = []
+    c = b["counts"]
+    if not c["min"] <= len(qs) <= c["max"]:
+        errors.append(f"{len(qs)} questions, the brief asks for {c['min']}..{c['max']} (target {c['target']})")
+    if any(q.get("type") != "choice" for q in qs):
+        errors.append("a family test has choice questions only")
+    least = b["min_per_lesson"]
+    for src in b["sources"]:
+        got = sum(q.get("lesson") == src["lesson"] for q in qs)
+        if got < least:
+            errors.append(f"lesson {src['lesson']}: {got} questions, at least {least}")
+    known = {src["lesson"] for src in b["sources"]}
+    strays = sorted({str(q.get("lesson")) for q in qs if q.get("lesson") not in known})
+    if strays:
+        errors.append("questions of lessons not in the plan: " + ", ".join(strays))
+    sections = test.get("sections", [])
+    if [s.get("unit") for s in sections] != [u["unit"] for u in b["units"]]:
+        errors.append("sections must follow the plan units in order: " + ", ".join(str(u["unit"]) for u in b["units"]))
+    for s, u in zip(sections, b["units"]):
+        if not str(s.get("title", "")).strip():
+            errors.append(f"section of unit {u['unit']}: no title")
+        if not [t for t in s.get("topics") or [] if str(t).strip()]:
+            errors.append(f"section of unit {u['unit']}: no topics for pupils")
+        wrong = sorted({q.get("n") for q in s.get("questions", []) if q.get("lesson") not in u["lessons"]})
+        if wrong:
+            errors.append(f"section of unit {u['unit']}: questions of other units: " + ", ".join(map(str, wrong)))
+    hard = sum(q.get("level") == "hard" for q in qs)
+    want = round(len(qs) * b["params"]["hard_share"] / 100)
+    if abs(hard - want) > 2:
+        errors.append(f"{hard} hard questions, the brief asks for about {want}")
+    salted = sum(q.get("salt") is not None for q in qs)
+    want = round(len(qs) * b["salt"]["share"] / 100) if b["salt"] else 0
+    if abs(salted - want) > (1 if b["salt"] else 0):
+        errors.append(f"{salted} questions with salt, the brief asks for about {want}")
+    return errors
+
+
+def program_names(text, classroom_fm, settings):
+    """Any program named in a text: known programs and the programs of the classroom (case-sensitive, whole words)."""
+    names = list(classroom_fm.get("known_programs", []))
+    for prog in settings["classroom"]["programs"]:
+        cells = list(prog.values())
+        if len(cells) > 1:
+            names.append(cells[1].split(",")[0].strip())
+    return sorted({n for n in names if n and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text)})
 
 
 def key_document(test, b):
@@ -213,15 +374,54 @@ def build_key(test, b, out):
 def load(path):
     test = json.loads(Path(path).read_text(encoding="utf-8"))
     who = str(test["grade"])
-    return test, brief(who, test["kind"], int(test["number"])), P.resolve(who)
+    number = None if test.get("number") is None else int(test["number"])
+    return test, brief(who, test["kind"], number, test.get("semester"), test.get("target")), P.resolve(who)
+
+
+def option(args, name):
+    """Value of '--name V' (removed from args), or None."""
+    if name in args:
+        i = args.index(name)
+        if i + 1 >= len(args):
+            sys.exit(f"{name} needs a value")
+        value = args[i + 1]
+        del args[i:i + 2]
+        return value
+    return None
+
+
+def print_family(b):
+    c = b["counts"]
+    print(f"{b['id']} grade {b['grade']} ({', '.join(b['classes'])}), {b['semester']}: target {c['target']} questions "
+          f"(allowed {c['min']}..{c['max']}), all choice with {b['params']['choice_options']} options, "
+          f"about {c['hard']} hard; {len(b['units'])} sections")
+    for u in b["units"]:
+        print(f"  unit {u['unit']}: lessons {', '.join(map(str, u['lessons']))}  {u['title'][:60]}")
+    for s in b["sources"]:
+        print(f"    lesson {s['lesson']}: ~{s['questions']} q, {'ok' if s['exists'] else 'NO lesson.md'}  {s['topic'][:60]}")
+    if b["missing"]:
+        print("  missing lesson.md (lesson-content first): " + ", ".join(map(str, b["missing"])))
+    salt = b["salt"]
+    print("  salt: " + (f"{salt['share']}% of the questions, {', '.join(salt['techniques'])}" if salt else "none"))
+    print("  save to " + b["files"]["test"])
 
 
 def main():
     argv = sys.argv[1:]
     as_json = "--json" in argv
     args = [a for a in argv if a != "--json"]
-    if len(args) == 4 and args[0] == "brief" and args[2] in ("lesson", "unit") and args[3].isdigit():
-        b = brief(args[1], args[2], int(args[3]))
+    sem = option(args, "--semester")
+    questions_n = option(args, "--questions")
+    if questions_n is not None and not questions_n.isdigit():
+        sys.exit("--questions needs a number")
+    if len(args) == 3 and args[0] == "brief" and args[2] == FAMILY:
+        b = brief(args[1], FAMILY, None, sem, int(questions_n) if questions_n else None)
+        if as_json:
+            print(json.dumps(b, ensure_ascii=False, indent=1))
+        else:
+            print_family(b)
+    elif len(args) == 4 and args[0] == "brief" and args[2] in ("lesson", "unit") and args[3].isdigit():
+        b = brief(args[1], args[2], int(args[3]), sem)
         if as_json:
             print(json.dumps(b, ensure_ascii=False, indent=1))
             return

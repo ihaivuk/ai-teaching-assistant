@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
 import gforms as G  # noqa: E402
 import quiz as Q  # noqa: E402
+from test_quiz import make_family  # noqa: E402
 
 SEM = "2026-27-s1"
 
@@ -68,6 +69,68 @@ class Requests(unittest.TestCase):
         items = [r["createItem"]["item"] for r in G.form_requests(t, b)[1:]]
         self.assertEqual([i["title"] for i in items if "pageBreakItem" in i], ["A", "B"])
         self.assertIn("pageBreakItem", items[1])
+
+
+class FamilyForm(unittest.TestCase):
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, {"ATA_LIB": tempfile.mkdtemp()})
+        self.env.start()
+        self.b = Q.brief("5", "family", None, SEM)
+        self.test = make_family(self.b)
+        self.t = Q.labels()
+
+    def tearDown(self):
+        self.env.stop()
+
+    def test_title_from_config(self):
+        self.assertEqual(G.form_title(self.test, self.b), Q.family_config()["title"].format(grade=5))
+
+    def test_description_with_numbers(self):
+        reqs = G.form_requests(self.test, self.b)
+        info = reqs[1]["updateFormInfo"]
+        self.assertEqual(info["updateMask"], "description")
+        text = info["info"]["description"]
+        self.assertNotIn("{", text)
+        total = len(Q.questions(self.test))
+        self.assertIn(f": {total}.", text)       # max points: one point per question
+        self.assertIn(": 4", text)               # sections and options
+        self.assertIn("11", text)                # scale_max of grading.md
+
+    def test_class_and_name_then_a_section_per_unit_with_topics(self):
+        items = [r["createItem"]["item"] for r in G.form_requests(self.test, self.b) if "createItem" in r]
+        self.assertEqual([i["title"] for i in items[:2]], [self.t["form_class_question"], self.t["form_name_question"]])
+        self.assertTrue(all(i["questionItem"]["question"]["required"] for i in items[:2]))
+        self.assertIn("pageBreakItem", items[2])
+        breaks = [i for i in items if "pageBreakItem" in i]
+        self.assertEqual([i["title"] for i in breaks], [s["title"] for s in self.test["sections"]])
+        first = breaks[0]["description"].split("\n")
+        self.assertEqual(first[0], self.t["form_section_topics"])
+        self.assertEqual(first[1:], ["\u2022 " + x for x in self.test["sections"][0]["topics"]])
+        self.assertEqual(len(items), 2 + len(breaks) + len(Q.questions(self.test)))
+
+    def test_other_tests_keep_one_field_and_no_description(self):
+        b = Q.brief("9", "lesson", 15, SEM)
+        reqs = G.form_requests(make_test(b), b)
+        self.assertFalse(any("updateFormInfo" in r for r in reqs))
+        self.assertEqual(G.field_titles(b), [self.t["form_name_question"]])
+
+    def test_field_ids_by_title(self):
+        form = {"items": [{"title": self.t["form_class_question"], "questionItem": {"question": {"questionId": "c1"}}},
+                          {"title": self.t["form_name_question"], "questionItem": {"question": {"questionId": "n1"}}},
+                          {"title": "Unit 1", "pageBreakItem": {}},
+                          {"title": "Question 1", "questionItem": {"question": {"questionId": "q1"}}}]}
+        self.assertEqual(G.field_ids(self.b, form), {"class": "c1", "name": "n1"})
+
+    def test_ensure_name_section_after_both_fields(self):
+        titles = G.field_titles(self.b)
+        items = [{"title": titles[0]}, {"title": titles[1]}, {"title": "Question 1"}]
+        calls = []
+        with mock.patch.object(G, "api", side_effect=lambda m, u, body=None: calls.append(body) or {"items": items}):
+            self.assertTrue(G.ensure_name_section("F1", self.b))
+        self.assertEqual(calls[-1]["requests"][0]["createItem"]["location"]["index"], 2)
+        items.insert(2, {"title": "", "pageBreakItem": {}})
+        with mock.patch.object(G, "api", return_value={"items": items}):
+            self.assertFalse(G.ensure_name_section("F1", self.b))
 
 
 class Token(unittest.TestCase):
@@ -335,6 +398,11 @@ class Create(unittest.TestCase):
             self.assertEqual(G.form_dir(b, root), root / "forms" / SEM / "patronage" / "grade-07")
         finally:
             G.L.use_track(None)
+
+    def test_family_forms_apart(self):
+        b = {"semester": SEM, "grade": 5, "kind": Q.FAMILY}
+        root = Path("/x")
+        self.assertEqual(G.form_dir(b, root), root / "forms" / SEM / "family" / "grade-05")
 
     def test_file_moves_form_from_my_drive_root(self):
         home, my_drive, root = self.drive()

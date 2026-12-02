@@ -12,6 +12,7 @@ test_noise: true                   # зайві деталі в умові
 test_cognitive_noise: true         # без розуміння теми готової відповіді не знайти
 test_ai_salt: [marked_trap, detail_dependency, false_premise]   # прийоми з data/config/test-salt.md; [] — без «солі»
 test_ai_salt_share: 50             # % запитань із «сіллю»
+test_family_questions: 50          # контрольний тест сімейної форми за семестр: орієнтовна кількість запитань (рішення вчителя 02.12.2026); запасне значення для класу без свого числа
 publish_artifacts: [study_notes, homework, homework_file, presentation]   # що публікувати в Мрію; решта — лише в класі (рішення вчителя 21.11 і 24.11.2026)
 updated: 2026-11-27
 ---

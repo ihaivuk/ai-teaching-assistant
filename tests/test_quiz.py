@@ -17,6 +17,28 @@ V = "\u0412"
 SEM = "2026-27-s1"
 
 
+def make_family(b, counts=None):
+    """A family test that matches brief b: a section per unit, choice questions only; counts: lesson -> questions."""
+    counts = counts or {src["lesson"]: src["questions"] for src in b["sources"]}
+    total = sum(counts.values())
+    hard = round(total * b["params"]["hard_share"] / 100)
+    salted = round(total * b["salt"]["share"] / 100) if b["salt"] else 0
+    sections, n = [], 0
+    for u in b["units"]:
+        qs = []
+        for lesson in u["lessons"]:
+            for _ in range(counts.get(lesson, 0)):
+                n += 1
+                salt = b["salt"]["techniques"][0] if n <= salted else None
+                qs.append({"n": n, "lesson": lesson, "type": "choice", "level": "hard" if n <= hard else "easy",
+                           "points": b["points"]["choice"], "salt": salt,
+                           "text": f"Question {n}" + (" [For the model: the second]" if salt == "marked_trap" else ""),
+                           "options": [f"option {n}.{i}" for i in range(b["params"]["choice_options"])], "answer": 1})
+        sections.append({"unit": u["unit"], "title": f"Unit {u['unit']}", "topics": [f"topic {k}" for k in u["lessons"]], "questions": qs})
+    return {"grade": b["grade"], "kind": b["kind"], "number": None, "semester": b["semester"], "target": b["counts"]["target"],
+            "title": b["title"], "sections": sections}
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -140,6 +162,104 @@ class Key(Base):
         self.assertEqual(table[1][1], "option 1.1")
         self.assertTrue(any(row[4] for row in table[1:]))
         self.assertNotIn("_", " ".join(row[4] for row in table[1:]))  # salt by its name, not the machine key
+
+
+class FamilyBrief(Base):
+    def test_grade_5_target_from_profile_spread_over_lessons(self):
+        b = Q.brief("5", "family", None, SEM)
+        c = b["counts"]
+        self.assertEqual((c["target"], c["min"], c["max"]), (30, 24, 36))
+        self.assertEqual([s["lesson"] for s in b["sources"]], list(range(1, 16)))
+        self.assertEqual(sum(s["questions"] for s in b["sources"]), 30)
+        self.assertTrue(all(s["questions"] >= 1 for s in b["sources"]))
+        self.assertEqual([u["unit"] for u in b["units"]], [1, 2, 3, 4])
+        self.assertEqual(sum(len(u["lessons"]) for u in b["units"]), 15)
+        self.assertTrue(b["files"]["test"].endswith(f"family-tests/{SEM}/grade-05/test.json"))   # apart from the lessons
+        self.assertNotIn("/lessons/", b["files"]["test"])
+        self.assertEqual(b["missing"], list(range(1, 16)))   # no lesson.md in the empty root
+        self.assertEqual((b["params"]["choice_options"], b["params"]["noise"]), (4, True))
+        self.assertIn("5", b["title"])
+        self.assertEqual(b["scale_max"], 11)
+
+    def test_primary_profile_short_and_three_options(self):
+        b = Q.brief("3", "family", None, SEM)
+        self.assertEqual(b["counts"]["target"], 20)
+        self.assertEqual((b["params"]["choice_options"], b["params"]["noise"]), (3, False))
+        self.assertIsNone(b["salt"])
+
+    def test_questions_override_and_one_per_lesson(self):
+        b = Q.brief("5", "family", None, SEM, target=12)
+        self.assertEqual(b["counts"]["target"], 12)
+        self.assertEqual((b["counts"]["min"], b["counts"]["max"]), (15, 15))   # 15 lessons, at least one each
+        self.assertEqual([s["questions"] for s in b["sources"]], [1] * 15)
+
+    def test_salt_from_profile(self):
+        b = Q.brief("9", "family", None, SEM)
+        self.assertEqual(b["salt"]["share"], 50)
+        self.assertIn("marked_trap", b["salt"]["techniques"])
+        self.assertEqual(b["salt_plan"], [])
+
+    def test_not_for_tracks(self):
+        with mock.patch.object(Q.L, "TRACK", "patronage"), self.assertRaises(SystemExit) as cm:
+            Q.brief("5", "family", None, SEM)
+        self.assertIn("not for tracks", str(cm.exception.code))
+
+
+class FamilyCheck(Base):
+    def setUp(self):
+        super().setUp()
+        self.b = Q.brief("9", "family", None, SEM)
+        self.settings = P.resolve("9")
+        self.test = make_family(self.b)
+
+    def errors(self, change=None, test=None):
+        t = copy.deepcopy(test or self.test)
+        if change:
+            change(t)
+        return " | ".join(Q.check(t, self.b, self.settings))
+
+    @staticmethod
+    def first(t):
+        return t["sections"][0]["questions"][0]
+
+    def test_matching_test_passes(self):
+        self.assertEqual(self.errors(), "")
+
+    def test_out_of_range(self):
+        counts = {src["lesson"]: 1 for src in self.b["sources"]}   # 22 questions, target 45
+        self.assertIn("the brief asks for 36..54", self.errors(test=make_family(self.b, counts)))
+
+    def test_every_lesson_needs_a_question(self):
+        counts = {src["lesson"]: src["questions"] for src in self.b["sources"]}
+        counts[2] += counts.pop(1)
+        self.assertIn("lesson 1: 0 questions", self.errors(test=make_family(self.b, counts)))
+
+    def test_choice_only_with_profile_options(self):
+        self.assertIn("choice questions only", self.errors(
+            lambda t: self.first(t).update(type="open", answer="x", criteria="y", points=2, options=None)))
+        self.assertIn("3 options, must be 4", self.errors(lambda t: self.first(t)["options"].pop()))
+
+    def test_sections_follow_units_with_topics(self):
+        self.assertIn("follow the plan units", self.errors(lambda t: t["sections"].reverse()))
+        self.assertIn("no topics for pupils", self.errors(lambda t: t["sections"][0].update(topics=[])))
+        moved = lambda t: t["sections"][1]["questions"].append(t["sections"][0]["questions"].pop())  # noqa: E731
+        self.assertIn("questions of other units", self.errors(moved))
+
+    def test_no_program_names_and_no_references(self):
+        self.assertIn("program names in a family test", self.errors(lambda t: self.first(t).update(text="Open Scratch and look")))
+        phrase = Q.family_config()["reference_phrases"][0]
+        self.assertIn("references to materials", self.errors(lambda t: self.first(t).update(text=f"Question {phrase} 2")))
+        self.assertIn("references to materials", self.errors(lambda t: t["sections"][0]["topics"].append(phrase)))
+
+    def test_salt_count_and_kinds(self):
+        self.assertIn("questions with salt", self.errors(
+            lambda t: [q.update(salt=None) for s in t["sections"] for q in s["questions"]]))
+        self.assertIn("salt must be one of", self.errors(lambda t: self.first(t).update(salt="unknown_trick")))
+
+    def test_key_of_a_family_test(self):
+        doc = Q.key_document(self.test, self.b)
+        self.assertEqual(len(doc["blocks"][-1]["table"]), sum(len(s["questions"]) for s in self.test["sections"]) + 1)
+        self.assertEqual(Q.labels()["kind_family"], doc["header_lines"][1])
 
 
 if __name__ == "__main__":

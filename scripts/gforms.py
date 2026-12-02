@@ -6,12 +6,15 @@ Usage:
   python3 scripts/gforms.py create <test.json> [--replace]
       quiz form: name field (one line) alone in the first section, unnumbered questions, open answers in a multi-line field,
       points, correct answers, shuffled options, sections; form settings through Apps Script (below); published;
-      form.json next to test.json; row in data/tests/<semester>.md.
+      form.json next to test.json (with the ids of the first-section fields); row in data/tests/<semester>.md.
+      A family test (quiz.py brief <grade> family): title and description from data/config/family-test.md,
+      class and name fields in the first section, a section per plan unit with its topics as the section description.
       --replace: a new form for a test that already has one; form.json and the registry row are rewritten,
       the old form id is printed (trash it in Google Drive: the script has no Drive access)
       then the form is filed on Google Drive (as `file` below)
   python3 scripts/gforms.py file <test.json>     # move the form into forms_dir of data/config/drive-copy.md
-      (forms/<semester>/grade-NN/ in the Drive root; a track: forms/<semester>/<track>/grade-NN/). The Forms API has no folder parameter: every new form
+      (forms/<semester>/grade-NN/ in the Drive root; a track: forms/<semester>/<track>/grade-NN/; a family test:
+      family_forms_dir, forms/<semester>/family/grade-NN/). The Forms API has no folder parameter: every new form
       lands in the My Drive root. The move goes through the Google Drive for Desktop folder: the script waits
       for the form's .gform file (matched by form id) next to the Drive root and moves it; nothing else is touched.
   python3 scripts/gforms.py responses <test.json> # responses -> responses.json next to test.json (iCloud only);
@@ -203,10 +206,17 @@ def form_requests(test, b):
     # quiz; no e-mail asked, whatever the account default for new forms is (Apps Script checks it again)
     reqs = [{"updateSettings": {"settings": {"quizSettings": {"isQuiz": True}, "emailCollectionType": "DO_NOT_COLLECT"},
                                 "updateMask": "quizSettings.isQuiz,emailCollectionType"}}]
-    items = [{"title": t.get("form_name_question", "Name"), "questionItem": {"question": {"required": True, "textQuestion": {"paragraph": False}}}}]
+    family = b["kind"] == Q.FAMILY
+    if family:   # the form description: how to answer and how points become a grade
+        reqs.append({"updateFormInfo": {"info": {"description": family_description(test, b)}, "updateMask": "description"}})
+    items = [{"title": title, "questionItem": {"question": {"required": True, "textQuestion": {"paragraph": False}}}}
+             for title in field_titles(b)]
     for i, s in enumerate(test["sections"]):
-        if i == 0 or s.get("title"):   # the name field alone in the first section: questions are shuffled within a section
-            items.append({"title": s.get("title", ""), "pageBreakItem": {}})
+        if i == 0 or s.get("title"):   # the fields alone in the first section: questions are shuffled within a section
+            item = {"title": s.get("title", ""), "pageBreakItem": {}}
+            if family and s.get("topics"):
+                item["description"] = "\n".join([t.get("form_section_topics", "Topics:")] + ["\u2022 " + x for x in s["topics"]])
+            items.append(item)
         for q in s["questions"]:
             question = {"required": True, "grading": {"pointValue": q["points"]}}
             if q["type"] == "choice":
@@ -219,7 +229,24 @@ def form_requests(test, b):
     return reqs
 
 
+def field_titles(b):
+    """Titles of the fields of the first section: the name; a family test asks the class first."""
+    t = Q.labels()
+    name = t.get("form_name_question", "Name")
+    return [t.get("form_class_question", "Class"), name] if b["kind"] == Q.FAMILY else [name]
+
+
+def family_description(test, b):
+    """Form description of a family test: the template of family-test.md with the numbers of this test."""
+    qs = Q.questions(test)
+    return Q.family_config()["description"].format(
+        sections=len(test["sections"]), options=b["params"]["choice_options"],
+        max_points=sum(q["points"] for q in qs), scale_max=b["scale_max"])
+
+
 def form_title(test, b):
+    if b["kind"] == Q.FAMILY:
+        return b["title"]
     t = Q.labels()
     kind = t.get(f"kind_{b['kind']}", b["kind"])
     return f"{test['title']} ({b['grade']} {t.get('grade_word', '')}, {kind.lower()})".replace("  ", " ")
@@ -268,6 +295,19 @@ def set_registry_state(b, state_key):
     return False
 
 
+def field_ids(b, form):
+    """Ids of the first-section fields by role: {"name": id} and, in a family test, "class"."""
+    roles = dict(zip(field_titles(b), ["class", "name"] if b["kind"] == Q.FAMILY else ["name"]))
+    out = {}
+    for item in form.get("items", []):
+        if "pageBreakItem" in item:
+            break
+        qid = item.get("questionItem", {}).get("question", {}).get("questionId")
+        if qid and item.get("title") in roles:
+            out[roles[item["title"]]] = qid
+    return out
+
+
 def question_ids(test, form):
     """Form question id -> test question number, matched by title (titles carry no numbers)."""
     by_text = {q["text"]: q["n"] for q in Q.questions(test)}
@@ -300,7 +340,7 @@ def create(test_path, replace=False):
     form = api("GET", f"{API}/{form_id}")
     info = {"formId": form_id, "responderUri": form.get("responderUri"), "editUri": f"https://docs.google.com/forms/d/{form_id}/edit",
             "title": title, "created": date.today().isoformat(), "items": len(form.get("items", [])),
-            "questions": question_ids(test, form), "settings": form_settings}
+            "questions": question_ids(test, form), "fields": field_ids(b, form), "settings": form_settings}
     if old:
         info["replaces"] = old
     (folder / FORM_FILE).write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -355,15 +395,18 @@ def run_script(function, form_id):
     return out.get("response", {}).get("result") or {}
 
 
-def ensure_name_section(form_id):
-    """Older forms: put a section break right after the name field so shuffling never moves it. True if added."""
+def ensure_name_section(form_id, b=None):
+    """Older forms: put a section break right after the first-section fields (the name; a family test: class
+    and name) so shuffling never moves them. True if added."""
     items = api("GET", f"{API}/{form_id}").get("items", [])
-    if len(items) < 2 or "pageBreakItem" in items[1]:
+    titles = field_titles(b) if b else [Q.labels().get("form_name_question", "Name")]
+    k = len(titles)
+    if len(items) <= k or "pageBreakItem" in items[k]:
         return False
-    if items[0].get("title") != Q.labels().get("form_name_question", "Name"):
-        raise AuthError("The first item of the form is not the name field: set the settings by hand (Settings -> Presentation)")
+    if [i.get("title") for i in items[:k]] != titles:
+        raise AuthError("The first items of the form are not the name fields: set the settings by hand (Settings -> Presentation)")
     api("POST", f"{API}/{form_id}:batchUpdate",
-        {"requests": [{"createItem": {"item": {"title": "", "pageBreakItem": {}}, "location": {"index": 1}}}]})
+        {"requests": [{"createItem": {"item": {"title": "", "pageBreakItem": {}}, "location": {"index": k}}}]})
     return True
 
 
@@ -393,7 +436,8 @@ def settings(test_path):
         sys.exit("No form for this test yet: gforms.py create")
     info = json.loads((folder / FORM_FILE).read_text(encoding="utf-8"))
     deployment_id()   # without the Apps Script step nothing changes in the form
-    added = ensure_name_section(info["formId"])
+    _, b, _ = Q.load(test_path)
+    added = ensure_name_section(info["formId"], b)
     info["settings"] = apply_settings(info["formId"])
     if added:
         info["settings"]["name_section_added"] = True
@@ -418,10 +462,10 @@ def print_settings(st, test_path):
 # ---------- place on Google Drive ----------
 def form_dir(b, root=None):
     """Drive folder for the form: forms_dir of drive-copy.md in the Drive root (a track, ATA_TRACK:
-    track_forms_dir); None without Drive for Desktop."""
+    track_forms_dir; a family test: family_forms_dir, apart from the other tests); None without Drive for Desktop."""
     fm, _ = DS.settings()
     root = root or DS.find_drive(fm)
-    key = "track_forms_dir" if L.TRACK else "forms_dir"
+    key = "track_forms_dir" if L.TRACK else "family_forms_dir" if b.get("kind") == Q.FAMILY else "forms_dir"
     if root is None or not fm.get(key):
         return None
     return root / fm[key].format(semester=b["semester"], grade=f"{int(b['grade']):02d}", track=L.TRACK or "")

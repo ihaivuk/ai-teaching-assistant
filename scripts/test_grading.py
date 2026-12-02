@@ -28,6 +28,8 @@ unchanged responses, so only new responses need scoring and confirming.
 Order: gforms.py responses -> prepare -> open / apply (Claude proposes, criteria from test.json) -> report
 -> the teacher checks -> confirm. Names of pupils stay in the test folder (iCloud), never in the repository.
 Grade: proportional, data/config/grading.md (scale_max, scale_min); no grade while open answers wait.
+A family test (quiz.py family) asks the class in the form: it is kept per pupil (form.json "fields") and shown
+instead of the lesson of the submission; family pupils write at home, so no lesson timing is analysed.
 No language-specific literals: labels from data/config/reports.md.
 """
 import json
@@ -87,13 +89,16 @@ def prepare(test_path):
             if s.get("adjust"):
                 old_adjust[s["response"]] = s["adjust"]
     t = Q.labels()
+    fields = form.get("fields", {})   # ids of the name (and class) fields; older forms: every other answer is the name
     students = []
     for r in sorted(raw.get("responses", []), key=lambda r: r.get("lastSubmittedTime", "")):
-        by_n, name = {}, ""
+        by_n, name, cls = {}, "", ""
         for qid, ans in r.get("answers", {}).items():
             if qid in to_n:
                 by_n[to_n[qid]] = text_answer(ans)
-            else:
+            elif qid == fields.get("class"):
+                cls = " ".join(text_answer(ans).split())
+            elif not fields or qid == fields.get("name"):
                 name = text_answer(ans)
         answers = []
         for n, q in sorted(qs.items()):
@@ -112,6 +117,8 @@ def prepare(test_path):
         unchanged = bool(before) and all(before.get(a["n"], {}).get("answer") == a["answer"] for a in answers)
         students.append({"response": r["responseId"], "name": " ".join(name.split()), "submitted": r.get("lastSubmittedTime", ""),
                          "confirmed": old_confirmed.get(r["responseId"]) if unchanged else None, "answers": answers})
+        if "class" in fields:
+            students[-1]["class"] = cls
         if r["responseId"] in old_adjust:
             students[-1]["adjust"] = old_adjust[r["responseId"]]
     seen = {}
@@ -278,7 +285,8 @@ def write_xlsx(test, data, out, analysis=None, summary=None):
         ws.title = lab("sheet_results")[:31]
     sheets.append(ws)
     skip = set(data.get("excluded", []))
-    head = [lab("res_student"), lab("res_submitted"), lab("res_session"), lab("res_minutes")] + \
+    by_field = any("class" in s for s in data["students"])   # a family test: the class the pupil wrote, no lesson
+    head = [lab("res_student"), lab("res_submitted"), lab("class") if by_field else lab("res_session"), lab("res_minutes")] + \
            [f"{n} ({lab('res_excluded')})" if n in skip else str(n) for n in sorted(qs)] + \
            [f"{lab('res_total')} / {data['max']}", lab("res_adjust"), lab("res_grade"), lab("res_ai"), lab("res_flags"),
             lab("res_confirmed"), lab("res_adjust_reason")]
@@ -286,7 +294,8 @@ def write_xlsx(test, data, out, analysis=None, summary=None):
     for r in results(data):
         by_n = {a["n"]: a["score"] for a in r["student"]["answers"]}
         an = by_resp.get(r["student"]["response"], {})
-        ws.append([r["name"], an.get("submitted") or r["submitted"][:16].replace("T", " "), an.get("session") or "",
+        place = r["student"].get("class", "") if by_field else an.get("session") or ""
+        ws.append([r["name"], an.get("submitted") or r["submitted"][:16].replace("T", " "), place,
                    "" if an.get("minutes") is None else an["minutes"]]
                   + [("" if by_n[n] is None else by_n[n]) for n in sorted(qs)]
                   + [r["total"], f"{r['delta']:+d}" if r["delta"] else "", r["grade"] if r["grade"] is not None else lab("res_pending"),

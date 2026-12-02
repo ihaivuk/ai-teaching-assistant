@@ -3,7 +3,7 @@ main_storage: iCloud Drive         # основне сховище: корінь
 helper_storage: Google Drive       # допоміжне сховище: корінь — папка ai-teaching-assistant-classroom
 share_root: false                  # корінь Google Drive цілком не поширюється; лише окремі папки чи файли за потреби (рішення вчителя 28.11.2026)
 verified: 2026-11-28               # коли карту звірено з папками на Mac
-updated: 2026-11-29
+updated: 2026-12-03
 ---
 
 # Сховища проєкту
@@ -34,8 +34,8 @@ updated: 2026-11-29
 | Що | Формат | Приклад | Де вже так |
 | --- | --- | --- | --- |
 | Навчальний рік | `YYYY-YY` — рік початку й дві останні цифри року кінця | `2026-27` | `data/calendar/2026-27.md` |
-| Семестр | `YYYY-YY-sN` — навчальний рік і номер семестру | `2026-27-s1`, `2026-27-s2` | `data/schedule/`, `data/exceptions/`, `data/thematic-plan/`, `data/tests/`, iCloud `lessons/`, `thematic-plan/`, `backups/mriia/`, Google Drive `lessons/`, `journal/`, `forms/` |
-| Паралель | `grade-NN` — дві цифри | `grade-05`, `grade-11` | `data/thematic-plan/<semester>/`, iCloud `lessons/<semester>/base/`, Google Drive `forms/<semester>/` |
+| Семестр | `YYYY-YY-sN` — навчальний рік і номер семестру | `2026-27-s1`, `2026-27-s2` | `data/schedule/`, `data/exceptions/`, `data/thematic-plan/`, `data/tests/`, iCloud `lessons/`, `family-tests/`, `thematic-plan/`, `backups/mriia/`, Google Drive `lessons/`, `journal/`, `forms/` |
+| Паралель | `grade-NN` — дві цифри | `grade-05`, `grade-11` | `data/thematic-plan/<semester>/`, iCloud `lessons/<semester>/base/`, `family-tests/<semester>/`, Google Drive `forms/<semester>/`, `forms/<semester>/family/` |
 
 Папки по навчальних роках і семестрах мають назву семестру: вона вже містить рік, тож окремої папки року немає. Інших написань («2026-2027», «26-27», «I семестр») у назвах і полях не буває; у тексті для людей рік і семестр пишуть словами.
 
@@ -75,6 +75,7 @@ updated: 2026-11-29
 | `lessons/<semester>/days/<date>/slot<slots>_grade-<grade>/teacher/` | Для вчителя: конспект уроку, текст для презентера, відповіді до практичного й тематичної | `lesson-notes`, `lesson-slides`, `lesson-practice` | ні | так; учням не давати |
 | `lessons/<semester>/days/<date>/slot<slots>_grade-<grade>/mriia/` | Для публікації в Мрії: опорний конспект, опис і файл ДЗ | `mriia-study-notes`, `mriia-homework-task` | ні | так |
 | `lessons/<semester>/<track>/grade-<grade>/lesson-<lesson>/` | Напрям окремо від основних занять (`data/tracks/<track>/`, скрипти з `ATA_TRACK=<track>`; напр. `patronage` — педагогічний патронаж): одна папка на урок — `sources.md`, `lesson.md`, `pack.md`, тести, `00_teacher_note.docx`, `00_day_note.docx`, `00_Друк.pdf` і папки `class/`, `teacher/`, `mriia/` | `lesson-*`, `lesson-gforms-test`, `print_day.py` | так (лише в папках тестів) | так, у стані `ready`, без `sources.md`, `lesson.md`, `pack.md` і тестів |
+| `family-tests/<semester>/grade-<grade>/` | Контрольний тест сімейної форми навчання за семестр, окремо від уроків (рішення вчителя 03.12.2026): `test.json`, `Відповіді_до_тесту.docx`, `form.json`; після тесту — `responses.json`, `grading.json`, `Результати_тесту.xlsx` | `family-gforms-test`, `gforms.py`, `test_grading.py` | так (відповіді й результати) | ніколи |
 | `thematic-plan/<semester>/` | Заповнені шаблони КТП `КТП_<grade>_клас.xlsx` для імпорту в Мрію | `plan_export.py` (`mriia-plan-builder`) | ні | ні |
 | `thematic-plan/<semester>/<track>/` | Заповнені шаблони КТП напряму (`ATA_TRACK`), окремо від основних | `plan_export.py` (`mriia-plan-builder`) | ні | ні |
 | `logs/` | Журнал дій у Мрії `mriia-actions-YYYY-MM.md`, лише дописувати | `mriia-*` | ні | ні |
@@ -94,6 +95,7 @@ updated: 2026-11-29
 | `lessons/<semester>/<track>/grade-<grade>/lesson-<lesson>/` | Комплект заняття напряму (`ATA_TRACK`) у стані `ready`, з нотаткою на день: `class/`, `teacher/`, `mriia/`, `00_*`; без матеріалу уроку й тестів | `drive_sync.py` з `ATA_TRACK` | ні | iCloud, та сама папка |
 | `journal/<semester>/` | Таблиця оцінок і відвідування `journal_<semester>` (Google Sheet; до 28.11.2026 — «ЖУРНАЛИ»), одна на семестр: журнал ведеться тут, поки в Мрії не налаштовано й не узгоджено списки учнів, уроки та інше, а оцінки згодом переносять у Мрію. Титульний аркуш і аркуш на клас, блоки «Звірка з Мрією» й «Внесення в Мрію». ID — `journal-source.md`, оформлення — `journal-book.md` | вчитель; блоки — `mriia-student-lists-check`, `mriia-journal-fill` | так | лише тут (джерело оцінок і відвідування) |
 | `forms/<semester>/grade-<grade>/` | Форми тестів Google Forms паралелі з відповідями учнів (одна форма — на всі класи паралелі). ID форми — `form.json` у папці тесту в iCloud, реєстр — `data/tests/`. Forms API створює форму в корені My Drive; `gforms.py create` (і `file`) одразу переносить її сюди | `gforms.py` (`lesson-gforms-test`) | так (відповіді учнів) | лише тут |
+| `forms/<semester>/family/grade-<grade>/` | Форми контрольних тестів сімейної форми навчання з відповідями учнів, окремо від інших тестів (рішення вчителя 03.12.2026). ID форми — `form.json` у папці тесту в iCloud (`family-tests/`), реєстр — `data/tests/` | `gforms.py` (`family-gforms-test`) | так (відповіді учнів) | лише тут |
 | `forms/<semester>/<track>/grade-<grade>/` | Форми тестів Google Forms напряму (`ATA_TRACK`, напр. педагогічний патронаж) з відповідями учнів, окремо від основних; реєстр — `data/tracks/<track>/tests/` | `gforms.py` (`lesson-gforms-test`) з `ATA_TRACK` | так (відповіді учнів) | лише тут |
 | `apps-script/` | Проєкт Apps Script `ai-teaching-assistant form settings` — налаштування форм, яких немає у Forms API (рішення вчителя 29.11.2026). Код — копія `scripts/apps_script/` з репозиторію (джерело — репозиторій; після зміни вставити знову); `gforms.py` знаходить його за ID розгортання (`~/.config/ai-teaching-assistant/google/apps_script.json`), а не за місцем. Google створює проєкт у корені My Drive; переносить сюди вчитель чи Claude один раз | вчитель (`docs/SETUP.md`, «Google Forms») | ні | репозиторій, `scripts/apps_script/` |
 

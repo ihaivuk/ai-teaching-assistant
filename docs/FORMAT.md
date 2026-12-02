@@ -60,7 +60,7 @@
 - Шапка `band-*.md`: `grades` (список класів; кожен клас — рівно в одній групі). Шапка `common.md`: `general_section`.
 - Поля шару, за потреби: `source_priority` (джерела за пріоритетом: `workbook`, `presentation`, `textbook`, `internet`), `topic_from` (`workbook`, `plan`), `artifacts` (стандартний набір, машинні назви зі `storage.md`; решта — лише на прохання). Поле конкретнішого шару замінює поле загальнішого.
 - Тіло: розділи `## <Назва>` (із колонки `Назва` у `storage.md` або `general_section`), у них — правила списком. Правила всіх шарів накопичуються. Нова варіація — новий рядок, код не змінюється.
-- Параметри тесту (`lesson-gforms-test`) — поля з префіксом `test_`, конкретніший шар замінює загальніший: `test_questions_lesson` (запитань у тесті на урок), `test_questions_per_lesson` (у тематичному — на кожен урок теми), `test_choice_share` (% запитань із варіантами), `test_choice_options` (варіантів, правильний один), `test_hard_share` (% складніших), `test_points_choice`, `test_points_open` (бали), `test_distractors`, `test_noise`, `test_cognitive_noise` (`true`/`false` — прийоми складності), `test_ai_salt` (список прийомів із `config/test-salt.md`, `[]` — без «солі»), `test_ai_salt_share` (% запитань із «сіллю»). Підсумок — поле `test` у `scripts/profiles.py <class> --json`.
+- Параметри тесту (`lesson-gforms-test`) — поля з префіксом `test_`, конкретніший шар замінює загальніший: `test_questions_lesson` (запитань у тесті на урок), `test_questions_per_lesson` (у тематичному — на кожен урок теми), `test_choice_share` (% запитань із варіантами), `test_choice_options` (варіантів, правильний один), `test_hard_share` (% складніших), `test_points_choice`, `test_points_open` (бали), `test_distractors`, `test_noise`, `test_cognitive_noise` (`true`/`false` — прийоми складності), `test_ai_salt` (список прийомів із `config/test-salt.md`, `[]` — без «солі»), `test_ai_salt_share` (% запитань із «сіллю»), `test_family_questions` (орієнтовна кількість запитань у контрольному тесті сімейної форми за семестр, `config/family-test.md`). Підсумок — поле `test` у `scripts/profiles.py <class> --json`.
 - `publish_artifacts` — що публікувати в Мрію (машинні назви зі `storage.md`): `study_notes` — опорний конспект, `homework` і `homework_file` — ДЗ, будь-який інший артефакт — файл у «Матеріали уроку». Чого немає в списку, у Мрію не йде. `publish_artifacts_<semester>` (`publish_artifacts_2026-27-s1`) — список лише на цей семестр, важить більше за `publish_artifacts` з будь-якого шару. Конкретніший шар замінює загальніший. Підсумок на дату — `scripts/publish_prep.py <date>`.
 - `textbook_refs` — артефакти, у яких можна посилатися на підручник (пункти, сторінки) всупереч загальному правилу, напр. `[homework, homework_file]`; `pack_check.py` для них цього не перевіряє.
 - `print_lesson: false` — без файлу для друку `00_Друк.pdf` (`print_day.py` пропускає паралель), напр. індивідуальне заняття вдома в учня. Без поля — файл для друку робиться.
@@ -139,6 +139,18 @@
 ## config/grading.md — оцінки за тести
 
 Шкала для `scripts/test_grading.py`: `scale_max` — оцінка за повний бал тесту, `scale_min` — найнижча. Переведення пропорційне.
+
+## config/family-test.md — контрольний тест сімейної форми навчання
+
+Тест за семестр для учнів сімейної форми (скіл `family-gforms-test`, `scripts/quiz.py brief <grade> family`). Шапка:
+- `title` — назва форми, `{grade}` — номер класу;
+- `description_section` — назва розділу `##` цього файла з описом форми;
+- `tolerance` — на скільки % кількість запитань може відійти від орієнтира `test_family_questions` профілю класу;
+- `min_per_lesson` — щонайменше запитань з кожного уроку КТП;
+- `points` — бали за правильну відповідь;
+- `reference_phrases` — фрази-посилання на матеріали («у розділі», «у підручнику»…), яких не має бути в тексті для учнів.
+
+Опис форми — текст розділу `description_section` із заповнювачами `{sections}`, `{options}`, `{max_points}`, `{scale_max}` (останній — з `config/grading.md`). Кількість варіантів, складність і «сіль» — з профілю класу. Тести — окремо від уроків: папка в iCloud — `family_tests_dir` у `config/storage.md`, папка форм на Google Drive — `family_forms_dir` у `config/drive-copy.md`. Не для напрямів (`tracks/`). Перевіряє `validate.py`.
 
 ## tests/<year>-s<semester>.md — реєстр форм Google Forms
 

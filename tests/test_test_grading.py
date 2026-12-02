@@ -16,6 +16,7 @@ import quiz as Q  # noqa: E402
 import test_analysis as TA  # noqa: E402
 import test_grading as TG  # noqa: E402
 from test_gforms import SEM, make_test  # noqa: E402
+from test_quiz import make_family  # noqa: E402
 
 
 def response(rid, name, when, answers):
@@ -285,6 +286,61 @@ class Analysis(Base):
         wb = load_workbook(r["file"])
         self.assertEqual(len(wb.sheetnames), 5)
         self.assertEqual(wb[wb.sheetnames[0]]["A1"].value, "line one")
+
+
+class FamilyGrading(unittest.TestCase):
+    """A family test: the class comes from the form field, no lesson of the schedule."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.env = mock.patch.dict(os.environ, {"ATA_LIB": str(self.root)})
+        self.env.start()
+        self.b = Q.brief("5", "family", None, SEM)
+        Path(self.b["dir"]).mkdir(parents=True)
+        self.test = make_family(self.b)
+        self.path = Path(self.b["files"]["test"])
+        self.path.write_text(json.dumps(self.test), encoding="utf-8")
+        qs = Q.questions(self.test)
+        (self.path.parent / G.FORM_FILE).write_text(json.dumps(
+            {"formId": "F2", "questions": {f"q{q['n']}": q["n"] for q in qs}, "fields": {"class": "cls", "name": "name"}}), encoding="utf-8")
+        right = {q["n"]: q["options"][q["answer"]] for q in qs}
+        wrong = {q["n"]: q["options"][0] for q in qs}
+
+        def with_class(r, cls):
+            r["answers"]["cls"] = {"questionId": "cls", "textAnswers": {"answers": [{"value": cls}]}}
+            return r
+        # a Saturday evening: outside any lesson, which is normal for family education
+        responses = [with_class(response("R1", "Ann Lee", "2026-11-21T18:00:00Z", right), " 5-X "),
+                     with_class(response("R2", "Bob Kay", "2026-11-21T18:30:00Z", wrong), "5-Y")]
+        (self.path.parent / G.RESPONSES_FILE).write_text(json.dumps({"responses": responses}), encoding="utf-8")
+
+    def tearDown(self):
+        self.env.stop()
+
+    def test_class_and_name_from_fields(self):
+        data = TG.prepare(str(self.path))
+        ann = next(s for s in data["students"] if s["response"] == "R1")
+        self.assertEqual((ann["name"], ann["class"]), ("Ann Lee", "5-X"))
+        self.assertEqual(data["max"], len(Q.questions(self.test)))
+
+    def test_no_lesson_timing_and_classes_by_field(self):
+        TG.prepare(str(self.path))
+        test, b, _ = Q.load(str(self.path))
+        result = TA.analyse(test, b, json.loads((self.path.parent / TG.GRADING_FILE).read_text(encoding="utf-8")))
+        self.assertTrue(all(s["session"] is None and "outside" not in s["flags"] for s in result["students"]))
+        self.assertEqual(set(result["by_class"]), {"5-X", "5-Y"})
+
+    def test_older_forms_without_fields_keep_the_name(self):
+        form = json.loads((self.path.parent / G.FORM_FILE).read_text(encoding="utf-8"))
+        form.pop("fields")
+        (self.path.parent / G.FORM_FILE).write_text(json.dumps(form), encoding="utf-8")
+        raw = json.loads((self.path.parent / G.RESPONSES_FILE).read_text(encoding="utf-8"))
+        for r in raw["responses"]:
+            r["answers"].pop("cls")
+        (self.path.parent / G.RESPONSES_FILE).write_text(json.dumps(raw), encoding="utf-8")
+        data = TG.prepare(str(self.path))
+        self.assertEqual({s["name"] for s in data["students"]}, {"Ann Lee", "Bob Kay"})
+        self.assertTrue(all("class" not in s for s in data["students"]))
 
 
 if __name__ == "__main__":

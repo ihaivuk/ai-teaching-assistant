@@ -416,7 +416,7 @@ def check_storage():
     allowed = {"base_dir": {"semester", "grade", "lesson"}, "day_dir": {"semester", "grade", "lesson", "date", "slots"},
                "track_dir": {"semester", "track", "grade", "lesson"}, "track_plan_dir": {"semester", "track"},
                "textbooks_md_dir": {"grade"}, "textbook_name": {"grade", "authors", "publisher", "year"},
-               "tests_dir": {"semester", "grade", "lesson", "test"},
+               "tests_dir": {"semester", "grade", "lesson", "test"}, "family_tests_dir": {"semester", "grade"},
                "mriia_backup_dir": {"semester", "date"}, "mriia_backup_file": {"class"}}
     for key, names in allowed.items():
         for name in sorted(set(re.findall(r"\{(\w+)\}", fm.get(key, ""))) - names):
@@ -724,8 +724,50 @@ def check_code_ascii():
 
 
 TEST_NUMBERS = {"questions_lesson": (1, 60), "questions_per_lesson": (1, 20), "choice_share": (0, 100), "choice_options": (2, 6),
-                "hard_share": (0, 100), "points_choice": (0, 12), "points_open": (0, 12), "ai_salt_share": (0, 100)}
+                "hard_share": (0, 100), "points_choice": (0, 12), "points_open": (0, 12), "ai_salt_share": (0, 100),
+                "family_questions": (1, 100)}
+FAMILY_PLACEHOLDERS = {"sections", "options", "max_points", "scale_max"}
 TEST_FLAGS = ("distractors", "noise", "cognitive_noise")
+
+
+def check_family_test():
+    """config/family-test.md: the form title and description templates, numbers, the folder name."""
+    import string
+    path = DATA / "config/family-test.md"
+    if not path.exists():
+        warn(path, "missing: no family tests (quiz.py brief <grade> family)")
+        return
+    text = path.read_text(encoding="utf-8")
+    fm = L.frontmatter(text)
+    title = str(fm.get("title", ""))
+    if "{grade}" not in title:
+        err(path, "title must contain {grade}")
+    heading = fm.get("description_section", "")
+    m = re.search(rf"^##\s+{re.escape(heading)}\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S) if heading else None
+    if not (m and m[1].strip()):
+        err(path, f"no form description: section '## {heading}' is missing or empty (description_section)")
+    for name, template, allowed in (("title", title, {"grade"}), ("description", m[1] if m else "", FAMILY_PLACEHOLDERS)):
+        try:
+            used = {f for _, f, _, _ in string.Formatter().parse(template) if f is not None}
+        except ValueError as e:
+            err(path, f"{name}: broken braces ({e})")
+            continue
+        if used - allowed:
+            err(path, f"{name}: unknown placeholders {sorted(used - allowed)}; allowed {sorted(allowed)}")
+    for key, (lo, hi) in {"tolerance": (0, 100), "min_per_lesson": (1, 10), "points": (1, 12)}.items():
+        value = str(fm.get(key, ""))
+        if not (value.isdigit() and lo <= int(value) <= hi):
+            err(path, f"{key} must be a number {lo}..{hi} (got '{value}')")
+    if not L.frontmatter((DATA / "config/storage.md").read_text(encoding="utf-8")).get("family_tests_dir"):
+        err(DATA / "config/storage.md", "no family_tests_dir: the folder of the family tests")
+    drive = DATA / "config/drive-copy.md"
+    dfm = L.frontmatter(drive.read_text(encoding="utf-8")) if drive.exists() else {}
+    if dfm.get("forms_dir") and not dfm.get("family_forms_dir"):
+        err(drive, "no family_forms_dir: the Drive folder of the family test forms")
+    elif dfm.get("family_forms_dir") and dfm["family_forms_dir"] == dfm.get("forms_dir"):
+        err(drive, "family_forms_dir must differ from forms_dir: family forms are kept apart")
+    if not isinstance(fm.get("reference_phrases", []), list):
+        err(path, "reference_phrases must be a [list]")
 
 
 def check_test_params():
@@ -832,6 +874,7 @@ def check_preparation(parallels):
     check_menus()
     check_libreoffice_ui()
     check_test_params()
+    check_family_test()
     check_journal_source()
     check_drive_copy()
     check_storage_map()

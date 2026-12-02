@@ -59,5 +59,37 @@ class Validation(unittest.TestCase):
         self.assertIn("unknown test parameter test_colour", self.check("general_section", "test_colour: red\ngeneral_section"))
 
 
+    def family(self, old, new):
+        p = self.tmp / "config/family-test.md"
+        p.write_text(p.read_text(encoding="utf-8").replace(old, new, 1), encoding="utf-8")
+        with mock.patch.object(V, "DATA", self.tmp):
+            V.check_family_test()
+        return " ".join(V.errors)
+
+    def test_family_config(self):
+        self.assertEqual(self.family("", ""), "")
+        self.assertIn("title must contain {grade}", self.family("{grade}", "N"))
+
+    def test_family_description_placeholders(self):
+        self.assertIn("unknown placeholders ['pupils']", self.family("{max_points}", "{pupils}"))
+
+    def test_family_numbers_and_folder(self):
+        self.assertIn("tolerance must be a number", self.family("tolerance: 20", "tolerance: lots"))
+        V.errors.clear()
+        self.assertIn("no family_tests_dir", self.family_storage("config/storage.md", "family_tests_dir:", "old_family_tests_dir:"))
+        V.errors.clear()
+        self.assertIn("no family_forms_dir", self.family_storage("config/drive-copy.md", "family_forms_dir:", "old_family_forms_dir:"))
+
+    def family_storage(self, name, old, new):
+        p = self.tmp / name
+        p.write_text(p.read_text(encoding="utf-8").replace(old, new, 1), encoding="utf-8")
+        with mock.patch.object(V, "DATA", self.tmp):
+            V.check_family_test()
+        return " ".join(V.errors)
+
+    def test_family_question_target_in_range(self):
+        self.assertIn("test_family_questions must be a number 1..100", self.check("test_family_questions: 50", "test_family_questions: 500"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -108,13 +108,17 @@ def analyse(test, b, data, cfg=None):
     cache = {}
     people = []
     skip = set(data.get("excluded", []))  # questions the teacher decided not to count
+    family = b["kind"] == Q.FAMILY
     for s in data["students"]:
         t = when(s.get("submitted"), cfg["timezone"])
         answers = {a["n"]: a for a in s["answers"]}
         total = sum(a["score"] or 0 for a in s["answers"] if a["n"] not in skip)
+        # a family test is written at home: no lesson of the schedule, the class is what the pupil wrote in the form
+        session = None if family else session_of(t, b["classes"], cfg, cache)
         people.append({"response": s["response"], "name": s["name"], "time": t, "total": total, "answers": answers,
-                       "confirmed": s.get("confirmed"),
-                       "session": session_of(t, b["classes"], cfg, cache), "repeated": s.get("repeated", False)})
+                       "confirmed": s.get("confirmed"), "session": session,
+                       "class": s.get("class") or None if family else (session["class"] if session else None),
+                       "repeated": s.get("repeated", False)})
 
     # open answer length against the median of the question
     medians = {}
@@ -144,7 +148,7 @@ def analyse(test, b, data, cfg=None):
         marks = Counter(p["answers"][n].get("ai") for n in open_ns)
         if fast:
             flags.append("fast")
-        if p["time"] and not ses:
+        if p["time"] and not ses and not family:
             flags.append("outside")
         if traps:
             flags.append("trap")
@@ -161,7 +165,7 @@ def analyse(test, b, data, cfg=None):
         else:
             ai = "low"
         students.append({"response": p["response"], "name": p["name"], "total": p["total"],
-                         "class": ses["class"] if ses else None, "confirmed": bool(p["confirmed"]),
+                         "class": p["class"], "confirmed": bool(p["confirmed"]),
                          "session": ses["label"] if ses else None, "minutes": ses["minutes"] if ses else None,
                          "submitted": p["time"].strftime("%Y-%m-%d %H:%M") if p["time"] else "",
                          "flags": flags, "ai": ai, "ai_answers": {k: marks[k] for k in AI_LEVELS if marks[k]},
@@ -192,7 +196,7 @@ def analyse(test, b, data, cfg=None):
         later = None
         if x["time"] and y["time"] and x["time"] != y["time"]:
             later = (y if y["time"] > x["time"] else x)["name"]
-        cls = [p["session"]["class"] if p["session"] else None for p in (x, y)]
+        cls = [p["class"] for p in (x, y)]
         pairs.append({"a": x["name"], "b": y["name"], "class_a": cls[0], "class_b": cls[1], "score": score,
                       "shared_wrong": shared_wrong, "same_open": same_open, "gap_minutes": gap, "same_session": same_session,
                       "cross_class": bool(cls[0] and cls[1] and cls[0] != cls[1]), "likely_copied": later})
