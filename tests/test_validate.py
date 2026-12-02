@@ -249,6 +249,15 @@ class Tracks(unittest.TestCase):
         _, errors, _ = self.run_with(edit)
         self.assertTrue([e for e in errors if "band-patronage.md" in e and "homework_fil" in e], errors)
 
+    def test_track_profile_switches(self):
+        def edit(track):
+            p = track / "profiles/band-patronage.md"
+            text = p.read_text(encoding="utf-8").replace("day_note: false", "day_note: no").replace("practice_max_pages: 3", "practice_max_pages: 0")
+            p.write_text(text, encoding="utf-8")
+        _, errors, _ = self.run_with(edit)
+        self.assertTrue([e for e in errors if "day_note: 'no'" in e], errors)
+        self.assertTrue([e for e in errors if "practice_max_pages: '0'" in e], errors)
+
 
 class DriveCopy(unittest.TestCase):
     GOOD = ('---\nparent_candidates: ["x/Teaching"]\nfolder: "copies"\nreadme: "README.txt"\nskip: [".DS_Store"]\n---\n\n'

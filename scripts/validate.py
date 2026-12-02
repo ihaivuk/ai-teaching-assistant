@@ -453,7 +453,7 @@ def check_profiles(parallels, artifacts):
         return {}
     general = check_common(common, common.read_text(encoding="utf-8"), ("general_section",)).get("general_section")
     grades = {int(par.split("-")[1]) for par in parallels}
-    allowed = {"topic_from": ("workbook", "plan"), "print_lesson": ("true", "false")}
+    allowed = {"topic_from": ("workbook", "plan"), "print_lesson": ("true", "false"), "day_note": ("true", "false")}
     source_kinds = ("workbook", "presentation", "textbook", "internet")
     titles = set(artifacts.values()) | {general}
     owners, band_names = {}, set()
@@ -476,6 +476,8 @@ def check_profiles(parallels, artifacts):
         for key, values in allowed.items():
             if key in fm and fm[key] not in values:
                 err(path, f"{key}: '{fm[key]}' is not one of {', '.join(values)}")
+        if "practice_max_pages" in fm and not (str(fm["practice_max_pages"]).isdigit() and int(fm["practice_max_pages"]) > 0):
+            err(path, f"practice_max_pages: '{fm['practice_max_pages']}' is not a positive whole number")
         for kind in fm.get("source_priority", []):
             if kind not in source_kinds:
                 err(path, f"source_priority: '{kind}' is not one of {', '.join(source_kinds)}")

@@ -130,6 +130,17 @@ class Track(unittest.TestCase):
         self.assertEqual(P.resolve("7-" + B)["layers"], ["common", "band-patronage", "grade-07"])
         self.assertEqual([e["date"] for e in P.paths("7-" + B, 1, SEM)["days"]], ["2026-09-08"])  # 2026-09-01 cancelled
 
+    def test_profile_switches(self):
+        s = P.resolve("7-" + B)
+        self.assertFalse(s["day_note"])
+        self.assertEqual(s["practice_max_pages"], 3)
+        self.assertNotIn("flashcards", s["artifacts"])
+        L.use_track(None)
+        s = P.resolve("9")
+        self.assertTrue(s["day_note"])
+        self.assertEqual(s["practice_max_pages"], 1)
+        L.use_track("patronage")
+
     def test_own_classroom(self):
         programs = [p["\u041f\u0440\u043e\u0433\u0440\u0430\u043c\u0430"] for p in P.resolve("7-" + B)["classroom"]["programs"]]
         self.assertTrue(any("Online Python" in p for p in programs), programs)

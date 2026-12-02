@@ -279,6 +279,17 @@ def profile_fields(grade):
     return fields
 
 
+def day_note_wanted(grade):
+    """False when the profile of a parallel turns the day note off (day_note: false), e.g. a track."""
+    return str(profile_fields(grade).get("day_note", "true")) != "false"
+
+
+def practice_max_pages(grade):
+    """Most A4 pages a practice sheet of a parallel may take (profile field practice_max_pages, default 1)."""
+    value = str(profile_fields(grade).get("practice_max_pages", "1"))
+    return int(value) if value.isdigit() and int(value) > 0 else 1
+
+
 def textbook_index(grade):
     """data/curriculum/textbook-grade-NN.md of a grade, or the index of a textbook for several grades
     (textbook-grade-10-11.md) that covers it; None."""

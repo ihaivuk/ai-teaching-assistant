@@ -209,6 +209,15 @@ def pdf_pages(path):
         return int(re.search(r"Pages:\s+(\d+)", info)[1])
 
 
+def pages_ok(pages, most):
+    """A task sheet: exactly one page, or 1..most pages when the profile allows more."""
+    return pages == 1 if most == 1 else 1 <= pages <= most
+
+
+def page_label(artifact, most):
+    return f"{artifact} one A4 page" if most == 1 else f"{artifact} at most {most} A4 pages"
+
+
 def homework_sentences(text):
     """Sentences of a homework description."""
     return [s for s in re.split(r"(?<=[.!?])\s+(?=[A-Z\u0410-\u042f\u0404\u0406\u0407\u0490\u00ab])", text.strip()) if s]
@@ -273,7 +282,10 @@ def main():
     skip, extra = meta.get("skip_artifacts", []), meta.get("extra_artifacts", [])
     for artifact in [a for a in settings["artifacts"] if a not in skip] + extra:
         report(Path(files[artifact]).exists(), f"{artifact} exists", Path(files[artifact]).name)
-    report(Path(entry["day_files"]["day_note"]).exists(), "day_note exists", Path(entry["day_files"]["day_note"]).name)
+    if lessons.day_note_wanted(entry["grade"]):
+        report(Path(entry["day_files"]["day_note"]).exists(), "day_note exists", Path(entry["day_files"]["day_note"]).name)
+    else:
+        print("SKIP day_note: turned off by the profile (day_note: false)")
     have = {k for k, v in files.items() if Path(v).exists()}
 
     if "presentation" in have:
@@ -316,10 +328,11 @@ def main():
     for artifact in ("practice", "homework_file"):
         if artifact in have:
             pages = pdf_pages(files[artifact])
+            most = lessons.practice_max_pages(entry["grade"]) if artifact == "practice" else 1
             if pages is None:
                 print(f"SKIP {artifact} page count: LibreOffice or pdfinfo not found")
             else:
-                report(pages == 1, f"{artifact} one A4 page", f"{pages} page(s)")
+                report(pages_ok(pages, most), page_label(artifact, most), f"{pages} page(s)")
     for artifact in ("practice", "homework", "homework_file"):
         if artifact in have:
             found = program_problems(text_of(files[artifact]), classroom_fm, settings)

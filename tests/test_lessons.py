@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -399,3 +400,24 @@ class DataFolderTest(unittest.TestCase):
             data, repo = self.data_of(tmp)
             self.assertEqual(data, Path(tmp).resolve())
             self.assertEqual(repo, L.REPO)
+
+
+class ProfileSwitches(unittest.TestCase):
+    """Profile fields day_note and practice_max_pages: defaults for the main lessons, the track turns them."""
+
+    def test_main_lessons_defaults(self):
+        self.assertTrue(L.day_note_wanted(5))
+        self.assertEqual(L.practice_max_pages(5), 1)
+
+    def test_track_profile(self):
+        L.use_track("patronage")
+        try:
+            self.assertFalse(L.day_note_wanted(7))
+            self.assertEqual(L.practice_max_pages(7), 3)
+        finally:
+            L.use_track(None)
+
+    def test_bad_page_count_falls_back_to_one(self):
+        with mock.patch.object(L, "profile_fields", lambda g: {"practice_max_pages": "many"}):
+            self.assertEqual(L.practice_max_pages(7), 1)
+

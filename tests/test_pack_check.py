@@ -186,3 +186,17 @@ class Notes(Tmp):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Pages(unittest.TestCase):
+    def test_one_page_by_default(self):
+        self.assertTrue(PC.pages_ok(1, 1))
+        self.assertFalse(PC.pages_ok(2, 1))
+        self.assertEqual(PC.page_label("practice", 1), "practice one A4 page")
+
+    def test_profile_allows_more_pages(self):
+        self.assertTrue(PC.pages_ok(2, 3))
+        self.assertTrue(PC.pages_ok(3, 3))
+        self.assertFalse(PC.pages_ok(4, 3))
+        self.assertEqual(PC.page_label("practice", 3), "practice at most 3 A4 pages")
+

@@ -171,7 +171,8 @@ def resolve(who):
             key = by_title.get(title, title)
             rules.setdefault(key, []).extend({"layer": layer.stem, "text": t} for t in items)
     return {"grade": grade, "classes": pfm["classes"], "band": band, "layers": [p.stem for p in layers],
-            **{k: fields.get(k) for k in LAYER_FIELDS}, "rules": rules,
+            **{k: fields.get(k) for k in LAYER_FIELDS}, "day_note": L.day_note_wanted(grade),
+            "practice_max_pages": L.practice_max_pages(grade), "rules": rules,
             "test": {k[len(TEST_PREFIX):]: v for k, v in sorted(fields.items()) if k.startswith(TEST_PREFIX)},
             "headers": resolve_headers(grade, band, artifacts), "classroom": resolve_classroom()}
 

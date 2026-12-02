@@ -139,7 +139,8 @@ def status(date):
     for entry in P.day(date):
         state, meta, missing, why = state_of(entry)
         out.append({"state": state, "stale_because": why, "reviewed": meta.get("status"), "revision": meta.get("revision"), "missing": missing,
-                    "day_note": Path(entry["day_files"]["day_note"]).exists(), "tests": tests_of(entry["base_dir"]), **entry})
+                    "day_note": Path(entry["day_files"]["day_note"]).exists(),
+                    "day_note_wanted": L.day_note_wanted(entry["grade"]), "tests": tests_of(entry["base_dir"]), **entry})
     return out
 
 
@@ -254,7 +255,10 @@ def main():
             for t in i["tests"]:
                 print(f"  test {t['folder']}: pupils {t['responderUri']}  edit {t['editUri']}")
         if items:
-            print("day_note:", "exists" if items[0]["day_note"] else "missing")
+            if not any(i["day_note_wanted"] for i in items):
+                print("day_note: not needed (profile day_note: false)")
+            else:
+                print("day_note:", "exists" if items[0]["day_note"] else "missing")
         else:
             print("No lessons.")
         for name, found in track_lessons(args[1]).items():
