@@ -66,6 +66,7 @@ updated: 2026-11-29
 | `materials/presentations/<collection>/<lesson>/` | Збірки авторів підручників (папка «NN клас - Автор рік»): презентації, конспекти авторів `.docx`, проєкти Scratch, моделі Blender | вчитель | ні | ні |
 | `materials/presentations/_docs-review/<collection>/` | Навчальні програми й календарні планування до збірок (рішення вчителя 22.11.2026) | вчитель | ні | ні |
 | `materials/templates/` | Шаблони: конспект уроку `lesson-notes-template.docx`, КТП Мрії `mriia-plan-template.xlsx` | вчитель | ні | ні |
+| `materials/tracks/<track>/` | Документи вчителя для напряму (напр. `patronage`): навчальна програма й КТП для школи | вчитель | ні | ні |
 | `lessons/<semester>/base/grade-<grade>/lesson-<lesson>/` | Матеріал уроку, один на паралель: `sources.md`, `lesson.md`, `pack.md` | `lesson-content`, `lesson-materials-pack` | ні | ніколи |
 | `lessons/<semester>/base/grade-<grade>/lesson-<lesson>/<test>/` | Тест: `test/` — до уроку, `test-unit-N/` — тематичний (у папці останнього уроку теми). `test.json`, `Відповіді_до_тесту.docx`, `form.json`; після тесту — `responses.json`, `grading.json`, `Результати_тесту.xlsx` | `lesson-gforms-test`, `gforms.py`, `test_grading.py` | так (відповіді й результати) | ніколи |
 | `lessons/<semester>/days/<date>/` | День: нотатка на день `00_day_note.docx` і папки уроків у порядку розкладу | `lesson-materials-pack` | ні | так, коли є уроки в стані `ready` |
