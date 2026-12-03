@@ -51,6 +51,7 @@ class Requests(unittest.TestCase):
         self.assertTrue(items[0]["questionItem"]["question"]["required"])
         self.assertNotIn("grading", items[0]["questionItem"]["question"])
         self.assertIn("pageBreakItem", items[1])                # the name field alone: shuffling is within a section
+        self.assertEqual(items[1]["title"], make_test(b)["title"])   # the untitled section is named after the test
         choice = items[2]["questionItem"]["question"]
         self.assertTrue(choice["choiceQuestion"]["shuffle"])
         self.assertEqual(choice["grading"]["correctAnswers"]["answers"], [{"value": "o1.2"}])
@@ -326,6 +327,15 @@ class Settings(unittest.TestCase):
         with mock.patch.object(G, "api", side_effect=self.form([{"title": name}, {"title": "Q1", "questionItem": {}}])):
             self.assertTrue(G.ensure_name_section("F1"))
         self.assertEqual(self.calls[-1][2]["requests"][0]["createItem"]["location"], {"index": 1})
+
+    def test_name_section_added_with_a_title(self):
+        # an untitled break shows as a blank section: it gets the title of the first test section, or the test's
+        name = G.Q.labels().get("form_name_question", "Name")
+        with mock.patch.object(G, "api", side_effect=self.form([{"title": name}, {"title": "Q1", "questionItem": {}}])):
+            self.assertTrue(G.ensure_name_section("F1", title="T"))
+        self.assertEqual(self.calls[-1][2]["requests"][0]["createItem"]["item"]["title"], "T")
+        self.assertEqual(G.section_title({"title": "T"}, {"title": ""}), "T")
+        self.assertEqual(G.section_title({"title": "T"}, {"title": "Unit 1"}), "Unit 1")
 
     def test_name_section_kept(self):
         with mock.patch.object(G, "api", side_effect=self.form([{"title": "x"}, {"pageBreakItem": {}}])):

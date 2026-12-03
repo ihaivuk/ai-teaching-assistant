@@ -214,7 +214,7 @@ def form_requests(test, b):
              for title in field_titles(b)]
     for i, s in enumerate(test["sections"]):
         if i == 0 or s.get("title"):   # the fields alone in the first section: questions are shuffled within a section
-            item = {"title": s.get("title", ""), "pageBreakItem": {}}
+            item = {"title": section_title(test, s), "pageBreakItem": {}}
             if family and s.get("topics"):
                 item["description"] = "\n".join([t.get("form_section_topics", "Topics:")] + ["\u2022 " + x for x in s["topics"]])
             items.append(item)
@@ -228,6 +228,12 @@ def form_requests(test, b):
             items.append(dict(question_text(q["text"]), questionItem={"question": question}))
     reqs += [{"createItem": {"item": item, "location": {"index": i}}} for i, item in enumerate(items)]
     return reqs
+
+
+def section_title(test, section):
+    """Title of the section break of a test section. An untitled section (a lesson test has one) is named
+    after the test: a break without a title shows as a blank section in the form."""
+    return section.get("title") or test.get("title", "")
 
 
 def question_text(text):
@@ -420,9 +426,9 @@ def run_script(function, form_id):
     return out.get("response", {}).get("result") or {}
 
 
-def ensure_name_section(form_id, b=None):
+def ensure_name_section(form_id, b=None, title=""):
     """Older forms: put a section break right after the first-section fields (the name; a family test: class
-    and name) so shuffling never moves them. True if added."""
+    and name) so shuffling never moves them; title: its title (section_title of the first test section). True if added."""
     items = api("GET", f"{API}/{form_id}").get("items", [])
     titles = field_titles(b) if b else [Q.labels().get("form_name_question", "Name")]
     k = len(titles)
@@ -431,7 +437,7 @@ def ensure_name_section(form_id, b=None):
     if [i.get("title") for i in items[:k]] != titles:
         raise AuthError("The first items of the form are not the name fields: set the settings by hand (Settings -> Presentation)")
     api("POST", f"{API}/{form_id}:batchUpdate",
-        {"requests": [{"createItem": {"item": {"title": "", "pageBreakItem": {}}, "location": {"index": k}}}]})
+        {"requests": [{"createItem": {"item": {"title": title, "pageBreakItem": {}}, "location": {"index": k}}}]})
     return True
 
 
@@ -461,8 +467,8 @@ def settings(test_path):
         sys.exit("No form for this test yet: gforms.py create")
     info = json.loads((folder / FORM_FILE).read_text(encoding="utf-8"))
     deployment_id()   # without the Apps Script step nothing changes in the form
-    _, b, _ = Q.load(test_path)
-    added = ensure_name_section(info["formId"], b)
+    test, b, _ = Q.load(test_path)
+    added = ensure_name_section(info["formId"], b, section_title(test, test["sections"][0]))
     info["settings"] = apply_settings(info["formId"])
     if added:
         info["settings"]["name_section_added"] = True
