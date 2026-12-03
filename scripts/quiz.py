@@ -51,6 +51,8 @@ NUMBERED = re.compile(r"^\s*(?:\u2116\s*\d+|\d+\s*[.)]|\(\d+\))(?:\s|$)")
 LETTERED = re.compile(r"^\s*\(?[^\W\d_]\)(?:\s|$)")
 # code in a question: indented with spaces only, INDENT per level, at most MAX_LEVELS levels (gforms.py keeps them visible)
 INDENT, MAX_LEVELS = 4, 2
+# what is left of a code line without its strings and comments has no letters of the pupils' language (non-ASCII)
+CODE_STRINGS = re.compile(r"'[^']*'|\"[^\"]*\"|\u00ab[^\u00bb]*\u00bb|#.*$")
 
 
 def labels():
@@ -234,9 +236,9 @@ def check(test, b, settings):
             errors.append(f"{where}: no text")
         if NUMBERED.match(str(q.get("text", ""))):
             errors.append(f"{where}: the text starts with a number (questions are shuffled in the form, none is numbered)")
-        bad_indent = indent_problem(str(q.get("text", "")))
-        if bad_indent:
-            errors.append(f"{where}: {bad_indent}")
+        for problem in (indent_problem(str(q.get("text", ""))), separation_problem(str(q.get("text", "")))):
+            if problem:
+                errors.append(f"{where}: {problem}")
         if q.get("type") == "choice":
             opts = q.get("options") or []
             if len(opts) != b["params"]["choice_options"]:
@@ -300,6 +302,22 @@ def indent_problem(text):
             return "indent code with spaces only (no tabs or other blanks)"
         if len(lead) % INDENT or len(lead) > INDENT * MAX_LEVELS:
             return f"indent code by {INDENT} spaces per level, at most {MAX_LEVELS} levels"
+    return ""
+
+
+def is_code(line):
+    """A line of code: not empty, and no letters of the pupils' language outside its strings and comments."""
+    rest = CODE_STRINGS.sub("", line)
+    return bool(line.strip()) and not any(c.isalpha() and ord(c) > 127 for c in rest)
+
+
+def separation_problem(text):
+    """'' if every code fragment of a question text has an empty line between it and the text above and below.
+    The first line is the title of the form item: text even when it looks like code."""
+    lines = text.strip().split("\n")
+    kinds = ["text"] + [("code" if is_code(x) else "text") if x.strip() else None for x in lines[1:]]
+    if any(a and b and a != b for a, b in zip(kinds, kinds[1:])):
+        return "separate code from the text with an empty line above and below"
     return ""
 
 

@@ -144,6 +144,17 @@ class Check(Base):
             self.assertIn("indent code", self.errors(lambda qs: qs[0].update(text=text)), repr(text))
         self.assertNotIn("indent", self.errors(lambda qs: qs[0].update(text="  Leading spaces on the first line are trimmed")))
 
+    def test_code_separated_by_empty_lines(self):
+        what = "\u0429\u043e \u0432\u0438\u0432\u0435\u0434\u0435?"          # pupil text (not ASCII letters)
+        then = "\u041f\u043e\u0442\u0456\u043c r = show(4)."                 # text with a bit of code in it
+        ok = f"{what}\n\ndef show(x):\n    print('\u0442\u0435\u043a\u0441\u0442')  # \u043a\u043e\u043c\u0435\u043d\u0442\u0430\u0440\n\n{then}"
+        self.assertNotIn("empty line", self.errors(lambda qs: qs[0].update(text=ok)))
+        self.assertNotIn("empty line", self.errors(lambda qs: qs[0].update(text=f"{what}\n\nx = 7 < 4")))
+        for text in (f"{what}\nx = 7 < 4", f"{what}\n\nx = 7 < 4\n{then}", f"{what}\n\ns = 'k'\n\u0456 \u0442\u0430\u043a \u0434\u0430\u043b\u0456"):
+            self.assertIn("empty line above and below", self.errors(lambda qs: qs[0].update(text=text)), repr(text))
+        self.assertTrue(Q.is_code("lb['text'] = '\u0421\u043f\u0435\u043a\u043e\u0442\u043d\u043e'"))
+        self.assertFalse(Q.is_code("\u0456 \u043f\u043e\u044f\u0441\u043d\u044e\u0454: \u00ab\u0422\u0435\u043f\u0435\u0440 'Kyiv'\u00bb"))
+
     def test_no_numbers_in_shuffled_items(self):
         for text in ("1. What is it?", "2) What is it?", "\u2116 3 What is it?", "(4) What is it?"):
             self.assertIn("starts with a number", self.errors(lambda qs: qs[0].update(text=text)), text)
