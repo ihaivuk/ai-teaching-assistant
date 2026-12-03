@@ -49,6 +49,8 @@ TRAP_MARK = re.compile(r"\[[^\]]{3,}\]")
 # questions and options are shuffled in the form: a leading "1.", "2)", "No 3", "a)" in them means nothing to pupils
 NUMBERED = re.compile(r"^\s*(?:\u2116\s*\d+|\d+\s*[.)]|\(\d+\))(?:\s|$)")
 LETTERED = re.compile(r"^\s*\(?[^\W\d_]\)(?:\s|$)")
+# code in a question: indented with spaces only, INDENT per level, at most MAX_LEVELS levels (gforms.py keeps them visible)
+INDENT, MAX_LEVELS = 4, 2
 
 
 def labels():
@@ -232,6 +234,9 @@ def check(test, b, settings):
             errors.append(f"{where}: no text")
         if NUMBERED.match(str(q.get("text", ""))):
             errors.append(f"{where}: the text starts with a number (questions are shuffled in the form, none is numbered)")
+        bad_indent = indent_problem(str(q.get("text", "")))
+        if bad_indent:
+            errors.append(f"{where}: {bad_indent}")
         if q.get("type") == "choice":
             opts = q.get("options") or []
             if len(opts) != b["params"]["choice_options"]:
@@ -283,6 +288,19 @@ def check(test, b, settings):
         if refs:
             errors.append("references to materials in the test (every question stands on its own): " + ", ".join(refs))
     return errors
+
+
+def indent_problem(text):
+    """What is wrong with the indentation of the code lines of a question text (after its first line), or ''."""
+    for line in text.split("\n")[1:]:
+        lead = line[:len(line) - len(line.lstrip())]
+        if not lead or not line.strip():
+            continue
+        if lead.strip(" "):
+            return "indent code with spaces only (no tabs or other blanks)"
+        if len(lead) % INDENT or len(lead) > INDENT * MAX_LEVELS:
+            return f"indent code by {INDENT} spaces per level, at most {MAX_LEVELS} levels"
+    return ""
 
 
 def family_problems(test, b, qs):

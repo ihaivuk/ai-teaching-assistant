@@ -137,6 +137,13 @@ class Check(Base):
         self.assertEqual(b["params"]["option_style"], "plain")
         self.assertNotIn("words", " | ".join(Q.check(t, b, P.resolve("5"))))
 
+    def test_code_indentation(self):
+        ok = "What is printed?\nif t > 25:\n    print('hot')\nelse:\n    if t < 0:\n        print('frost')"
+        self.assertNotIn("indent", self.errors(lambda qs: qs[0].update(text=ok)))
+        for text in ("What?\nif x:\n\tprint(x)", "What?\nif x:\n  print(x)", "What?\nif x:\n            print(x)"):
+            self.assertIn("indent code", self.errors(lambda qs: qs[0].update(text=text)), repr(text))
+        self.assertNotIn("indent", self.errors(lambda qs: qs[0].update(text="  Leading spaces on the first line are trimmed")))
+
     def test_no_numbers_in_shuffled_items(self):
         for text in ("1. What is it?", "2) What is it?", "\u2116 3 What is it?", "(4) What is it?"):
             self.assertIn("starts with a number", self.errors(lambda qs: qs[0].update(text=text)), text)
