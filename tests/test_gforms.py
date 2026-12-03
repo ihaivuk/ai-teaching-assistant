@@ -87,6 +87,21 @@ class Requests(unittest.TestCase):
         ids = G.question_ids(t, form)
         self.assertEqual((ids["q2"], ids["q3"], ids["q4"]), (1, 2, 3))   # same first line, told apart by the rest
 
+    def test_code_indentation_kept_with_figure_spaces(self):
+        # Forms shows plain spaces too narrow and turns U+00A0 into plain spaces; figure spaces stay as they are
+        b = Q.brief("9", "lesson", 15, SEM)
+        t = make_test(b)
+        t["sections"][0]["questions"][0]["text"] = "What is printed for t = 30?\nif t > 25:\n    print('hot')\nelse:\n    if t < 0:\n        print('frost')"
+        items = [r["createItem"]["item"] for r in G.form_requests(t, b)[1:]]
+        fig = G.FIGURE_SPACE
+        self.assertEqual(fig, "\u2007")
+        self.assertEqual(items[2]["description"],
+                         f"if t > 25:\n{fig * 4}print('hot')\nelse:\n{fig * 4}if t < 0:\n{fig * 8}print('frost')")
+        self.assertEqual(G.keep_indent("a  b\n  c d"), f"a  b\n{fig * 2}c d")   # only leading spaces change
+        form = {"items": [dict(i, questionItem={"question": {"questionId": f"q{k}"}}) for k, i in enumerate(items)
+                          if "questionItem" in i]}
+        self.assertEqual(G.question_ids(t, form)["q2"], 1)   # the answers still match the test question
+
 
 class FamilyForm(unittest.TestCase):
     def setUp(self):

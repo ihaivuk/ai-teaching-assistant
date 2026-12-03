@@ -75,6 +75,7 @@ WANTED_SETTINGS = {"shuffleQuestions": True, "allowResponseEdits": False, "respo
                    "collectsEmail": False, "limitOneResponse": False}   # the last two: no Google sign-in for pupils
 REGISTRY = L.TESTS   # data/tests, or data/tracks/<track>/tests with ATA_TRACK
 FORM_FILE = "form.json"
+FIGURE_SPACE = "\u2007"   # leading spaces of code lines in a question: kept by Forms and wide enough to show
 RESPONSES_FILE = "responses.json"
 STUB_GLOB = "*.gform"     # Google Drive for Desktop file of a form: JSON with doc_id
 DRIVE_WAIT = 180          # seconds to wait for Drive for Desktop to show a new form
@@ -233,7 +234,18 @@ def question_text(text):
     """Title and description of a question item. A title cannot hold line breaks (Forms API: "Displayed text
     cannot contain newlines"): the first line is the title, the rest (a code fragment, the question) the description."""
     first, _, rest = str(text).strip().partition("\n")
-    return {"title": first.strip(), "description": rest} if rest.strip() else {"title": first.strip()}
+    return {"title": first.strip(), "description": keep_indent(rest)} if rest.strip() else {"title": first.strip()}
+
+
+def keep_indent(text):
+    """Leading spaces of every line as figure spaces, so code indentation stays visible in the form. Forms has
+    no monospace font: plain spaces show too narrow to tell the levels apart, and it turns no-break spaces
+    (U+00A0) back into plain ones; figure spaces (U+2007, as wide as a digit) are kept as they are."""
+    lines = []
+    for line in text.split("\n"):
+        body = line.lstrip(" ")
+        lines.append(FIGURE_SPACE * (len(line) - len(body)) + body)
+    return "\n".join(lines)
 
 
 def item_text(item):
