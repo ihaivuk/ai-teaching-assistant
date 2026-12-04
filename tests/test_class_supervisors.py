@@ -19,12 +19,18 @@ STAFF = """---
 as_of: 2026-12-01
 ---
 
-| \u2116 | \u041f\u0440\u0456\u0437\u0432\u0438\u0449\u0435 | \u0406\u043c'\u044f | \u041f\u043e \u0431\u0430\u0442\u044c\u043a\u043e\u0432\u0456 | \u041f\u0440\u0435\u0434\u043c\u0435\u0442(\u0438) |
-|---|---|---|---|---|
-| 1 | \u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e | \u0413\u0430\u043d\u043d\u0430 | \u0406\u0432\u0430\u043d\u0456\u0432\u043d\u0430 | \u0411\u0456\u043e\u043b\u043e\u0433\u0456\u044f |
-| 2 | \u041f\u0440\u0438\u043a\u043b\u0430\u0434\u043a\u043e | \u041e\u043b\u0435\u0433 | \u041c\u0438\u043a\u043e\u043b\u0430\u0439\u043e\u0432\u0438\u0447 | \u2014 |
-| 3 | \u0414\u0435\u043c'\u044f\u043d\u0435\u043d\u043a\u043e | \u0406\u0440\u0438\u043d\u0430 | \u041e\u043b\u0435\u0433\u0456\u0432\u043d\u0430 | \u0425\u0456\u043c\u0456\u044f |
-| 4 | \u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e | \u0413\u0430\u043b\u0438\u043d\u0430 | \u041f\u0435\u0442\u0440\u0456\u0432\u043d\u0430 | \u0424\u0456\u0437\u0438\u043a\u0430 |
+| \u2116 | \u041f\u0440\u0456\u0437\u0432\u0438\u0449\u0435 | \u0406\u043c'\u044f | \u041f\u043e \u0431\u0430\u0442\u044c\u043a\u043e\u0432\u0456 | \u041f\u0440\u0435\u0434\u043c\u0435\u0442(\u0438) | \u0422\u0435\u043b\u0435\u0444\u043e\u043d |
+|---|---|---|---|---|---|
+| 1 | \u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e | \u0413\u0430\u043d\u043d\u0430 | \u0406\u0432\u0430\u043d\u0456\u0432\u043d\u0430 | \u0411\u0456\u043e\u043b\u043e\u0433\u0456\u044f | +380000000001 |
+| 2 | \u041f\u0440\u0438\u043a\u043b\u0430\u0434\u043a\u043e | \u041e\u043b\u0435\u0433 | \u041c\u0438\u043a\u043e\u043b\u0430\u0439\u043e\u0432\u0438\u0447 | \u2014 | |
+| 3 | \u0414\u0435\u043c'\u044f\u043d\u0435\u043d\u043a\u043e | \u0406\u0440\u0438\u043d\u0430 | \u041e\u043b\u0435\u0433\u0456\u0432\u043d\u0430 | \u0425\u0456\u043c\u0456\u044f | +380000000003 (\u0439\u043c\u043e\u0432\u0456\u0440\u043d\u043e) |
+| 4 | \u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e | \u0413\u0430\u043b\u0438\u043d\u0430 | \u041f\u0435\u0442\u0440\u0456\u0432\u043d\u0430 | \u0424\u0456\u0437\u0438\u043a\u0430 | |
+
+## \u0422\u0435\u043b\u0435\u0444\u043e\u043d\u0438
+
+| Viber | Phone | Maybe | Why |
+|---|---|---|---|
+| \u0413\u0430\u043d\u043d\u0430 | +380000000009 | \u2014 | \u2014 |
 """
 
 OLD_STAFF = """---
@@ -97,6 +103,7 @@ class ClassSupervisors(unittest.TestCase):
         self.assertEqual(m["room"], "23")
         self.assertEqual(m["previous_class"], "8-\u0412")
         self.assertEqual(m["subjects"], "\u0411\u0456\u043e\u043b\u043e\u0433\u0456\u044f")   # the newest staff snapshot
+        self.assertEqual((m["phone"], m["phone_note"]), ("+380000000001", None))
         self.assertFalse(out["verified"])
         self.assertEqual(out["staff_as_of"], "2026-12-01")
 
@@ -128,12 +135,18 @@ class ClassSupervisors(unittest.TestCase):
         out = self.run_("person", "\u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e")
         self.assertEqual([m["class"] for m in out["matches"]], ["9-\u0412"])
         self.assertEqual(len(out["staff_matches"]), 2)
+        # the table of phones of nobody in particular is not the staff list
+        self.assertEqual(len(C.load_staff(self.root / "staff" / "staff_2026-12-01.md")[1]), 4)
+        self.assertEqual([p["phone"] for p in out["staff_matches"]], ["+380000000001", None])
 
     def test_person_apostrophes(self):
         for q in ("\u0414\u0435\u043c'\u044f\u043d\u0435\u043d\u043a\u043e", "\u0414\u0435\u043c\u2019\u044f\u043d\u0435\u043d\u043a\u043e", "\u0414\u0435\u043c\u02bc\u044f\u043d\u0435\u043d\u043a\u043e \u0406.\u041e."):
             out = self.run_("person", q)
             self.assertEqual([m["class"] for m in out["matches"]], ["9-\u0411"], q)
             self.assertEqual(out["matches"][0]["subjects"], "\u0425\u0456\u043c\u0456\u044f")
+            # a probable phone keeps its note
+            self.assertEqual(out["matches"][0]["phone"], "+380000000003")
+            self.assertEqual(out["matches"][0]["phone_note"], "\u0439\u043c\u043e\u0432\u0456\u0440\u043d\u043e")
 
     def test_person_not_in_staff_list(self):
         m = self.run_("person", "\u0417\u043d\u0438\u043a\u043b\u0438\u0439")["matches"][0]

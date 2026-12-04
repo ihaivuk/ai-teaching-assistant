@@ -11,7 +11,9 @@ in the repository:
       (the cell value of a supervisor nobody knows yet). Footnotes: lines that start with
       a superscript digit, the same digit put after a cell value.
   staff_dir/staff_file - snapshots of the staff list (as_of in the front matter):
-      no | surname | first name | patronymic | subjects. The newest one is used.
+      no | surname | first name | patronymic | subjects | phone (optional). A phone cell is the
+      number, maybe with a note in brackets (a probable match: check it). Tables whose first
+      cell is not a number (phones of nobody in particular) are skipped. The newest one is used.
 
 Usage:
   python3 scripts/class_supervisors.py class <class> [--year YYYY-YY]   # 9-B, 9b, 9 - all of grade 9
@@ -131,6 +133,12 @@ def find_files(root, cfg):
     return years, (max(staff)[1] if staff else None)
 
 
+def phone_cell(cell):
+    """(phone, note) of a phone cell '+380... (note)'; None for what is missing."""
+    m = re.match(r"^([^(]*?)\s*(?:\((.*)\))?$", cell.strip())
+    return (m[1].strip() or None, (m[2] or "").strip() or None) if m else (cell.strip() or None, None)
+
+
 def load_staff(path):
     if not path:
         return {}, []
@@ -139,7 +147,8 @@ def load_staff(path):
     for rows in tables(text):
         for r in rows:
             if len(r) >= 5 and r[0].isdigit():
-                people.append({"name": " ".join(r[1:4]), "subjects": r[4]})
+                phone, note = phone_cell(r[5]) if len(r) >= 6 else (None, None)
+                people.append({"name": " ".join(r[1:4]), "subjects": r[4], "phone": phone, "phone_note": note})
     return L.frontmatter(text), people
 
 
@@ -177,6 +186,8 @@ def with_subjects(item, people):
     hits = [p for p in people if norm_text(p["name"]) == norm_text(item["supervisor"])]
     item["in_staff_list"] = bool(hits)
     item["subjects"] = hits[0]["subjects"] if hits else None
+    item["phone"] = hits[0]["phone"] if hits else None
+    item["phone_note"] = hits[0]["phone_note"] if hits else None
     return item
 
 
