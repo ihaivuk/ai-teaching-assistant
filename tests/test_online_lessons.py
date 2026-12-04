@@ -52,6 +52,10 @@ class Actions(unittest.TestCase):
         self.assertEqual(O.action_for(True, LINK, lesson(edit=False)), "not_editable")
         self.assertEqual(O.action_for(False, LINK, lesson(edit=False)), "ok")
 
+    def test_lesson_at_another_time_waits_for_the_teacher(self):
+        self.assertEqual(O.action_for(True, LINK, lesson(other_time=True)), "other_time")
+        self.assertEqual(O.action_for(True, LINK, lesson(online=True, single=LINK, other_time=True)), "ok")  # nothing to change
+
     def test_missing_and_not_collected(self):
         self.assertEqual(O.action_for(True, LINK, {"missing": True}), "missing")
         self.assertEqual(O.action_for(True, LINK, None), "not_collected")
@@ -97,6 +101,11 @@ class Plan(unittest.TestCase):
         self.assertEqual({r["class"]: r["action"] for r in p["lessons"]}, {f"5-{V}": "add_link", f"6-{G}": "remove_link"})
         self.assertEqual([j["class"] for j in p["journals_general"]], [f"6-{G}"])
         self.assertEqual(p["extra"][0]["id"], 7)
+        state["lessons"][0].update(other_time=True, start="10:00")
+        row = O.plan(exp, state)["lessons"][0]
+        self.assertEqual((row["action"], row["then"]), ("other_time", "add_link"))
+        self.assertIn("then add_link", O.text_plan(O.plan(exp, state)))
+        state["lessons"][0].update(other_time=False)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp, "state.json")
             path.write_text(json.dumps(state), encoding="utf-8")

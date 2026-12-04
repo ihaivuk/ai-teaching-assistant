@@ -21,6 +21,8 @@ gives one action per lesson:
   general       the journal has a link for all lessons (every lesson is online):
                 remove that link from the journal first (teacher's decision 28.11.2026)
   not_editable  something to change, but Mriia does not allow editing the lesson
+  other_time    something to change, but Mriia has no lesson at this start time, only one lesson of the
+                journal at another time ('then' - what would be done): the teacher confirms it is the same lesson
   missing       no lesson in Mriia on this date and time
   not_collected the lesson is not in state.json: run collect.js again
 'journals_general' - journals with a link for all lessons; 'extra' - Mriia lessons on these dates
@@ -37,7 +39,7 @@ import sys
 import lessons as L
 import publish_prep
 
-ACTIONS = ("ok", "add_link", "replace_link", "remove_link", "general", "not_editable", "missing", "not_collected")
+ACTIONS = ("ok", "add_link", "replace_link", "remove_link", "general", "not_editable", "other_time", "missing", "not_collected")
 
 
 def online_link():
@@ -104,6 +106,8 @@ def action_for(want_online, link, m):
         act = "remove_link" if single else "ok"
     if act != "ok" and m.get("edit") is False:
         return "not_editable"
+    if act != "ok" and m.get("other_time"):
+        return "other_time"
     return act
 
 
@@ -114,8 +118,11 @@ def plan(exp, state):
     for r in exp["lessons"]:
         m = got.get((r["class"], r["date"], r["slot"]))
         act = action_for(r["online"], link, m)
-        out.append(dict(r, expected="online" if r["online"] else "class", action=act,
-                        mriia={k: v for k, v in (m or {}).items() if k not in ("class", "date", "slot")}))
+        row = dict(r, expected="online" if r["online"] else "class", action=act,
+                   mriia={k: v for k, v in (m or {}).items() if k not in ("class", "date", "slot")})
+        if act == "other_time":
+            row["then"] = action_for(r["online"], link, dict(m, other_time=False))
+        out.append(row)
     general = [j for j in state.get("journals", []) if j.get("general")]
     counts = {a: sum(1 for r in out if r["action"] == a) for a in ACTIONS}
     return {"link": link, "from": exp["from"], "to": exp["to"], "lessons": out, "skipped": exp["skipped"],
@@ -142,7 +149,8 @@ def text_plan(p):
         m = r["mriia"]
         now = "missing" if m.get("missing") else "online" if m.get("online") else "class" if m else "?"
         lines.append(f"{r['date']} #{r['slot']}  {r['class']:<5} want {r['expected']:<6} mriia {now:<7} -> {r['action']}"
-                     + (f"  (lesson {m['id']})" if m.get("id") else ""))
+                     + (f"  (lesson {m['id']})" if m.get("id") else "")
+                     + (f"  starts {m.get('start')} in Mriia, {r['start']} by the data; then {r['then']}" if r.get("then") else ""))
     for j in p["journals_general"]:
         lines.append(f"journal {j['class']} (epy {j['epy']}): link for all lessons {j['general']}")
     for x in p["extra"]:

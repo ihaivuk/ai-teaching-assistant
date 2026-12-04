@@ -5,8 +5,10 @@
 // window.__ol.slice(900 * i, 900 * (i + 1)) for i = 0 .. pages - 1, joined without changes (see SKILL.md).
 //
 // Result: {collected_at, from, to,
-//   lessons: [{class, date, slot, id, start, online, single, general, offline, edit, expired}
-//             | {class, date, slot, missing: true}],      - the lessons of window.__olIn, matched by date and start time
+//   lessons: [{class, date, slot, id, start, online, single, general, offline, edit, expired, other_time}
+//             | {class, date, slot, missing: true}],      - the lessons of window.__olIn, matched by date and start time;
+//                                                           other_time - no lesson at this start time, the only lesson
+//                                                           of the journal on this date starts at 'start' instead
 //   others:  [{class, date, start, id}],                    - Mriia lessons on these dates that are not in window.__olIn
 //   journals: [{class, epy, id, general}],                  - every journal: its link for all lessons (null - none)
 //   errors: []}
@@ -21,7 +23,8 @@ const out = { collected_at: new Date().toISOString(), from: inp && inp.from, to:
 if (!inp || !Array.isArray(inp.lessons) || !Array.isArray(inp.journals)) {
   errors.push("window.__olIn is not set: run online_lessons.py expect --json and assign its output first");
 } else {
-  const today = new Date().toISOString().slice(0, 10);
+  // today in Ukraine, not in UTC: between 00:00 and 02:00/03:00 Kyiv time UTC still shows yesterday
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const byEpy = {};
   for (const j of inp.journals) {
     try {
@@ -44,7 +47,8 @@ if (!inp || !Array.isArray(inp.lessons) || !Array.isArray(inp.journals)) {
     const items = byEpy[r.epy];
     if (!items) { errors.push(`${r.class}: journal ${r.epy} not read`); continue; }
     const same = items.filter((x) => day(x) === r.date);
-    const hit = same.find((x) => hhmm(x.startTime) === r.start) || (same.length === 1 ? same[0] : null);
+    const exact = same.find((x) => hhmm(x.startTime) === r.start);
+    const hit = exact || (same.length === 1 ? same[0] : null);
     if (!hit) { out.lessons.push({ class: r.class, date: r.date, slot: r.slot, missing: true }); continue; }
     used.add(hit.lessonId);
     try {
@@ -54,7 +58,7 @@ if (!inp || !Array.isArray(inp.lessons) || !Array.isArray(inp.journals)) {
       }
       out.lessons.push({ class: r.class, date: r.date, slot: r.slot, id: hit.lessonId, start: hhmm(d.startTime),
         online: !!d.isOnline, single: d.singleLessonLink || null, general: !!d.generalLessonLink,
-        offline: !!d.isMarkedAsOffline, edit: d.canEdit !== false, expired: !!d.isExpired });
+        offline: !!d.isMarkedAsOffline, edit: d.canEdit !== false, expired: !!d.isExpired, other_time: !exact });
     } catch (e) { errors.push(`${r.class} ${r.date}: ${e.message}`); }
   }
   for (const j of inp.journals) {
