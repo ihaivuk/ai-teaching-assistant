@@ -1,7 +1,7 @@
 ---
 name: mriia-core
 description: Спільне ядро скілів для Мрії (school.mriia.gov.ua) — дані з репозиторію ai-teaching-assistant, уроки дня, ID журналів, пошук уроку в Мрії, протокол «превʼю → так → запис» і журнал дій. Інші mriia-* скіли читають його першим. Українською.
-version: 0.1.16
+version: 0.1.17
 ---
 
 # mriia-core — ядро скілів для Мрії
@@ -36,13 +36,16 @@ version: 0.1.16
 ```bash
 # кожен виклик оболонки може бути новим: визначай REPO на початку кожної команди
 # Claude Code: корінь git-репозиторію; Cowork: папка в $HOME/mnt/ з data/config/teacher.yaml
-REPO=$(git rev-parse --show-toplevel 2>/dev/null); [ -f "$REPO/data/config/teacher.yaml" ] || REPO=$(ls -d $HOME/mnt/*/data/config/teacher.yaml 2>/dev/null | head -1 | sed "s|/data/config/teacher.yaml$||")
+REPO=$(git rev-parse --show-toplevel 2>/dev/null); [ -f "$REPO/scripts/lessons.py" ] || REPO=$(ls -d $HOME/mnt/*/data/config/teacher.yaml 2>/dev/null | head -1 | sed "s|/data/config/teacher.yaml$||")
 cd "$REPO"                          # REPO порожній — репозиторій не знайдено: зупинись і скажи вчителю
+DATA="$REPO/data"; [ -n "$ATA_DATA" ] && DATA=$(cd "$REPO" && cd "$ATA_DATA" && pwd)   # data folder: ATA_DATA if set (public evals: examples/data)
 LIB=$(python3 scripts/profiles.py root)   # коренева папка iCloud (див. data/config/storage.md)
 git status -sb | head -3            # незакомічені зміни? — попередь вчителя, але продовжуй
 git log -1 --format='%h %cs %s'     # цей коміт записуй у журнал дій
 python3 scripts/validate.py         # ERROR → зупинись і покажи помилки; WARNING → коротко згадай
 ```
+
+**Папка даних — `$DATA`.** Шляхи `data/…` у скілах відраховуються від неї: `data/config/teacher.yaml` — це `$DATA/config/teacher.yaml`. Задано `ATA_DATA` (публічні evals — `examples/data`) — дані лише звідти: файлів у `$REPO/data/` не відкривай і не пиши туди. Скрипти беруть ту саму папку самі. Файлу в `$DATA` немає (у прикладі немає `notes/` і `evals/`) — крок із ним пропусти.
 
 `git pull`/`push` вчитель робить сам (у середовищі Claude немає SSH-доступу до GitHub).
 

@@ -1,7 +1,7 @@
 ---
 name: lesson-core
 description: Спільне ядро скілів підготовки уроку інформатики — профіль класу, заголовки, середовище кабінету, шляхи до файлів, формат sources.md, lesson.md і pack.md, рендер файлів. Інші lesson-* скіли читають його першим. Українською.
-version: 0.1.22
+version: 0.1.23
 ---
 
 # lesson-core — ядро підготовки уроку
@@ -11,14 +11,17 @@ version: 0.1.22
 ## 1. Перед роботою
 
 ```bash
-REPO=$(git rev-parse --show-toplevel 2>/dev/null); [ -f "$REPO/data/config/teacher.yaml" ] || REPO=$(ls -d $HOME/mnt/*/data/config/teacher.yaml 2>/dev/null | head -1 | sed "s|/data/config/teacher.yaml$||")
+REPO=$(git rev-parse --show-toplevel 2>/dev/null); [ -f "$REPO/scripts/lessons.py" ] || REPO=$(ls -d $HOME/mnt/*/data/config/teacher.yaml 2>/dev/null | head -1 | sed "s|/data/config/teacher.yaml$||")
 cd "$REPO"                          # корінь репозиторію; REPO порожній — зупинись і скажи вчителю
+DATA="$REPO/data"; [ -n "$ATA_DATA" ] && DATA=$(cd "$REPO" && cd "$ATA_DATA" && pwd)   # data folder: ATA_DATA if set (public evals: examples/data)
 python3 scripts/validate.py         # ERROR - stop and show; WARNING - mention briefly
 git log -1 --format='%h'            # goes to data_commit
 LIB=$(python3 scripts/profiles.py root)
 ```
 
-У Claude Code `REPO` — корінь репозиторію (`git rev-parse`). У Cowork `REPO` — папка в `$HOME/mnt/`, де є `data/config/teacher.yaml`. Той самий рядок — у `mriia-core`, розділ 2.
+У Claude Code `REPO` — корінь репозиторію (`git rev-parse`). У Cowork `REPO` — папка в `$HOME/mnt/`, де є `data/config/teacher.yaml`. Ті самі рядки `REPO` і `DATA` — у `mriia-core`, розділ 2.
+
+**Папка даних — `$DATA`.** Шляхи `data/…` у скілах відраховуються від неї: `data/config/teacher.yaml` — це `$DATA/config/teacher.yaml`. Задано `ATA_DATA` (публічні evals — `examples/data`) — дані лише звідти: файлів у `$REPO/data/` не відкривай і не пиши туди. Скрипти беруть ту саму папку самі. Файлу в `$DATA` немає (у прикладі немає `notes/` і `evals/`) — крок із ним пропусти.
 
 Якщо `profiles.py root` не знаходить папку — зупинись і скажи про це. Не зберігай файли деінде мовчки.
 
