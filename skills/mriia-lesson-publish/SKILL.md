@@ -1,7 +1,7 @@
 ---
 name: mriia-lesson-publish
 description: Публікує в урок Мрії (school.mriia.gov.ua) з готової папки дня те, що дозволяє профіль класу, — опорний конспект, домашнє завдання й файли до матеріалів уроку (презентацію) — після превʼю й «так» вчителя для кожного уроку окремо, з перевіркою після запису й рядком у журналі дій. Не публікує неперевірений матеріал. Українською.
-version: 2.4.2
+version: 2.5.0
 ---
 
 # Публікація конспекту, ДЗ і файлів уроку в Мрію
@@ -88,12 +88,15 @@ python3 scripts/publish_prep.py <date> [<class>] --json
    ```
 4. **Опис** — `homework.text`. Не друкуй через `computer type` (губляться символи). На сторінці **дві** textarea, обидві в shadow DOM: нотатка «Доступно тільки вчителю» (підказка «Додайте нотатки: тези уроку, вправи, запитання тощо», до 03.12.2026 — «Введіть текст повідомлення») і опис ДЗ у модалці. Бери лише ту, що всередині модалки, — перша видима є нотаткою (15.11.2026 текст ДЗ потрапив туди; нотатку очистили до збереження). Після вставки перевір, що нотатка лишилася порожньою:
    ```js
+   const inDialog=(e)=>{for(let n=e;n;n=n.parentElement||(n.getRootNode&&n.getRootNode().host)) if(n.matches&&n.matches('[role=dialog], .modal, dialog')) return true; return false};  // crosses shadow roots
    let tas=[]; walk(document,e=>{if(e.tagName==='TEXTAREA')tas.push(e)});
-   const t=tas.find(x=>x.closest('[role=dialog], .modal, dialog')); t.focus();
+   const inside=tas.filter(inDialog), outside=tas.filter(x=>!inDialog(x));
+   if(inside.length!==1||outside.length!==1) throw new Error(`textareas: ${inside.length} in the window, ${outside.length} outside - stop`);
+   const t=inside[0]; t.focus();
    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(t,TXT);
    t.setSelectionRange(TXT.length,TXT.length);
    t.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
-   JSON.stringify({hw: t.value===TXT, note: tas.find(x=>!x.closest('[role=dialog], .modal, dialog')).value.length})  // note must be 0
+   JSON.stringify({hw: t.value===TXT, note: outside[0].value.length})  // note must be 0
    ```
 5. **Файл** (лише якщо є `homework_file`). «Додати» викликає `.click()` на прихованому `<input type=file>` у shadow root:
    a. Перехопи click і запам'ятай батька інпута:

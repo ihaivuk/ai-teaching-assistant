@@ -1,7 +1,7 @@
 ---
 name: mriia-online-lessons
 description: Переводить уроки з інформатики в Мрії (school.mriia.gov.ua) на дистанційне навчання на дату чи період — для всіх класів за розкладом або окремих — і назад у клас. Записує дні в винятки з розкладу, ставить чи видаляє в уроках Мрії покликання на Google Meet (одне для всіх класів, з конфігу вчителя), після превʼю й «так» вчителя, з перевіркою після запису. Українською.
-version: 0.1.5
+version: 0.1.7
 ---
 
 # Дистанційне навчання в Мрії: на дату й назад
@@ -80,7 +80,8 @@ python3 scripts/lessons.py on <date>      # уроки дня; для періо
 4. Перед збереженням перевір поля (у вікні два текстові поля: перше — загальне, друге — цього уроку):
    ```js
    const walk=(root,f)=>root.querySelectorAll('*').forEach(e=>{f(e); if(e.shadowRoot) walk(e.shadowRoot,f)});
-   let f=[]; walk(document,e=>{ if(e.tagName==='INPUT'&&e.type==='text'&&e.closest('[role=dialog], dialog, .modal')) f.push(e.value) });
+   const inDialog=(e)=>{for(let n=e;n;n=n.parentElement||(n.getRootNode&&n.getRootNode().host)) if(n.matches&&n.matches('[role=dialog], .modal, dialog')) return true; return false};  // crosses shadow roots
+   let f=[]; walk(document,e=>{ if(e.tagName==='INPUT'&&e.type==='text'&&inDialog(e)) f.push(e.value) });
    JSON.stringify(f)   // add/replace: ["", "<link>"]; remove: [""]
    ```
    Не так — «Скасувати» і зупинись.
