@@ -26,6 +26,7 @@ Standard library only.
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -215,10 +216,23 @@ def check_repo():
         "run scripts/build_plugin.py --check" if problems else "")
 
 
-def synced_plugin(name):
-    """Synced copy of the plugin from the account, or None."""
-    hits = sorted(SYNCED.glob(f"*/{name}/.claude-plugin/plugin.json")) if SYNCED.is_dir() else []
-    return hits[-1].parent.parent if hits else None
+def synced_plugin(name, synced=None):
+    """Synced copy of the plugin from the account, or None.
+
+    Each upload of the plugin syncs into a folder of its own: <name>, then <name>~g2, <name>~g3 ...;
+    the folders left from earlier uploads are listed in staleDirs of manifest.json and are never the copy."""
+    synced = synced or SYNCED
+    found = []
+    for account in sorted(synced.iterdir()) if synced.is_dir() else []:
+        try:
+            stale = set(json.loads((account / "manifest.json").read_text(encoding="utf-8")).get("staleDirs", []))
+        except (OSError, ValueError):
+            stale = set()
+        for d in account.glob(f"{name}*"):
+            m = re.fullmatch(re.escape(name) + r"(?:~g(\d+))?", d.name)
+            if m and d.name not in stale and (d / ".claude-plugin/plugin.json").is_file():
+                found.append((int(m[1] or 1), d))
+    return max(found)[1] if found else None
 
 
 def check_backup():

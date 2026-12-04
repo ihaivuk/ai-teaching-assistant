@@ -222,5 +222,24 @@ class Access(Base):
         self.assertEqual(self.status("Google Drive folder"), "OK")
 
 
+class SyncedPlugin(unittest.TestCase):
+    def make(self, root, folder, version):
+        d = root / "acct" / folder / ".claude-plugin"
+        d.mkdir(parents=True)
+        (d / "plugin.json").write_text(json.dumps({"version": version}), encoding="utf-8")
+
+    def test_newest_upload_not_a_stale_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.make(root, "ata", "0.4.2")
+            self.make(root, "ata~g2", "0.4.4")
+            self.make(root, "ata-other", "9")
+            (root / "acct/manifest.json").write_text(json.dumps({"staleDirs": ["ata"]}), encoding="utf-8")
+            self.assertEqual(C.synced_plugin("ata", root).name, "ata~g2")
+            (root / "acct/manifest.json").write_text(json.dumps({"staleDirs": ["ata~g2"]}), encoding="utf-8")
+            self.assertEqual(C.synced_plugin("ata", root).name, "ata")
+            self.assertIsNone(C.synced_plugin("none", root))
+
+
 if __name__ == "__main__":
     unittest.main()
