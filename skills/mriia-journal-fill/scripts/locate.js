@@ -7,14 +7,19 @@
 //                    T.window - accepted window types: ScoreRegular12 for the current grade (default), ScoreCalculated12
 //                    for a thematic column. A thematic column may first show the offer to put recommended grades
 //                    (ScoreAutoConfirmation): then offer is true and close is its cross - close it, never apply.
-// Returns {ok, problems, ...}; x, y are CSS pixels of the viewport: on the screenshot multiply by
-// (screenshot width / iw). Click only when ok is true and problems is empty.
-const T = { mode: "cell", page: "grades", pupil: 0, lesson: 0, group: 0, value: "", window: ["ScoreRegular12"] };
+//   T.mode "focus" - grades page, after the click into the score field and before typing: the same checks as
+//                    "modal" plus the keyboard focus is in the score field of this window. Type only when ok:
+//                    keys typed anywhere else go to the journal table, which saves or deletes grades at once.
+//   T.w            - screenshot width: x, y are returned for the screenshot (CSS pixels * w / innerWidth);
+//                    without it x, y are CSS pixels of the viewport.
+// Returns {ok, problems, ...}. Click only when ok is true and problems is empty.
+const T = { mode: "cell", page: "grades", pupil: 0, lesson: 0, group: 0, value: "", window: ["ScoreRegular12"], w: 0 };
 const problems = [];
-const center = (el) => { const b = el.getBoundingClientRect(); return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2), w: Math.round(b.width), h: Math.round(b.height) }; };
-const hits = (el, p) => { const u = document.elementFromPoint(p.x, p.y); return !!u && (u === el || el.contains(u)); };
+const K = T.w ? T.w / window.innerWidth : 1;
+const center = (el) => { const b = el.getBoundingClientRect(); return { x: Math.round((b.x + b.width / 2) * K), y: Math.round((b.y + b.height / 2) * K), w: Math.round(b.width * K), h: Math.round(b.height * K) }; };
+const hits = (el) => { const b = el.getBoundingClientRect(); const u = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return !!u && (u === el || el.contains(u)); };
 for (let i = 0; i < 30 && !(typeof model !== "undefined" && model && model.Rows); i++) await new Promise((r) => setTimeout(r, 500));
-let out = { ok: false, problems, iw: window.innerWidth };
+let out = { ok: false, problems, iw: window.innerWidth, scale: K };
 if (typeof model === "undefined" || !model.Rows) problems.push("no page data (model)");
 else if (T.mode === "cell" && T.page === "grades") {
   const row = model.Rows.find((r) => r.PupilID === T.pupil);
@@ -33,7 +38,7 @@ else if (T.mode === "cell" && T.page === "grades") {
       td.scrollIntoView({ block: "center", inline: "center" });
       await new Promise((r) => setTimeout(r, 400));
       const p = center(td);
-      if (!hits(td, p)) problems.push("the cell is covered by something");
+      if (!hits(td)) problems.push("the cell is covered by something");
       out = { ...out, ...p, name: row.PupilFullName, date: String(cell.LessonDate).slice(0, 10), type: cell.ScoreTypeName };
     }
   }
@@ -53,12 +58,12 @@ else if (T.mode === "cell" && T.page === "grades") {
       td.scrollIntoView({ block: "center", inline: "center" });
       await new Promise((r) => setTimeout(r, 400));
       const p = center(td);
-      if (!hits(td, p)) problems.push("the cell is covered by something");
+      if (!hits(td)) problems.push("the cell is covered by something");
       if (td.innerText.trim()) problems.push("the cell shows a mark on the page");
       out = { ...out, ...p, name: model.Rows[i].PupilFullName, date: String(model.Header[j].Day).slice(0, 10) };
     }
   }
-} else if (T.mode === "modal") {
+} else if (T.mode === "modal" || T.mode === "focus") {
   const m = document.querySelector(".mrmodal-content");
   const kinds = Array.isArray(T.window) ? T.window : [T.window || "ScoreRegular12"];
   if (!m) problems.push("no open score window");
@@ -78,7 +83,11 @@ else if (T.mode === "cell" && T.page === "grades") {
     const close = [...block.querySelectorAll("button, img, span, div, a")].find((e) => /close|cross/i.test((e.className || "").toString() + " " + (e.getAttribute("alt") || "") + " " + (e.getAttribute("aria-label") || "")) && !e.closest(".modal-points-item-select") && e.getBoundingClientRect().width > 0);
     if (!close) problems.push("no close button found");
     const pencil = m.querySelector("input[type=checkbox]");
-    out = { ...out, field: field ? center(field) : null, close: close ? center(close) : null, pencil: pencil ? pencil.checked : null };
+    if (T.mode === "focus" && field && document.activeElement !== field) {
+      const a = document.activeElement;
+      problems.push("the keyboard focus is not in the score field (it is on " + (a ? a.tagName.toLowerCase() + (a.className ? "." + String(a.className).split(/\s+/)[0] : "") : "nothing") + "): do not type");
+    }
+    out = { ...out, field: field ? center(field) : null, close: close ? center(close) : null, pencil: pencil ? pencil.checked : null, focused: !!field && document.activeElement === field };
   }
 } else problems.push("unknown T.mode / T.page");
 out.ok = problems.length === 0;
