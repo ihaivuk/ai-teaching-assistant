@@ -22,6 +22,9 @@ mriia_backup_dir: "backups/mriia/{semester}/{date}"   # копії журнал�
 mriia_backup_file: "Журнал_{class}.xlsx"   # файл копії журналу класу в папці дня
 downloads_candidates: ["Downloads", "mnt/Downloads"]   # куди Chrome зберігає завантаження (шляхи від домашньої папки: Mac, Cowork); звідси скрипт забирає експорт
 lists_check_file: "Звірка_груп_Мрія_{date}.docx"   # інструкція адміністратору Мрії зі звірки списків (mriia-student-lists-check), у корені; {date} — день створення, YYYY-MM-DD
+staff_dir: staff                  # списки людей школи з ПІБ (лише iCloud): співробітники й класні керівники
+staff_file: "staff_{date}.md"     # знімок списку співробітників на дату (поле as_of); поточний — найновіший
+class_supervisors_file: "class-supervisors_{school_year}.md"   # класні керівники на навчальний рік (class_supervisors.py)
 backup_keep: 30                     # скільки останніх копій тримати
 print_per_computer: "кабінет"      # колонка «Друк»: по копії на комп'ютер кабінету (classroom.md computers), один раз на урок паралелі
 print_per_student: "учень"         # колонка «Друк»: по копії на кожного учня класів уроку (teacher.yaml students)

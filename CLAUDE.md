@@ -17,7 +17,7 @@
 | Налаштування підготовки: профілі класів, заголовки, середовище кабінету, структура папок | `data/profiles/`, `data/config/classroom.md`, `data/config/storage.md` |
 | Довідник інтерфейсу LibreOffice мовою кабінету: меню й діалогові вікна (згенерований, вручну не правиться) | `reference/libreoffice/`, налаштування — `data/config/libreoffice-ui.md` |
 | Таблиця оцінок і відвідування `journal_<semester>` на Google Drive (без ПІБ): як читати, як оформлена, як зробити на новий семестр | `data/config/journal-source.md`, `data/config/journal-book.md` |
-| Скрипти й тести до них | `scripts/` (`lessons.py`, `profiles.py`, `prepare_day.py`, `pack_check.py`, `publish_prep.py`, `print_day.py`, `quiz.py`, `gforms.py`, `test_grading.py`, `test_analysis.py`, `plan_export.py`, `journal_check.py`, `journal_fill.py`, `journal_blocks.py`, `mriia_backup.py`, `online_lessons.py`, `lo_ui.py`, `backup_lessons.py`, `drive_sync.py`, `check_env.py`, `build_plugin.py`, `validate.py`, `pdf_to_md.py`, `textbook_index.py`, `textbook_import.py`, `presentations_index.py`); тести — `tests/` |
+| Скрипти й тести до них | `scripts/` (`lessons.py`, `profiles.py`, `prepare_day.py`, `pack_check.py`, `publish_prep.py`, `print_day.py`, `quiz.py`, `gforms.py`, `test_grading.py`, `test_analysis.py`, `plan_export.py`, `journal_check.py`, `journal_fill.py`, `journal_blocks.py`, `mriia_backup.py`, `class_supervisors.py`, `online_lessons.py`, `lo_ui.py`, `backup_lessons.py`, `drive_sync.py`, `check_env.py`, `build_plugin.py`, `validate.py`, `pdf_to_md.py`, `textbook_index.py`, `textbook_import.py`, `presentations_index.py`); тести — `tests/` |
 | Скіли | `skills/<name>/SKILL.md` (для Claude Code — через посилання `.claude/skills` → `skills`); для Cowork — один плагін `ai-teaching-assistant` (`.claude-plugin/plugin.json`, архів `dist/ai-teaching-assistant.plugin` збирає `scripts/build_plugin.py`) |
 | Матеріали: підручники PDF і Markdown, зошити, презентації, шаблони | iCloud: `~/Library/Mobile Documents/com~apple~CloudDocs/Teaching/ai-teaching-assistant/materials/` |
 | Готові комплекти до уроків | iCloud: `…/Teaching/ai-teaching-assistant/lessons/` |
@@ -25,6 +25,8 @@
 | Журнал дій у Мрії | iCloud: `…/Teaching/ai-teaching-assistant/logs/` |
 | Резервні копії `lessons/` і `logs/` | `~/Backups/ai-teaching-assistant/` (zip із датою; робить `prepare_day.py record` і `scripts/backup_lessons.py`) |
 | Оцінки, відвідування, ПІБ учнів | лише Мрія (і таблиця `journal_<semester>` на Google Drive) — ніколи не в репозиторії |
+| Список співробітників школи (ПІБ, предмети) — знімок на дату з назви файлу, не живий список | iCloud: `…/Teaching/ai-teaching-assistant/staff/staff_<date>.md` |
+| Класні керівники на навчальний рік (`verified: false` — перенесено з попереднього року, може бути не актуалізовано) | iCloud: `…/Teaching/ai-teaching-assistant/staff/class-supervisors_<school-year>.md` |
 | Резервні копії журналів з Мрії (експорт .xlsx з ПІБ і оцінками) | iCloud: `…/Teaching/ai-teaching-assistant/backups/mriia/<semester>/<date>/` (робить `scripts/mriia_backup.py`, скіл `mriia-grades-backup`) |
 
 Скіли в `skills/` написані для Cowork і згадують шляхи `$HOME/mnt/Projects--ai-teaching-assistant` та `$HOME/mnt/Teaching--ai-teaching-assistant`. У Claude Code це відповідно корінь репозиторію та iCloud-папка вище.
@@ -68,6 +70,7 @@ python3 scripts/journal_fill.py source|roster|plan|verify ...  # оцінки й
 python3 scripts/journal_fill.py plan ... --thematic       # тематичні: колонки, яких бракує, і оцінки в них (скіл mriia-thematic-fill)
 python3 scripts/journal_blocks.py src.json grades.json --date YYYY-MM-DD --text  # блоки аркуша класу в journal_<semester>: звірка з висновком і стан внесення (скіл mriia-student-lists-check)
 python3 scripts/mriia_backup.py plan|take|status|list|prune ...  # копії журналів з Мрії (експорт .xlsx) в iCloud; prune [--yes] — старі в Кошик після кінця навч. року (скіл mriia-grades-backup)
+python3 scripts/class_supervisors.py class 9-В|person <name>|list [--year 2026-27]  # класний керівник класу й навпаки, зі списків в iCloud staff/ (скіл class-supervisors)
 python3 scripts/online_lessons.py expect|plan 2026-12-01 [2026-12-05] [--mriia state.json]  # дистанційні уроки: дані й що змінити в Мрії (скіл mriia-online-lessons)
 python3 scripts/validate.py                        # перевірка даних (основні заняття й усі напрями)
 ATA_TRACK=patronage python3 scripts/prepare_day.py status 2026-12-02  # будь-яка команда для напряму data/tracks/<track>/: лише його заняття
