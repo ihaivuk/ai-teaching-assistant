@@ -8,14 +8,18 @@ Usage:
 
 iCloud only syncs: a deleted or overwritten file is gone on every device. The copies
 go to backup_dir from data/config/storage.md (a path from the home folder, outside
-iCloud); backup_keep newest copies are kept. A copy is skipped when the files
-(path, size, modification time) are the same as in the newest copy.
+iCloud). Kept: every copy of the last backup_keep_all_days days, then the newest copy of
+each day up to backup_keep_days days back, and always the newest copy; older ones are deleted.
+A copy is skipped when the files (path, size, modification time) are the same as in the
+newest copy. A copy is written under a temporary name and renamed when complete, so a broken
+run never leaves a half-written copy in the list.
 Files that iCloud keeps only in the cloud (".<name>.icloud" placeholders) cannot be
 copied: they are counted and reported so that they can be downloaded first.
 Restore: unzip the copy and take the files you need; nothing is restored automatically.
 """
 import hashlib
 import json
+import os
 import sys
 import zipfile
 from datetime import datetime
@@ -24,6 +28,9 @@ from pathlib import Path
 import profiles as P
 
 STAMP = "%Y-%m-%d_%H%M%S"
+PREFIX = "lessons_"
+PART = ".part"   # a copy being written: .lessons_<stamp>.zip.part
+DATALESS = 0x40000000   # SF_DATALESS (macOS): the file's data is only in iCloud, reading it downloads it
 
 
 def settings():
@@ -33,11 +40,22 @@ def settings():
         sys.exit("Root folder not found: see root_candidates in data/config/storage.md")
     folders = [fm["base_dir"].split("/")[0], fm.get("logs_dir", "logs")]
     target = Path.home() / fm.get("backup_dir", "Backups/ai-teaching-assistant")
-    return root, folders, target, int(fm.get("backup_keep", 30))
+    keep = {"all_days": int(fm.get("backup_keep_all_days", 7)), "days": int(fm.get("backup_keep_days", 60))}
+    return root, folders, target, keep
 
 
 def is_placeholder(p):
-    return p.name.startswith(".") and p.name.endswith(".icloud")
+    """Only in iCloud, not on this Mac: an old-style '.<name>.icloud' stub or a dataless file (macOS 14+)."""
+    if p.name.startswith(".") and p.name.endswith(".icloud"):
+        return True
+    return is_dataless(p)
+
+
+def is_dataless(p):
+    try:
+        return bool(getattr(os.stat(p, follow_symlinks=False), "st_flags", 0) & DATALESS)
+    except OSError:
+        return False
 
 
 def files(root, folders):
@@ -58,18 +76,45 @@ def fingerprint(items):
 
 
 def copies(target):
-    return sorted(target.glob("lessons_*.zip")) if target.is_dir() else []
+    return sorted(target.glob(PREFIX + "*.zip")) if target.is_dir() else []
+
+
+def copy_time(path):
+    """Time of a copy from its name lessons_<stamp>.zip, or None."""
+    try:
+        return datetime.strptime(path.stem[len(PREFIX):], STAMP)
+    except ValueError:
+        return None
 
 
 def last_fingerprint(target):
-    newest = copies(target)
-    if not newest:
-        return None
-    with zipfile.ZipFile(newest[-1]) as z:
+    """Fingerprint of the newest readable copy; None if there is none (a broken copy is skipped)."""
+    for path in reversed(copies(target)):
         try:
-            return json.loads(z.read("backup.json")).get("fingerprint")
-        except KeyError:
-            return None
+            with zipfile.ZipFile(path) as z:
+                return json.loads(z.read("backup.json")).get("fingerprint")
+        except (zipfile.BadZipFile, KeyError, OSError, ValueError):
+            print(f"WARNING {path.name} cannot be read: skipped")
+    return None
+
+
+def to_remove(paths, now, keep):
+    """Copies to delete: every copy of the last keep['all_days'] days stays, then the newest copy of each
+    day up to keep['days'] days back; the newest copy always stays. Names without a time are left alone."""
+    dated = sorted((copy_time(p), p) for p in paths if copy_time(p))
+    if not dated:
+        return []
+    newest_of_day = {}
+    for t, p in dated:
+        newest_of_day[t.date()] = p
+    newest = dated[-1][1]
+    out = []
+    for t, p in dated:
+        age = (now.date() - t.date()).days
+        if p == newest or age < keep["all_days"] or (age < keep["days"] and newest_of_day[t.date()] == p):
+            continue
+        out.append(p)
+    return out
 
 
 def backup(force=False, now=None):
@@ -84,13 +129,22 @@ def backup(force=False, now=None):
     fp = fingerprint(items)
     if not force and fp == last_fingerprint(target):
         return None
+    now = now or datetime.now()
     target.mkdir(parents=True, exist_ok=True)
-    out = target / f"lessons_{(now or datetime.now()).strftime(STAMP)}.zip"
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for arc, p in items:
-            z.write(p, arc)
-        z.writestr("backup.json", json.dumps({"fingerprint": fp, "files": len(items), "root": str(root)}, indent=1))
-    for old in copies(target)[:-keep]:
+    for stale in target.glob("." + PREFIX + "*" + PART):   # left by a run that broke off
+        stale.unlink()
+    out = target / f"{PREFIX}{now.strftime(STAMP)}.zip"
+    part = target / f".{out.name}{PART}"
+    try:
+        with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as z:
+            for arc, p in items:
+                z.write(p, arc)
+            z.writestr("backup.json", json.dumps({"fingerprint": fp, "files": len(items), "root": str(root)}, indent=1))
+        os.replace(part, out)
+    finally:
+        if part.exists():
+            part.unlink()
+    for old in to_remove(copies(target), now, keep):
         old.unlink()
     return out
 

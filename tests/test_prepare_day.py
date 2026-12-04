@@ -267,6 +267,19 @@ class Copies(Pack):
         for key in ("lesson_revision", "lesson_hash", "settings_hash"):
             self.assertEqual(rows["2026-11-05"][key], rows["2026-11-04"][key], key)
 
+    def test_copy_makes_one_backup_at_the_end(self):
+        with mock.patch.object(PD.backup_lessons, "backup", return_value=None) as b, \
+                mock.patch.object(PD, "record", wraps=PD.record) as rec, mock.patch("sys.stdout"):
+            PD.copy("2026-11-05")
+        self.assertTrue(rec.call_args_list)
+        self.assertTrue(all(c.kwargs.get("backup") is False for c in rec.call_args_list))
+        b.assert_called_once()
+
+    def test_nothing_to_copy_no_backup(self):
+        with mock.patch.object(PD.backup_lessons, "backup", return_value=None) as b, mock.patch("sys.stdout"):
+            PD.copy("2026-11-04")
+        b.assert_not_called()
+
     def test_copy_of_an_outdated_origin_is_stale(self):
         self.edit_lesson("Text of the lesson.", "New text.")
         PD.copy("2026-11-05")

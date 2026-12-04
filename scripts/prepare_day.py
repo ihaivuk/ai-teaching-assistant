@@ -172,10 +172,11 @@ def render_state(folder):
     return "yes"
 
 
-def record(entry, rendered=None, origin=None):
+def record(entry, rendered=None, origin=None, backup=True):
     """Write the pack.md row of a day; a copy takes the revision and hashes of its origin row.
 
     rendered None: check now that LibreOffice opens every document of the day folder.
+    backup False: no backup copy now (a command that records several lessons makes one at the end).
     """
     meta = lesson_meta(entry)
     if not meta:
@@ -189,11 +190,12 @@ def record(entry, rendered=None, origin=None):
                  "folder": Path(entry["dir"]).name, "rendered": rendered,
                  **{k: built.get(k, "") for k in ("lesson_revision", "lesson_hash", "settings_hash")}})
     write_pack(entry, meta, rows)
-    backup_after_record()
+    if backup:
+        backup_after_record()
 
 
 def backup_after_record():
-    """A dated copy of lessons/ and logs/ after every record; a failure never stops the record."""
+    """A dated copy of lessons/ and logs/ after a record (once per command); a failure never stops the record."""
     try:
         out = backup_lessons.backup()
         if out:
@@ -232,8 +234,10 @@ def copy(date):
         skip = [Path(item["files"][a]).name for a in ("teacher_note", "print_lesson") if a in item["files"]]
         shutil.copytree(source, target, ignore=shutil.ignore_patterns(*skip, ".DS_Store"))
         origin = next((r for r in read_rows(item["base_files"]["pack"]) if r["folder"] == source.name and r["date"] == source.parent.name), None)
-        record(item, rendered=origin["rendered"] if origin else "no", origin=origin)
+        record(item, rendered=origin["rendered"] if origin else "no", origin=origin, backup=False)
         done.append(target.name)
+    if done:
+        backup_after_record()
     return done
 
 

@@ -30,7 +30,7 @@ class Backup(unittest.TestCase):
         (self.root / "logs/log.md").write_text("y", encoding="utf-8")
         (self.root / "materials/book.pdf").write_text("big", encoding="utf-8")
         (self.root / "lessons/.DS_Store").write_text("", encoding="utf-8")
-        self.keep = 3
+        self.keep = {"all_days": 2, "days": 5}
         self.patch = mock.patch.object(B, "settings", lambda: (self.root, ["lessons", "logs"], self.target, self.keep))
         self.patch.start()
         self.clock = datetime(2026, 11, 15, 10, 0, 0)
@@ -65,12 +65,63 @@ class Backup(unittest.TestCase):
         self.assertIsNotNone(self.run_backup())
         self.assertEqual(len(B.copies(self.target)), 2)
 
-    def test_keeps_newest(self):
+    def test_keeps_every_copy_of_recent_days(self):
         for _ in range(5):
             self.run_backup(force=True)
         kept = B.copies(self.target)
-        self.assertEqual(len(kept), self.keep)
+        self.assertEqual(len(kept), 5)
         self.assertTrue(kept[-1].name.endswith("100500.zip"))
+
+    def test_older_days_keep_their_newest_copy_then_none(self):
+        start = datetime(2026, 11, 15)
+        for day in range(8):   # three copies a day for 8 days
+            for hour in (9, 12, 15):
+                self.clock = start + timedelta(days=day, hours=hour) - timedelta(minutes=1)
+                self.run_backup(force=True)
+        names = [p.name for p in B.copies(self.target)]
+        days = [n[len("lessons_"):len("lessons_") + 10] for n in names]
+        # today and yesterday: every copy; 2..4 days back: the newest of the day; older: none
+        self.assertEqual(days.count("2026-11-22"), 3)
+        self.assertEqual(days.count("2026-11-21"), 3)
+        for d in ("2026-11-20", "2026-11-19", "2026-11-18"):
+            self.assertEqual(days.count(d), 1, d)
+        self.assertIn("lessons_2026-11-20_150000.zip", names)
+        self.assertFalse(any(d < "2026-11-18" for d in days))
+
+    def test_newest_copy_always_stays(self):
+        old = self.target / "lessons_2025-01-01_100000.zip"
+        self.target.mkdir()
+        zipfile.ZipFile(old, "w").writestr("backup.json", json.dumps({"fingerprint": "x"}))
+        self.assertEqual(B.to_remove([old], self.clock, self.keep), [])
+
+    def test_broken_newest_copy_is_skipped(self):
+        first = self.run_backup()
+        broken = self.target / "lessons_2026-11-15_235959.zip"
+        broken.write_bytes(b"not a zip")
+        self.assertEqual(B.copies(self.target)[-1], broken)
+        self.assertIsNone(self.run_backup())   # the fingerprint of the readable copy is the same
+        self.assertIn("cannot be read", self.output)
+        self.assertTrue(first.exists())
+
+    def test_half_written_copy_is_never_listed(self):
+        self.target.mkdir()
+        stale = self.target / ".lessons_2026-11-15_090000.zip.part"
+        stale.write_bytes(b"half")
+        out = self.run_backup()
+        self.assertEqual(B.copies(self.target), [out])
+        self.assertFalse(stale.exists())
+        with mock.patch.object(B.zipfile.ZipFile, "writestr", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                self.run_backup(force=True)
+        self.assertEqual(B.copies(self.target), [out])
+        self.assertEqual(list(self.target.glob("*.part")), [])
+
+    def test_dataless_files_reported_not_copied(self):
+        real = B.is_dataless
+        with mock.patch.object(B, "is_dataless", lambda p: p.name == "lesson.md" or real(p)):
+            out = self.run_backup()
+        self.assertNotIn("lessons/a/lesson.md", zipfile.ZipFile(out).namelist())
+        self.assertIn("1 file(s) are only in iCloud", self.output)
 
     def test_icloud_placeholders_reported_not_copied(self):
         (self.root / "lessons/a/.slides.pptx.icloud").write_text("stub", encoding="utf-8")

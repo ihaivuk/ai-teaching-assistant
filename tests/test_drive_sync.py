@@ -82,6 +82,14 @@ class Folder(unittest.TestCase):
         self.assertAlmostEqual((self.dst / "class/a.pptx").stat().st_mtime, T0, delta=1)
         self.assertEqual(self.states(), {"class/a.pptx": "same", "teacher/b.docx": "same", "class/c.docx": "cloud"})
 
+    def test_dataless_file_is_cloud_and_not_copied(self):
+        with mock.patch.object(D.B, "is_dataless", lambda p: p.name == "b.docx"):
+            items = D.plan_folder(self.src, self.dst, SKIP)
+            D.apply(items)
+        self.assertEqual({str(i["dst"].relative_to(self.dst)): i["state"] for i in items},
+                         {"class/a.pptx": "new", "teacher/b.docx": "cloud", "class/c.docx": "cloud"})
+        self.assertFalse((self.dst / "teacher/b.docx").exists())
+
     def test_drive_edit_is_kept(self):
         D.apply(D.plan_folder(self.src, self.dst, SKIP))
         put(self.dst / "teacher/b.docx", "edited in class", T0 + 600)

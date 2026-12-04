@@ -284,6 +284,33 @@ class DriveCopy(unittest.TestCase):
         self.assertTrue([e for e in self.check(self.GOOD.replace('"copies"', '"a/b"')) if "plain folder" in e])
 
 
+class StorageBackups(unittest.TestCase):
+    EXAMPLE = L.DATA / "config/storage.md"
+
+    def check(self, old, new):
+        V.errors.clear()
+        text = self.EXAMPLE.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "storage.md")
+            path.write_text(text.replace(old, new), encoding="utf-8")
+            V.check_storage(path)
+        return [e for e in V.errors if "backup_keep" in e]
+
+    def test_example_is_valid(self):
+        self.assertEqual(self.check("backup_keep_days: 60", "backup_keep_days: 60"), [])
+
+    def test_old_count_setting_refused(self):
+        self.assertTrue(self.check("backup_keep_days: 60", "backup_keep_days: 60\nbackup_keep: 30"))
+
+    def test_days_must_be_numbers(self):
+        self.assertTrue(self.check("backup_keep_days: 60", "backup_keep_days: many"))
+        self.assertTrue(self.check("backup_keep_all_days: 7", "backup_keep_all_days: 0"))
+
+    def test_all_days_within_days(self):
+        self.assertTrue(self.check("backup_keep_days: 60", "backup_keep_days: 3"))
+
+
 class JournalSource(unittest.TestCase):
     EXAMPLE = L.DATA / "config/journal-source.md"
 

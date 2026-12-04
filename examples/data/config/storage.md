@@ -26,7 +26,8 @@ staff_dir: staff                  # списки людей школи з ПІБ
 staff_file: "staff_{date}.md"     # знімок списку співробітників на дату (поле as_of); поточний — найновіший
 teaching_load_file: "teaching-load_{date}.md"   # хто які предмети в яких класах викладає, за розкладом школи з {date} (class_supervisors.py teachers); поточний — найновіший
 class_supervisors_file: "class-supervisors_{school_year}.md"   # класні керівники на навчальний рік (class_supervisors.py)
-backup_keep: 30                     # скільки останніх копій тримати
+backup_keep_all_days: 7             # резервні копії: усі копії за стільки останніх днів
+backup_keep_days: 60                # і ще по одній (найновішій) на день за стільки днів; старіші видаляються, найновіша копія лишається завжди
 print_per_computer: "кабінет"      # колонка «Друк»: по копії на комп'ютер кабінету (classroom.md computers), один раз на урок паралелі
 print_per_student: "учень"         # колонка «Друк»: по копії на кожного учня класів уроку (teacher.yaml students)
 lesson_plan_template: materials/templates/lesson-notes-template.docx

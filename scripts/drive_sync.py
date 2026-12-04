@@ -22,8 +22,9 @@ Every file gets a state:
   conflict   the Drive copy is newer or differs at the same time (changed on Drive):
              not overwritten, reported
   extra      on Drive, not in iCloud (renamed or deleted in iCloud): reported, kept
-  cloud      iCloud keeps the file only in the cloud (.<name>.icloud): reported, open
-             the folder in Finder to download it, then run again
+  cloud      iCloud keeps the file only in the cloud (a dataless file, or an old-style
+             .<name>.icloud stub): reported, not read (reading would start a download that
+             may hang offline); open the folder in Finder, Download Now, then run again
 Nothing is ever deleted on Drive; sharing settings are not touched.
 The copies folder gets a read-me file (name and text in data/config/drive-copy.md); a .docx
 name makes a Word file from the text: '# ' title, '## ' heading, '- ' list item, blank line
@@ -43,6 +44,7 @@ import zipfile
 from xml.sax.saxutils import escape
 from pathlib import Path
 
+import backup_lessons as B
 import lessons as L
 import prepare_day as PD
 import profiles as P
@@ -119,6 +121,9 @@ def plan_folder(src_dir, dst_dir, patterns, exclude=()):
         if skipped(src.name, patterns):
             continue
         seen.add(rel)
+        if B.is_dataless(src):
+            items.append({"state": "cloud", "src": src, "dst": dst_dir / rel})
+            continue
         items.append({"state": compare(src, dst_dir / rel), "src": src, "dst": dst_dir / rel})
     if Path(dst_dir).is_dir():
         for dst in sorted(p for p in Path(dst_dir).rglob("*") if p.is_file()):

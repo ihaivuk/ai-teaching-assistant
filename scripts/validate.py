@@ -393,9 +393,9 @@ def check_links(path, fm, text):
 
 
 # ---------- lesson preparation settings ----------
-def check_storage():
+def check_storage(path=None):
     """Check config/storage.md; return the artifact titles keyed by machine name."""
-    path = DATA / "config/storage.md"
+    path = path or DATA / "config/storage.md"
     if not path.exists():
         err(path, "file not found")
         return {}
@@ -413,6 +413,14 @@ def check_storage():
             err(path, f"{key}: unknown placeholder {{{name}}}")
     if "topic_max" in fm and not fm["topic_max"].isdigit():
         err(path, "topic_max must be a number")
+    if "backup_keep" in fm:
+        err(path, "backup_keep is replaced by backup_keep_all_days and backup_keep_days (days, not copies)")
+    for key in ("backup_keep_all_days", "backup_keep_days"):
+        if key in fm and not (str(fm[key]).isdigit() and int(fm[key]) > 0):
+            err(path, f"{key} must be a positive number of days (got '{fm[key]}')")
+    if str(fm.get("backup_keep_all_days", "7")).isdigit() and str(fm.get("backup_keep_days", "60")).isdigit() \
+            and int(fm.get("backup_keep_days", 60)) < int(fm.get("backup_keep_all_days", 7)):
+        err(path, "backup_keep_days must not be less than backup_keep_all_days")
     artifacts = {}
     for _, rows in tables(text):
         for no, c in rows:
