@@ -1,7 +1,7 @@
 ---
 name: mriia-core
 description: Спільне ядро скілів для Мрії (school.mriia.gov.ua) — дані з репозиторію ai-teaching-assistant, уроки дня, ID журналів, пошук уроку в Мрії, протокол «превʼю → так → запис» і журнал дій. Інші mriia-* скіли читають його першим. Українською.
-version: 0.1.14
+version: 0.1.16
 ---
 
 # mriia-core — ядро скілів для Мрії
@@ -18,7 +18,7 @@ version: 0.1.14
 
 | Що | Де | Як дістатися |
 | --- | --- | --- |
-| Дані й скрипти (джерело правди) | репозиторій `~/Projects/ai-teaching-assistant` | у `device_bash`: папка в `$HOME/mnt/`, де є `data/config/teacher.yaml` (див. розділ 2) |
+| Дані й скрипти (джерело правди) | репозиторій `ai-teaching-assistant` | Claude Code — корінь репозиторію; Cowork (`device_bash`) — папка в `$HOME/mnt/`, де є `data/config/teacher.yaml` (розділ 2) |
 | Матеріали, готові комплекти, журнал дій у Мрії | коренева папка iCloud, структура — у `data/config/storage.md` | `LIB` з розділу 2; шляхи до файлів уроку — `python3 scripts/profiles.py paths <class> <lesson>` |
 | Мрія | вкладка Chrome з `school.mriia.gov.ua`, вчитель уже залогінений | Claude in Chrome |
 
@@ -34,9 +34,10 @@ version: 0.1.14
 ## 2. Перед роботою з даними (завжди)
 
 ```bash
-# кожен виклик device_bash — нова оболонка: визначай REPO на початку кожної команди
-REPO=$(dirname "$(dirname "$(dirname "$(ls -d $HOME/mnt/*/data/config/teacher.yaml | head -1)")")")
-cd "$REPO"
+# кожен виклик оболонки може бути новим: визначай REPO на початку кожної команди
+# Claude Code: корінь git-репозиторію; Cowork: папка в $HOME/mnt/ з data/config/teacher.yaml
+REPO=$(git rev-parse --show-toplevel 2>/dev/null); [ -f "$REPO/data/config/teacher.yaml" ] || REPO=$(ls -d $HOME/mnt/*/data/config/teacher.yaml 2>/dev/null | head -1 | sed "s|/data/config/teacher.yaml$||")
+cd "$REPO"                          # REPO порожній — репозиторій не знайдено: зупинись і скажи вчителю
 LIB=$(python3 scripts/profiles.py root)   # коренева папка iCloud (див. data/config/storage.md)
 git status -sb | head -3            # незакомічені зміни? — попередь вчителя, але продовжуй
 git log -1 --format='%h %cs %s'     # цей коміт записуй у журнал дій

@@ -1,7 +1,7 @@
 ---
 name: lesson-core
 description: Спільне ядро скілів підготовки уроку інформатики — профіль класу, заголовки, середовище кабінету, шляхи до файлів, формат sources.md, lesson.md і pack.md, рендер файлів. Інші lesson-* скіли читають його першим. Українською.
-version: 0.1.21
+version: 0.1.22
 ---
 
 # lesson-core — ядро підготовки уроку
@@ -11,13 +11,14 @@ version: 0.1.21
 ## 1. Перед роботою
 
 ```bash
-cd "$REPO"                          # корінь репозиторію
+REPO=$(git rev-parse --show-toplevel 2>/dev/null); [ -f "$REPO/data/config/teacher.yaml" ] || REPO=$(ls -d $HOME/mnt/*/data/config/teacher.yaml 2>/dev/null | head -1 | sed "s|/data/config/teacher.yaml$||")
+cd "$REPO"                          # корінь репозиторію; REPO порожній — зупинись і скажи вчителю
 python3 scripts/validate.py         # ERROR - stop and show; WARNING - mention briefly
 git log -1 --format='%h'            # goes to data_commit
 LIB=$(python3 scripts/profiles.py root)
 ```
 
-У Claude Code `REPO` — корінь репозиторію. У Cowork `REPO` — папка в `$HOME/mnt/`, де є `data/config/teacher.yaml`.
+У Claude Code `REPO` — корінь репозиторію (`git rev-parse`). У Cowork `REPO` — папка в `$HOME/mnt/`, де є `data/config/teacher.yaml`. Той самий рядок — у `mriia-core`, розділ 2.
 
 Якщо `profiles.py root` не знаходить папку — зупинись і скажи про це. Не зберігай файли деінде мовчки.
 
