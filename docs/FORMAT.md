@@ -166,3 +166,6 @@
 
 ## curriculum/presentations-grade-NN.md — покажчик зразкових презентацій
 Генерується `scripts/presentations_index.py`, вручну не редагується. Для кожної збірки — рядок `**<папка збірки>**` і таблиця `№` | `Тема` | `pptx` (шляхи від `materials/presentations`).
+
+## curriculum/web-sources.md — хороші джерела з викладання інформатики
+Сайти, яким довіряє вчитель; веде вчитель (чи Claude на його прохання). Шапка: `columns` — `name`, `url`, `about`, `grades`, `use`, `added`; `updated`. Таблиця за позицією колонок: назва, посилання (Markdown-посилання), що там, класи (`5–10`), коли брати, дата додавання `YYYY-MM-DD`. Для значення `internet` у `source_priority` скіл `lesson-content` шукає спершу тут, а вже потім деінде.
