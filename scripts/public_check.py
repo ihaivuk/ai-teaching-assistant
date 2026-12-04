@@ -17,7 +17,11 @@ is never checked here. Two kinds of findings:
 - the teacher's real teaching load in the made-up examples/data (not with --stdin or FILE
   arguments; the working tree is compared): example files that must be made up but are copies
   of data/, the real classes with their groups and pupil counts, a real day of the timetable
-  (the classes' grades in the same lesson numbers), even on another weekday.
+  (the classes' grades in the same lesson numbers), even on another weekday;
+- facts about the real classes in the texts of skills/, docs/ and README files: a real class
+  ("9-A") or a real parallel ("9 klas...") next to a date, such as "a lesson of the 9th class
+  appeared on 04.12" (not with --stdin; eval cases tagged examples-data use made-up data and
+  are skipped).
 A line with the mark "public-check: fake" is skipped: made-up values in the tests of this script.
 Exit code 1 when anything is found.
 """
@@ -36,6 +40,12 @@ OWN_FILES = ("config/teacher.yaml", "config/classroom.md", "config/journal-book.
              "config/test-salt.md", "schedule", "exceptions", "tests")
 SAME_CLASSES = 3  # this many classes with the real group and pupil count make a finding
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+TEXT_DIRS = ("skills/", "docs/")  # and README*.md anywhere: texts checked for facts about the real classes
+UPPER = "\u0410-\u042f\u0406\u0407\u0404\u0490"
+# "9-A" (a class with its letter) or "9 klas..." / "3 i 4 klas..." (a parallel), Cyrillic letters
+CLASS_REF = re.compile(rf"(?<![\w-])(\d{{1,2}})(?:-([{UPPER}])(?!\w)|(?:\s+[\u0456\u0439]\s+(\d{{1,2}}))?\s+\u043a\u043b\u0430\u0441)")
+DATE_REF = re.compile(r"(?<![\d.])(?:\d{2}\.\d{2}(?:\.\d{4})?|\d{4}-\d{2}-\d{2})(?!\d)")
+NEAR = 70  # characters between the class and the date
 
 EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 FAKE_MARK = "public-check: fake"  # a line with this mark holds made-up values on purpose (tests of this script)
@@ -164,6 +174,48 @@ def class_rows(path):
     return {c: (row.get("group") or "", row.get("students") or "") for c, row in L.read_teacher(path)["classes"].items()}
 
 
+def real_classes(data=PRIVATE):
+    """(classes, parallels) of the teacher's data/, the tracks included; empty sets without it."""
+    classes = set()
+    for path in [data / "config" / "teacher.yaml"] + sorted((data / "tracks").glob("*/config/teacher.yaml")):
+        if path.is_file():
+            classes |= set(L.read_teacher(path)["classes"])
+    return classes, {re.match(r"\d+", c)[0] for c in classes if re.match(r"\d+", c)}
+
+
+def class_dates(text, where, classes, parallels):
+    """[(where, line, what, excerpt)]: a real class or parallel next to a date in a text."""
+    out = []
+    for no, line in enumerate(text.splitlines(), 1):
+        if FAKE_MARK in line:
+            continue
+        for m in CLASS_REF.finditer(line):
+            grade, letter = m[1], m[2]
+            if (f"{grade}-{letter}" not in classes) if letter else not ({grade, m[3]} & parallels):
+                continue
+            d = next((d for d in DATE_REF.finditer(line) if abs(d.start() - m.start()) <= NEAR), None)
+            if d:
+                a, b = min(m.start(), d.start()), max(m.end(), d.end())
+                out.append((where, no, "real class next to a date", line[a:b][:60]))
+                break
+    return out
+
+
+def is_text(rel):
+    """A text of skills/, docs/ or a README, outside the made-up (examples-data) eval cases."""
+    rel = Path(rel)
+    name = rel.as_posix()
+    if not (name.startswith(TEXT_DIRS) or rel.name.startswith("README")) or rel.suffix not in (".md", ".yaml"):
+        return False
+    parts = rel.parts
+    if "evals" in parts:
+        i = parts.index("evals")
+        prompt = REPO.joinpath(*parts[:i + 2]) / "prompt.md"
+        if prompt.is_file() and "examples-data" in prompt.read_text(encoding="utf-8").split("\n---\n")[0]:
+            return False
+    return True
+
+
 def day_patterns(path):
     """{weekday: ((lesson number, grade), ...)} of a timetable: who comes when, without the class letters."""
     days = {}
@@ -243,6 +295,7 @@ def stream_scan(text, values, author=""):
 
 def main(argv):
     values, author = private_values(), author_email()
+    classes, parallels = real_classes()
     if "--stdin" in argv:
         findings = stream_scan(sys.stdin.read(), values, author)
     else:
@@ -256,6 +309,8 @@ def main(argv):
             if text is not None:
                 rel = f.relative_to(REPO) if f.is_relative_to(REPO) else f
                 findings += scan(text, str(rel), values, author)
+                if classes and is_text(rel):
+                    findings += class_dates(text, str(rel), classes, parallels)
         if not [a for a in argv if not a.startswith("--")]:
             findings += example_copies()
     for where, no, what, value in findings:

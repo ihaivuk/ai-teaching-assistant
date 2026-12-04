@@ -149,5 +149,48 @@ class ExampleCopies(unittest.TestCase):
         self.assertEqual(C.example_copies(Path(self.tmp.name, "none"), self.ex), [])
 
 
+class ClassDates(unittest.TestCase):
+    """Facts about the real classes in the texts: a real class or parallel next to a date."""
+    V9 = "9-\u0412"  # a real class of the test
+    KLAS = "\u043a\u043b\u0430\u0441"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = Path(self.tmp.name)
+        (d / "config").mkdir()
+        (d / "config/teacher.yaml").write_text(
+            "parallels:\n  grade-09:\n    classes:\n      - {class: %s, group: 1}\n" % self.V9, encoding="utf-8")
+        self.classes, self.parallels = C.real_classes(d)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def found(self, line):
+        return [what for _, _, what, _ in C.class_dates(line, "f", self.classes, self.parallels)]
+
+    def test_real_classes_from_data(self):
+        self.assertEqual((self.classes, self.parallels), ({self.V9}, {"9"}))
+
+    def test_class_or_parallel_next_to_a_date(self):
+        self.assertEqual(self.found(f"lesson {self.V9}, 22.11.2026"), ["real class next to a date"])
+        self.assertEqual(self.found(f"9 {self.KLAS}\u0443 on 04.12"), ["real class next to a date"])
+        self.assertEqual(self.found(f"3 \u0456 9 {self.KLAS}\u0430\u0445 since 2026-11-24"), ["real class next to a date"])
+
+    def test_other_classes_and_far_dates_pass(self):
+        self.assertEqual(self.found("lesson 9-\u0413, 22.11.2026"), [])       # not a real class
+        self.assertEqual(self.found(f"5 {self.KLAS}, 22.11.2026"), [])           # not a real parallel
+        self.assertEqual(self.found(f"{self.V9} " + "x" * 80 + " 22.11.2026"), [])  # too far apart
+        self.assertEqual(self.found(f"{self.V9} without a date"), [])
+        self.assertEqual(self.found(f"{self.V9}, 22.11.2026  # public-check: fake"), [])
+
+    def test_texts_only_outside_example_evals(self):
+        self.assertTrue(C.is_text("skills/mriia-core/SKILL.md"))
+        self.assertTrue(C.is_text("docs/SETUP.md"))
+        self.assertTrue(C.is_text("README.md"))
+        self.assertFalse(C.is_text("scripts/lessons.py"))
+        self.assertFalse(C.is_text("tests/test_lessons.py"))
+        self.assertFalse(C.is_text("skills/mriia-day-brief/evals/brief-workbook-topic/case.yaml"))  # tagged examples-data
+
+
 if __name__ == "__main__":
     unittest.main()
