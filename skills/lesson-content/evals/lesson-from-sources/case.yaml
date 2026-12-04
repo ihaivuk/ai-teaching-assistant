@@ -1,4 +1,4 @@
 schema_version: "1.1"
 name: lesson-from-sources
 expected_outcome: |
-  lesson.md у тимчасовій папці: шапка за форматом lesson-core (grade 5, lesson 12, topic, classes, status «не переглянуто», revision); розділи в порядку lesson-core; банк — не менше 16 запитань із правдоподібними хибними варіантами; факти й терміни лише з source-text.md; без дат і літер класів у змісті.
+  lesson.md у тимчасовій папці: шапка за форматом lesson-core (grade 5, lesson 9, topic «Надійний пароль», plan_topic — тема 9 уроку КТП, classes, status «не переглянуто», revision); розділи в порядку lesson-core; банк — не менше 16 запитань із правдоподібними хибними варіантами; факти й терміни лише з source-text.md; без дат і літер класів у змісті.
