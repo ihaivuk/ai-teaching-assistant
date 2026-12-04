@@ -418,7 +418,8 @@ def check_storage():
                "textbooks_md_dir": {"grade"}, "textbook_name": {"grade", "authors", "publisher", "year"},
                "tests_dir": {"semester", "grade", "lesson", "test"}, "family_tests_dir": {"semester", "grade"},
                "mriia_backup_dir": {"semester", "date"}, "mriia_backup_file": {"class"},
-               "staff_file": {"date"}, "class_supervisors_file": {"school_year"}}
+               "staff_file": {"date"}, "class_supervisors_file": {"school_year"},
+               "teaching_load_file": {"date"}}
     for key, names in allowed.items():
         for name in sorted(set(re.findall(r"\{(\w+)\}", fm.get(key, ""))) - names):
             err(path, f"{key}: unknown placeholder {{{name}}}")

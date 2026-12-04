@@ -81,9 +81,10 @@ updated: 2026-12-03
 | `logs/` | Журнал дій у Мрії `mriia-actions-YYYY-MM.md`, лише дописувати | `mriia-*` | ні | ні |
 | `reports/` | Звіти `.xlsx` звірки журналів Мрії; папка з'являється з першим звітом | `mriia-journal-export` | ні | ні |
 | `backups/mriia/<semester>/<date>/` | Копії журналів з Мрії: `Журнал_<class>.xlsx` і `backup.json`; після кінця навчального року — в Кошик | `mriia_backup.py` (`mriia-grades-backup`) | так | ніколи |
-| `staff/` | Списки людей школи з ПІБ (`staff_dir`, файли — `staff_file`, `class_supervisors_file` у `storage.md`); читає `class_supervisors.py` (скіл `class-supervisors`) | вчитель; Claude на прохання вчителя | так (ПІБ) | ніколи |
+| `staff/` | Списки людей школи з ПІБ (`staff_dir`, файли — `staff_file`, `class_supervisors_file`, `teaching_load_file` у `storage.md`); читає `class_supervisors.py` (скіл `class-supervisors`) | вчитель; Claude на прохання вчителя | так (ПІБ) | ніколи |
 | `staff/staff_<date>.md` | Список співробітників школи (ПІБ і предмети) — знімок станом на `<date>` (поле `as_of`); поточний — найновіший | вчитель | так (ПІБ) | ніколи |
 | `staff/class-supervisors_<school-year>.md` | Класні керівники на навчальний рік; `verified: false` — перенесено з попереднього року, може бути частково не актуалізовано | вчитель | так (ПІБ) | ніколи |
+| `staff/teaching-load_<date>.md` | Хто які предмети в яких класах викладає — за розкладом школи по вчителях, що діє з `<date>` (поле `as_of`): таблиця за класами (`columns`) і розшифровка скорочень (`legend_columns`); поточний — найновіший | вчитель | так (ПІБ) | ніколи |
 | `Звірка_груп_Мрія_<date>.docx` | У корені: інструкція адміністратору Мрії зі звірки списків груп | `mriia-student-lists-check` | так (ПІБ) | ніколи |
 
 ## Google Drive: корінь `ai-teaching-assistant-classroom`

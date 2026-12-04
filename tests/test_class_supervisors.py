@@ -181,5 +181,144 @@ class ClassSupervisors(unittest.TestCase):
             self.run_("class", "9-\u0412")
 
 
+LOAD = """---
+as_of: 2026-11-16
+source: "\u0440\u043e\u0437\u043a\u043b\u0430\u0434 \u043f\u043e \u0432\u0447\u0438\u0442\u0435\u043b\u044f\u0445"
+columns: [\u041a\u043b\u0430\u0441, \u041f\u0440\u0435\u0434\u043c\u0435\u0442, \u0412\u0447\u0438\u0442\u0435\u043b\u044c, \u0423\u0440\u043e\u043a\u0456\u0432 \u043d\u0430 \u0442\u0438\u0436\u0434\u0435\u043d\u044c, \u0417\u0431\u0456\u0440\u043d\u0430 \u0433\u0440\u0443\u043f\u0430]
+legend_columns: [\u0421\u043a\u043e\u0440\u043e\u0447\u0435\u043d\u043d\u044f, \u041f\u0440\u0435\u0434\u043c\u0435\u0442]
+---
+
+# \u0425\u0442\u043e \u0449\u043e \u0432\u0438\u043a\u043b\u0430\u0434\u0430\u0454
+
+| \u0421\u043a\u043e\u0440\u043e\u0447\u0435\u043d\u043d\u044f | \u041f\u0440\u0435\u0434\u043c\u0435\u0442 |
+| --- | --- |
+| \u0456\u043d1 | \u0456\u043d\u043e\u0437\u0435\u043c\u043d\u0430 \u043c\u043e\u0432\u0430 (\u0430\u043d\u0433\u043b\u0456\u0439\u0441\u044c\u043a\u0430 \u043c\u043e\u0432\u0430) |
+| \u0424\u0456\u0437\u043a | \u0444\u0456\u0437\u0438\u0447\u043d\u0430 \u043a\u0443\u043b\u044c\u0442\u0443\u0440\u0430 (\u0444\u0456\u0437\u043a\u0443\u043b\u044c\u0442\u0443\u0440\u0430) |
+| \u0424\u0456\u0437\u0438\u043a\u0430 | \u0444\u0456\u0437\u0438\u043a\u0430 |
+| \u0423\u043a\u0440\u041c | \u0443\u043a\u0440\u0430\u0457\u043d\u0441\u044c\u043a\u0430 \u043c\u043e\u0432\u0430 |
+| \u041a\u0414, \u0417\u0435\u043c\u043b\u044f | ? |
+
+## \u0417\u0430 \u043a\u043b\u0430\u0441\u0430\u043c\u0438
+
+| \u041a\u043b\u0430\u0441 | \u041f\u0440\u0435\u0434\u043c\u0435\u0442 | \u0412\u0447\u0438\u0442\u0435\u043b\u044c | \u0423\u0440\u043e\u043a\u0456\u0432 \u043d\u0430 \u0442\u0438\u0436\u0434\u0435\u043d\u044c | \u0417\u0431\u0456\u0440\u043d\u0430 \u0433\u0440\u0443\u043f\u0430 |
+| --- | --- | --- | --- | --- |
+| 9-\u0412 | \u0456\u043d1 | \u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e \u0413\u0430\u043d\u043d\u0430 \u0406\u0432\u0430\u043d\u0456\u0432\u043d\u0430 | 3 |  |
+| 9-\u0412 | \u0424\u0456\u0437\u0438\u043a\u0430 | \u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e \u0413\u0430\u043b\u0438\u043d\u0430 \u041f\u0435\u0442\u0440\u0456\u0432\u043d\u0430 | 2 |  |
+| 9-\u0412 | \u0424\u0456\u0437\u043a | \u0417\u043d\u0438\u043a\u043b\u0438\u0439 \u042f.\u041e. \u00b9 | 1 + 1 (A) |  |
+| 9-\u0411 | \u0456\u043d1 | \u041f\u0440\u0438\u043a\u043b\u0430\u0434\u043a\u043e \u041e\u043b\u0435\u0433 \u041c\u0438\u043a\u043e\u043b\u0430\u0439\u043e\u0432\u0438\u0447 | 2 | 9-\u0411, 9-\u0412 |
+| 9-\u0411 | \u0424\u0456\u0437\u0438\u043a\u0430 | \u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e \u0413\u0430\u043b\u0438\u043d\u0430 \u041f\u0435\u0442\u0440\u0456\u0432\u043d\u0430 | 2 |  |
+| 9-\u0411 | \u041a\u0414 | \u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e \u0413\u0430\u043d\u043d\u0430 \u0406\u0432\u0430\u043d\u0456\u0432\u043d\u0430 | 1 (B) |  |
+| 10-\u0410 | \u0423\u043a\u0440\u041c | \u0414\u0435\u043c\u2019\u044f\u043d\u0435\u043d\u043a\u043e \u0406\u0440\u0438\u043d\u0430 \u041e\u043b\u0435\u0433\u0456\u0432\u043d\u0430 | 4 |  |
+
+## \u0417\u0430 \u0432\u0447\u0438\u0442\u0435\u043b\u044f\u043c\u0438
+
+| \u0412\u0447\u0438\u0442\u0435\u043b\u044c \u0443 \u0440\u043e\u0437\u043a\u043b\u0430\u0434\u0456 | \u041f\u0406\u0411 | \u041f\u0440\u0435\u0434\u043c\u0435\u0442\u0438 \u0432 \u0440\u043e\u0437\u043a\u043b\u0430\u0434\u0456: \u043a\u043b\u0430\u0441\u0438 | \u041f\u0440\u0435\u0434\u043c\u0435\u0442\u0438 \u0437 \u043a\u0430\u0440\u0442\u043a\u0438 |
+| --- | --- | --- | --- |
+| \u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e \u0413.\u0406. | \u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e \u0413\u0430\u043d\u043d\u0430 \u0406\u0432\u0430\u043d\u0456\u0432\u043d\u0430 | \u0456\u043d1: 9-\u0412; \u041a\u0414: 9-\u0411 | \u0411\u0456\u043e\u043b\u043e\u0433\u0456\u044f |
+
+\u00b9 \u041d\u0435\u043c\u0430\u0454 \u0432 \u0441\u043f\u0438\u0441\u043a\u0443 \u0441\u043f\u0456\u0432\u0440\u043e\u0431\u0456\u0442\u043d\u0438\u043a\u0456\u0432.
+"""
+
+OLD_LOAD = """---
+as_of: 2026-09-01
+columns: [\u041a\u043b\u0430\u0441, \u041f\u0440\u0435\u0434\u043c\u0435\u0442, \u0412\u0447\u0438\u0442\u0435\u043b\u044c, \u0423\u0440\u043e\u043a\u0456\u0432 \u043d\u0430 \u0442\u0438\u0436\u0434\u0435\u043d\u044c, \u0417\u0431\u0456\u0440\u043d\u0430 \u0433\u0440\u0443\u043f\u0430]
+legend_columns: [\u0421\u043a\u043e\u0440\u043e\u0447\u0435\u043d\u043d\u044f, \u041f\u0440\u0435\u0434\u043c\u0435\u0442]
+---
+
+| \u0421\u043a\u043e\u0440\u043e\u0447\u0435\u043d\u043d\u044f | \u041f\u0440\u0435\u0434\u043c\u0435\u0442 |
+| --- | --- |
+| \u0456\u043d1 | \u0456\u043d\u043e\u0437\u0435\u043c\u043d\u0430 \u043c\u043e\u0432\u0430 (\u0430\u043d\u0433\u043b\u0456\u0439\u0441\u044c\u043a\u0430 \u043c\u043e\u0432\u0430) |
+
+| \u041a\u043b\u0430\u0441 | \u041f\u0440\u0435\u0434\u043c\u0435\u0442 | \u0412\u0447\u0438\u0442\u0435\u043b\u044c | \u0423\u0440\u043e\u043a\u0456\u0432 \u043d\u0430 \u0442\u0438\u0436\u0434\u0435\u043d\u044c | \u0417\u0431\u0456\u0440\u043d\u0430 \u0433\u0440\u0443\u043f\u0430 |
+| --- | --- | --- | --- | --- |
+| 9-\u0412 | \u0456\u043d1 | \u041f\u0440\u0438\u043a\u043b\u0430\u0434\u043a\u043e \u041e\u043b\u0435\u0433 \u041c\u0438\u043a\u043e\u043b\u0430\u0439\u043e\u0432\u0438\u0447 | 3 |  |
+"""
+
+
+class TeachingLoad(unittest.TestCase):
+    def setUp(self):
+        ClassSupervisors.setUp(self)
+        (self.root / "staff" / "teaching-load_2026-11-16.md").write_text(LOAD, encoding="utf-8")
+        (self.root / "staff" / "teaching-load_2026-09-01.md").write_text(OLD_LOAD, encoding="utf-8")
+
+    def tearDown(self):
+        ClassSupervisors.tearDown(self)
+
+    def pairs(self, out):
+        return [(m["class"], m["subject"], m["teacher"]) for m in out["matches"]]
+
+    def test_subject_in_any_case_form_or_abbreviation(self):
+        for q in ("\u0430\u043d\u0433\u043b\u0456\u0439\u0441\u044c\u043a\u0443", "\u0430\u043d\u0433\u043b\u0456\u0439\u0441\u044c\u043a\u0430 \u043c\u043e\u0432\u0430", "\u0410\u043d\u0433\u043b\u0456\u0439\u0441\u044c\u043a\u0443 \u043c\u043e\u0432\u0443", "\u0456\u043d1", "\u0406\u041d1"):
+            out = C.run_teachers("9-\u0412", q)
+            self.assertEqual(self.pairs(out), [("9-\u0412", "\u0456\u043d1", "\u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e \u0413\u0430\u043d\u043d\u0430 \u0406\u0432\u0430\u043d\u0456\u0432\u043d\u0430")], q)
+        m = out["matches"][0]
+        self.assertEqual(out["as_of"], "2026-11-16")   # the newest snapshot
+        self.assertEqual(m["lessons"], "3")
+        self.assertEqual(m["subject_name"], "\u0456\u043d\u043e\u0437\u0435\u043c\u043d\u0430 \u043c\u043e\u0432\u0430 (\u0430\u043d\u0433\u043b\u0456\u0439\u0441\u044c\u043a\u0430 \u043c\u043e\u0432\u0430)")
+        self.assertTrue(m["in_staff_list"])
+        self.assertEqual(m["phone"], "+380000000001")
+        self.assertEqual(out["staff_as_of"], "2026-12-01")
+
+    def test_physics_is_not_physical_culture(self):
+        self.assertEqual([m["subject"] for m in C.run_teachers("9-\u0412", "\u0444\u0456\u0437\u0438\u043a\u0443")["matches"]], ["\u0424\u0456\u0437\u0438\u043a\u0430"])
+        for q in ("\u0444\u0456\u0437\u043a\u0443\u043b\u044c\u0442\u0443\u0440\u0443", "\u0444\u0456\u0437\u0438\u0447\u043d\u0443 \u043a\u0443\u043b\u044c\u0442\u0443\u0440\u0443", "\u0424\u0456\u0437\u043a"):
+            self.assertEqual([m["subject"] for m in C.run_teachers("9-\u0412", q)["matches"]], ["\u0424\u0456\u0437\u043a"], q)
+
+    def test_whole_class_and_whole_grade(self):
+        out = C.run_teachers("9\u0432")
+        self.assertEqual(len(out["matches"]), 3)   # the table by teacher is not read
+        self.assertFalse(out["whole_grade"])
+        out = C.run_teachers("9", "\u0444\u0456\u0437\u0438\u043a\u0443")
+        self.assertEqual(self.pairs(out), [("9-\u0412", "\u0424\u0456\u0437\u0438\u043a\u0430", "\u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e \u0413\u0430\u043b\u0438\u043d\u0430 \u041f\u0435\u0442\u0440\u0456\u0432\u043d\u0430"),
+                                           ("9-\u0411", "\u0424\u0456\u0437\u0438\u043a\u0430", "\u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e \u0413\u0430\u043b\u0438\u043d\u0430 \u041f\u0435\u0442\u0440\u0456\u0432\u043d\u0430")])
+        self.assertTrue(out["whole_grade"])
+
+    def test_teacher_not_in_staff_list(self):
+        m = C.run_teachers("9-\u0412", "\u0444\u0456\u0437\u043a\u0443\u043b\u044c\u0442\u0443\u0440\u0443")["matches"][0]
+        self.assertEqual(m["teacher"], "\u0417\u043d\u0438\u043a\u043b\u0438\u0439 \u042f.\u041e.")
+        self.assertFalse(m["in_staff_list"])
+        self.assertEqual(m["notes"], ["\u041d\u0435\u043c\u0430\u0454 \u0432 \u0441\u043f\u0438\u0441\u043a\u0443 \u0441\u043f\u0456\u0432\u0440\u043e\u0431\u0456\u0442\u043d\u0438\u043a\u0456\u0432."])
+        self.assertEqual(m["lessons"], "1 + 1 (A)")
+
+    def test_joint_group_and_apostrophes(self):
+        m = C.run_teachers("9-\u0411", "\u0430\u043d\u0433\u043b\u0456\u0439\u0441\u044c\u043a\u0443")["matches"][0]
+        self.assertEqual(m["group"], "9-\u0411, 9-\u0412")
+        m = C.run_teachers("10-\u0410", "\u0443\u043a\u0440\u0430\u0457\u043d\u0441\u044c\u043a\u0443 \u043c\u043e\u0432\u0443")["matches"][0]
+        self.assertTrue(m["in_staff_list"])
+
+    def test_abbreviation_without_a_name(self):
+        out = C.run_teachers("9-\u0411", "\u041a\u0414")
+        self.assertEqual(self.pairs(out), [("9-\u0411", "\u041a\u0414", "\u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e \u0413\u0430\u043d\u043d\u0430 \u0406\u0432\u0430\u043d\u0456\u0432\u043d\u0430")])
+        self.assertEqual(out["matches"][0]["subject_name"], "?")
+
+    def test_subject_not_taught_in_the_class(self):
+        out = C.run_teachers("9-\u0412", "\u0443\u043a\u0440\u0430\u0457\u043d\u0441\u044c\u043a\u0443 \u043c\u043e\u0432\u0443")
+        self.assertTrue(out["class_found"])
+        self.assertFalse(out["found"])
+        self.assertEqual([s["subject"] for s in out["subjects_matched"]], ["\u0423\u043a\u0440\u041c"])
+
+    def test_unknown_subject_lists_the_subjects(self):
+        out = C.run_teachers("9-\u0412", "\u0430\u0441\u0442\u0440\u043e\u043d\u043e\u043c\u0456\u044e")
+        self.assertEqual(out["subjects_matched"], [])
+        self.assertIn("\u0456\u043d1", [s["subject"] for s in out["subjects"]])
+        self.assertFalse(out["found"])
+
+    def test_unknown_class(self):
+        out = C.run_teachers("7-\u0410", "\u0430\u043d\u0433\u043b\u0456\u0439\u0441\u044c\u043a\u0443")
+        self.assertFalse(out["class_found"] or out["found"])
+
+    def test_cli_teachers(self):
+        res = subprocess.run([sys.executable, str(SCRIPT), "teachers", "9-\u0412", "\u0430\u043d\u0433\u043b\u0456\u0439\u0441\u044c\u043a\u0443", "\u043c\u043e\u0432\u0443"],
+                             capture_output=True, text=True, env={**os.environ, "ATA_LIB": str(self.root)})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(res.stdout)["matches"][0]["teacher"], "\u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e \u0413\u0430\u043d\u043d\u0430 \u0406\u0432\u0430\u043d\u0456\u0432\u043d\u0430")
+
+    def test_no_load_file(self):
+        for p in (self.root / "staff").glob("teaching-load_*.md"):
+            p.unlink()
+        with self.assertRaises(SystemExit):
+            C.run_teachers("9-\u0412", "\u0430\u043d\u0433\u043b\u0456\u0439\u0441\u044c\u043a\u0443")
+
+
 if __name__ == "__main__":
     unittest.main()

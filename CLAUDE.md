@@ -27,6 +27,7 @@
 | Оцінки, відвідування, ПІБ учнів | лише Мрія (і таблиця `journal_<semester>` на Google Drive) — ніколи не в репозиторії |
 | Список співробітників школи (ПІБ, предмети) — знімок на дату з назви файлу, не живий список | iCloud: `…/Teaching/ai-teaching-assistant/staff/staff_<date>.md` |
 | Класні керівники на навчальний рік (`verified: false` — перенесено з попереднього року, може бути не актуалізовано) | iCloud: `…/Teaching/ai-teaching-assistant/staff/class-supervisors_<school-year>.md` |
+| Хто які предмети в яких класах викладає — за розкладом школи, що діє з дати з назви файлу | iCloud: `…/Teaching/ai-teaching-assistant/staff/teaching-load_<date>.md` |
 | Резервні копії журналів з Мрії (експорт .xlsx з ПІБ і оцінками) | iCloud: `…/Teaching/ai-teaching-assistant/backups/mriia/<semester>/<date>/` (робить `scripts/mriia_backup.py`, скіл `mriia-grades-backup`) |
 
 Скіли в `skills/` написані для Cowork і згадують шляхи `$HOME/mnt/Projects--ai-teaching-assistant` та `$HOME/mnt/Teaching--ai-teaching-assistant`. У Claude Code це відповідно корінь репозиторію та iCloud-папка вище.
@@ -71,6 +72,7 @@ python3 scripts/journal_fill.py plan ... --thematic       # тематичні: 
 python3 scripts/journal_blocks.py src.json grades.json --date YYYY-MM-DD --text  # блоки аркуша класу в journal_<semester>: звірка з висновком і стан внесення (скіл mriia-student-lists-check)
 python3 scripts/mriia_backup.py plan|take|status|list|prune ...  # копії журналів з Мрії (експорт .xlsx) в iCloud; prune [--yes] — старі в Кошик після кінця навч. року (скіл mriia-grades-backup)
 python3 scripts/class_supervisors.py class 9-В|person <name>|list [--year 2026-27]  # класний керівник класу й навпаки, зі списків в iCloud staff/ (скіл class-supervisors)
+python3 scripts/class_supervisors.py teachers 5-Г [англійську]  # хто що викладає в класі, за розкладом школи (staff/teaching-load_<date>.md)
 python3 scripts/online_lessons.py expect|plan 2026-12-01 [2026-12-05] [--mriia state.json]  # дистанційні уроки: дані й що змінити в Мрії (скіл mriia-online-lessons)
 python3 scripts/validate.py                        # перевірка даних (основні заняття й усі напрями)
 ATA_TRACK=patronage python3 scripts/prepare_day.py status 2026-12-02  # будь-яка команда для напряму data/tracks/<track>/: лише його заняття

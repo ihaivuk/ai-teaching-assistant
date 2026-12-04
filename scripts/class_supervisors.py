@@ -14,11 +14,19 @@ in the repository:
       no | surname | first name | patronymic | subjects | phone (optional). A phone cell is the
       number, maybe with a note in brackets (a probable match: check it). Tables whose first
       cell is not a number (phones of nobody in particular) are skipped. The newest one is used.
+  staff_dir/teaching_load_file - snapshots of the school timetable by teacher (as_of - the date
+      the timetable is valid from): who teaches which subject in which class. The table whose
+      header is 'columns' of the front matter: class | subject (abbreviation as in the
+      timetable) | teacher | lessons a week | joint group; the table whose header is
+      'legend_columns': abbreviations (comma separated) | subject name. Other tables are
+      skipped. The newest one is used.
 
 Usage:
   python3 scripts/class_supervisors.py class <class> [--year YYYY-YY]   # 9-B, 9b, 9 - all of grade 9
   python3 scripts/class_supervisors.py person <name> [--year YYYY-YY]   # surname, initials or full name
   python3 scripts/class_supervisors.py list [--year YYYY-YY]
+  python3 scripts/class_supervisors.py teachers <class> [<subject>]      # who teaches in a class: an
+      # abbreviation of the timetable or words of the subject name in any case form
 
 Output: JSON. Default year: the school year of today's semester; when its file is missing,
 the latest earlier one (fallback: true). Set ATA_LIB to override the root folder.
@@ -35,7 +43,7 @@ SUPERSCRIPTS = "\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079"
 APOSTROPHES = "\u2019\u02bc`\u00b4"
 LATIN_LOOKALIKES = {"A": "\u0410", "B": "\u0412", "C": "\u0421", "E": "\u0415"}
 DEFAULTS = {"staff_dir": "staff", "class_supervisors_file": "class-supervisors_{school_year}.md",
-            "staff_file": "staff_{date}.md"}
+            "staff_file": "staff_{date}.md", "teaching_load_file": "teaching-load_{date}.md"}
 
 
 def settings():
@@ -49,24 +57,30 @@ def pattern_re(template, name):
     return re.compile("^" + re.escape(head) + r"(.+)" + re.escape(tail) + "$")
 
 
-def tables(text):
-    """Every markdown table: list of data rows (header and separator skipped)."""
-    out, rows, header_next = [], None, True
+def header_tables(text):
+    """Every markdown table: (header cells, data rows); the separator row skipped."""
+    out, header, rows = [], None, None
     for line in text.splitlines():
         if not line.startswith("|"):
             if rows is not None:
-                out.append(rows)
-            rows, header_next = None, True
+                out.append((header, rows))
+            header, rows = None, None
             continue
         if re.match(r"^\|\s*:?-", line):
             continue
-        if header_next:
-            header_next, rows = False, []
-            continue
-        rows.append([c.strip() for c in line.strip().strip("|").split("|")])
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if rows is None:
+            header, rows = cells, []
+        else:
+            rows.append(cells)
     if rows is not None:
-        out.append(rows)
+        out.append((header, rows))
     return out
+
+
+def tables(text):
+    """Every markdown table: list of data rows (header and separator skipped)."""
+    return [rows for _, rows in header_tables(text)]
 
 
 def footnotes(text):
@@ -230,11 +244,123 @@ def run(cmd, arg, year=None):
     return out
 
 
+def find_load(root, cfg):
+    """The newest teaching load snapshot (or None)."""
+    folder = root / cfg["staff_dir"]
+    load_re = pattern_re(cfg["teaching_load_file"], "date")
+    found = [(load_re.match(p.name)[1], p) for p in sorted(folder.glob("*.md"))
+             if load_re.match(p.name)] if folder.is_dir() else []
+    return max(found)[1] if found else None
+
+
+def load_teaching(path):
+    """(front matter, rows of the class table, {abbreviation: subject name})."""
+    text = path.read_text(encoding="utf-8")
+    fm = L.frontmatter(text)
+    notes = footnotes(text)
+
+    def header_of(cells):
+        return [norm_text(split_marks(str(c))[0]) for c in cells or []]
+
+    cols, legend_cols = header_of(fm.get("columns")), header_of(fm.get("legend_columns"))
+    rows, legend = [], {}
+    for header, body in header_tables(text):
+        if cols and header_of(header) == cols:
+            for r in body:
+                if len(r) < 3:
+                    continue
+                cls, cmarks = split_marks(r[0])
+                name, marks = split_marks(r[2])
+                m = re.match(r"^(\d{1,2})-(.+)$", cls)
+                rows.append({"class": cls, "grade": int(m[1]) if m else None, "letter": m[2] if m else None,
+                             "subject": split_marks(r[1])[0], "teacher": name,
+                             "lessons": r[3] if len(r) > 3 else "", "group": r[4] if len(r) > 4 else "",
+                             "notes": [notes.get(k, k) for k in cmarks + marks]})
+        elif legend_cols and header_of(header) == legend_cols:
+            for r in body:
+                for abbr in r[0].split(","):
+                    if abbr.strip():
+                        legend[abbr.strip()] = r[1].strip() if len(r) > 1 else ""
+    return fm, rows, legend
+
+
+def words(s):
+    return [t for t in re.split(r"[^\w']+", norm_text(s)) if t]
+
+
+def stem_match(q, w):
+    """Same word in another case form: a common start of all but the last letter (3 at least)."""
+    same = 0
+    for a, b in zip(q, w):
+        if a != b:
+            break
+        same += 1
+    return same >= max(3, min(len(q), len(w)) - 1)
+
+
+def subject_matches(query, name):
+    """Every word of the query (short ones aside) is a different word of the subject name."""
+    qs = words(query)
+    qs = [q for q in qs if len(q) >= 3] if len(qs) > 1 else qs
+    left = words(name or "")
+    for q in qs:
+        hit = next((i for i, t in enumerate(left) if stem_match(q, t)), None)
+        if hit is None:
+            return False
+        left.pop(hit)
+    return bool(qs)
+
+
+def run_teachers(cls_arg, subject=None):
+    root = P.find_root()
+    if not root:
+        sys.exit("Root folder not found: see root_candidates in data/config/storage.md")
+    cfg = settings()
+    path = find_load(root, cfg)
+    if not path:
+        sys.exit(f"No teaching load file in {root / cfg['staff_dir']} ({cfg['teaching_load_file']})")
+    fm, rows, legend = load_teaching(path)
+    staff_path = find_files(root, cfg)[1]
+    sfm, people = load_staff(staff_path)
+    grade, letter = parse_class(cls_arg)
+    same = [r for r in rows if r["grade"] == grade]
+    picked = [r for r in same if r["letter"] == letter] if letter else same
+    abbrs = list(legend) + sorted({r["subject"] for r in rows} - set(legend))
+    matched = []
+    if subject:
+        # an abbreviation of the timetable as it is; otherwise words of the subject name
+        matched = ([a for a in abbrs if norm_text(a) == norm_text(subject.strip())]
+                   or [a for a in abbrs if subject_matches(subject, legend.get(a))])
+    out = {"file": str(path.relative_to(root)), "as_of": fm.get("as_of"), "source": fm.get("source"),
+           "staff_file": str(staff_path.relative_to(root)) if staff_path else None,
+           "staff_as_of": sfm.get("as_of"), "query_class": cls_arg, "query_subject": subject,
+           "class_found": bool(picked), "whole_grade": letter is None,
+           "subjects_matched": [{"subject": a, "name": legend.get(a)} for a in matched]}
+    if subject:
+        picked = [r for r in picked if r["subject"] in matched]
+        if not matched:
+            out["subjects"] = [{"subject": a, "name": legend.get(a)} for a in abbrs]
+    for r in picked:
+        r["subject_name"] = legend.get(r["subject"])
+        hits = [p for p in people if norm_text(p["name"]) == norm_text(r["teacher"])]
+        r["in_staff_list"] = bool(hits)
+        r["phone"] = hits[0]["phone"] if hits else None
+        r["phone_note"] = hits[0]["phone_note"] if hits else None
+    out["matches"] = picked
+    out["found"] = bool(picked)
+    return out
+
+
 def main(argv):
     year, argv = L.take_option(argv, "--year")
-    if not argv or argv[0] not in ("class", "person", "list") or (argv[0] != "list" and len(argv) < 2):
+    commands = ("class", "person", "list", "teachers")
+    if not argv or argv[0] not in commands or (argv[0] != "list" and len(argv) < 2):
         sys.exit(__doc__)
-    print(json.dumps(run(argv[0], " ".join(argv[1:]), year), ensure_ascii=False, indent=1))
+    if argv[0] == "teachers":
+        out = run_teachers(argv[1], " ".join(argv[2:]) or None)
+    else:
+        out = run(argv[0], " ".join(argv[1:]), year)
+    print(json.dumps(out, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":
