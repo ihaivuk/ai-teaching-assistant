@@ -35,7 +35,7 @@ version: 0.4.8
 3. **Мрія — дві сторінки журналу класу.** Вкладка `school.mriia.gov.ua`, вчитель увійшов (інакше попроси увійти).
    1. Оцінки: `https://school.mriia.gov.ua/Diary?educationalPlanYearID={mriia_epy_id}&classId={mriia_class_id}` (ID — з `teacher.yaml`).
    2. Прочитай `skills/mriia-journal-fill/scripts/collect.js` і виконай його у вкладці (`javascript_tool`). Повертає `{page, class, pupils, cols, errors, length, pages}`; `page` має бути `grades`, `errors` — `0`.
-   3. Інструмент повертає близько 1000 символів, тому результат лежить у `window.__jfill`: для `i` від 0 до `pages − 1` виконай `window.__jfill.slice(900 * i, 900 * (i + 1))`, склей сторінки **без змін** у `$T/grades_<class>.json`, перевір, що це коректний JSON (`python3 -c "import json,sys; json.load(open(sys.argv[1]))" <file>`).
+   3. Результат — у `window.__jfill`: прочитай його сторінками в `$T/grades_<class>.json` і перевір довжину (`mriia-core`, розділ 4.3).
    4. Відвідування: `https://school.mriia.gov.ua/SchoolDiaryPresence/Lesson?classId={mriia_class_id}&educationalPlanYearID={mriia_epy_id}` (відкривається на поточному семестрі; перевірено 21.11.2026). Знову `collect.js` (тепер `page` = `attendance`) і сторінки → `$T/attendance_<class>.json`.
    5. Перевір заголовок: `class` — потрібний клас, `group` — «Група N» з `group` у `teacher.yaml`. Не збігається — зупинись: ID у `teacher.yaml` застаріли.
    Кілька класів — по черзі; `browser_batch` для `navigate` + `collect.js` + сторінок одного класу.

@@ -52,7 +52,7 @@ python3 scripts/lessons.py on <date>      # уроки дня; для періо
 2. Стан Мрії (лише читання). У вкладці Мрії:
    - `javascript_tool`: `window.__olIn = <вміст $T/expect.json без змін>; window.__olIn.lessons.length`;
    - прочитай `skills/mriia-online-lessons/scripts/collect.js` і виконай його (`javascript_tool`). Повертає `{lessons, others, journals, errors, length, pages}`; `errors` має бути `0`;
-   - інструмент повертає близько 1000 символів, тому результат лежить у `window.__ol`: для `i` від 0 до `pages − 1` виконай `window.__ol.slice(900 * i, 900 * (i + 1))` (можна в одному `browser_batch`; тоді прибери з виводу мітки `[javascript_tool:javascript_exec] ` між сторінками), склей сторінки **без змін** у `$T/state.json` і перевір JSON: `python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$T/state.json"`.
+   - результат — у `window.__ol`: прочитай його сторінками в `$T/state.json` і перевір довжину (`mriia-core`, розділ 4.3).
 3. План:
    ```bash
    python3 scripts/online_lessons.py plan <date> [<end>] [--class <class> ...] --mriia "$T/state.json"

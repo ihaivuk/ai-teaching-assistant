@@ -1,7 +1,7 @@
 ---
 name: mriia-journal-export
 description: Звіряє журнали з інформатики в Мрії (school.mriia.gov.ua) з розкладом, КТП і винятками репозиторію за період — уроки, яких бракує чи зайві, теми не за КТП, уроки без теми, конспекту чи ДЗ, лічильники виконання ДЗ — і за потреби зберігає звіт .xlsx. Пропонує рядки для файлу винятків. Лише читання Мрії. Українською.
-version: 0.1.2
+version: 0.1.3
 ---
 
 # Звірка журналів і звіт
@@ -24,7 +24,7 @@ version: 0.1.2
    Один рядок JSON.
 2. **Мрія.** Вкладка `school.mriia.gov.ua`, вчитель увійшов. Самоперевірка API — `skills/mriia-core/references/api.md`, розділ «Самоперевірка»; `ok: false` → зупинись і скажи, яких полів бракує.
 3. **Збирання.** Прочитай `skills/mriia-journal-export/scripts/collect.js`, заміни рядок `const EXPECTED = …` на `const EXPECTED = <line from step 1>;` і виконай у вкладці Мрії (`javascript_tool`). Повертає `{length, pages, rows, errors}`.
-4. **Сторінки.** Інструмент повертає близько 1000 символів, тому результат лежить у `window.__journal`. Для `i` від 0 до `pages − 1` виконай `window.__journal.slice(900 * i, 900 * (i + 1))`, склей сторінки **без змін** і запиши у файл у тимчасовій папці (`journal_<from>_<to>.json`). Перевір, що це коректний JSON.
+4. **Сторінки.** Результат — у `window.__journal`: прочитай його сторінками у файл у тимчасовій папці (`journal_<from>_<to>.json`) і перевір довжину (`mriia-core`, розділ 4.3).
 5. **Звіт:**
    ```bash
    python3 scripts/journal_check.py report <file> [--xlsx "$LIB/<reports_dir>/journal_<from>_<to>.xlsx"]
