@@ -7,9 +7,13 @@ Usage:
       source.json - `journal_fill.py source`; grades.json - collect.js on the grades page of the class journal.
       --date      - the date the Mriia data was read (shown in both block headers).
       --denied    - [[pupil_id, lesson_id], ...]: absences Mriia refused to save (shown with their own reason).
-  Prints (or writes) {"class", "sheet", "start_row", "can_publish", "exact", "rows": [{"text", "bold", "italic", "color"}]}:
-  start_row is the 1-based sheet row of the first block row (one empty row after the last pupil); an empty row
+  Prints (or writes) {"class", "sheet", "start_row", "can_publish", "exact", "rows": [{"text", "bold", "italic", "color"}],
+  "lists"}: start_row is the 1-based sheet row of the first block row (one empty row after the last pupil); an empty row
   separates the two blocks. --text prints the rows as plain text instead.
+  lists - the same comparison as data for the document to the Mriia administrator (skill mriia-student-lists-check):
+  {"group", "expected", "current", "match", "add", "remove", "family", "family_in_mriia", "not_listed", "status_marks",
+  "active": [{"pupil_id", "name"}]}; add and remove are sorted by the Ukrainian alphabet, active - to find a pupil in
+  two groups at once.
 
 Texts and formats: data/config/journal-book.md, section "Texts of the blocks" (key | text | format: b, i, #RRGGBB).
 Marks of the matched pupils may be entered into Mriia (journal_fill.roster "ok"); marks of table pupils missing
@@ -93,6 +97,7 @@ def table_values(source, today, kinds=("grade", "absent"), dates=None):
 
 
 def lists_block(b, source, grades, rep, date_shown):
+    """Add the pupils check rows to b; return the same comparison as data (the "lists" of blocks())."""
     family = [s["name"] for s in source["students"] if s["family"]]
     expected = len(source["students"]) - len(family)
     current = len(rep["pairs"]) + len(rep["only_in_mriia"])
@@ -127,6 +132,14 @@ def lists_block(b, source, grades, rep, date_shown):
         b.add("verdict_subset")
     if rep["ok"] and rep["unconfirmed"] and rep["only_in_table"]:
         b.add("verdict_missing", n=len(rep["only_in_table"]))
+    active = [{"pupil_id": p["pupil_id"], "name": short_name(p["mriia"])} for p in rep["pairs"]]
+    active += [{"pupil_id": p["pupil_id"], "name": short_name(p["name"])} for p in rep["only_in_mriia"]]
+    return {"group": grades.get("group", ""), "expected": expected, "current": current,
+            "match": expected - len(rep["only_in_table"]), "add": add, "remove": remove,
+            "family": sorted(family, key=sort_key),
+            "family_in_mriia": sorted((p["sheet"] for p in rep["pairs"] if p["family"]), key=sort_key),
+            "not_listed": rep["inactive_in_mriia"], "status_marks": rep["status_marks"],
+            "active": sorted(active, key=lambda p: sort_key(p["name"]))}
 
 
 def reason(b, key, **kw):
@@ -224,12 +237,12 @@ def blocks(source, grades, date_shown, today, denied=(), fmt=None, book=None):
     fmt = fmt or J.load_format()
     rep, _ = J.roster(source, grades, today, fmt)
     b = Block(texts(book))
-    lists_block(b, source, grades, rep, date_shown)
+    lists = lists_block(b, source, grades, rep, date_shown)
     b.blank()
     fill_block(b, source, grades, rep, date_shown, today, [list(x) for x in denied], fmt)
     last = max((s["row"] for s in source["students"]), default=fmt["first_row"] - 1)
     return {"class": source["class"], "sheet": source["sheet"], "start_row": last + 2, "can_publish": rep["ok"],
-            "exact": rep["exact"], "rows": b.rows}
+            "exact": rep["exact"], "rows": b.rows, "lists": lists}
 
 
 def main(argv=None):

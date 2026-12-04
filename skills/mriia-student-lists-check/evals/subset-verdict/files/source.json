@@ -1,0 +1,80 @@
+{
+ "class": "5-Б",
+ "sheet": "5Б",
+ "dates": [
+  {
+   "col": "C",
+   "date": "2026-09-02",
+   "thematic": false
+  },
+  {
+   "col": "D",
+   "date": "2026-09-09",
+   "thematic": false
+  },
+  {
+   "col": "E",
+   "date": "2026-09-16",
+   "thematic": false
+  },
+  {
+   "col": "F",
+   "date": "2026-09-23",
+   "thematic": false
+  },
+  {
+   "col": "G",
+   "date": "2026-09-30",
+   "thematic": false
+  },
+  {
+   "col": "H",
+   "date": "2026-10-07",
+   "thematic": false
+  },
+  {
+   "col": "I",
+   "date": "2026-10-14",
+   "thematic": false
+  },
+  {
+   "col": "J",
+   "date": "2026-10-21",
+   "thematic": false
+  },
+  {
+   "col": "K",
+   "date": "2026-11-04",
+   "thematic": false
+  },
+  {
+   "col": "L",
+   "date": "2026-11-11",
+   "thematic": false
+  }
+ ],
+ "students": [
+  {
+   "row": 3,
+   "name": "Антоненко Оксана",
+   "family": false,
+   "values": {}
+  },
+  {
+   "row": 4,
+   "name": "Бондар Денис",
+   "family": false,
+   "values": {}
+  },
+  {
+   "row": 5,
+   "name": "Гуменюк Лідія",
+   "family": false,
+   "values": {}
+  }
+ ],
+ "invalid": [],
+ "notes": [],
+ "skipped_marks": 0,
+ "errors": []
+}

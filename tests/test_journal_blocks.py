@@ -75,6 +75,17 @@ class Blocks(Base):
         self.assertIn(tx["lists_remove"][0].format(n=1), t)
         self.assertIn(tx["fill_item"][0].format(date="04.09", name=P1, value="10", reason=tx["reason_pending"][0]), t)
 
+    def test_lists_as_data_match_the_block(self):
+        res = self.run_blocks([(P1, [10, None, None]), (P2, [9, None, None]), (P3, [8, None, None])],
+                              [(1, M1, []), (3, M3, [])], family_rows=(2,))
+        lists = res["lists"]
+        self.assertEqual((lists["expected"], lists["current"], lists["match"]), (2, 2, 1))
+        self.assertEqual((lists["add"], lists["remove"]), ([P2], []))
+        self.assertEqual((lists["family"], lists["family_in_mriia"]), ([P3], [P3]))
+        self.assertEqual(sorted(p["pupil_id"] for p in lists["active"]), [1, 3])
+        t, tx = self.texts(res), B.texts()
+        self.assertIn(tx["lists_counts"][0].format(expected=2, current=2, match=1), t)
+
     def test_missing_pupil_waits_and_says_why(self):
         res = self.run_blocks([(P1, [10, ABS, None]), (P2, [9, ABS, None])], [(1, M1, [[0, "10", ""], [1, None, "a"]])])
         t, tx = self.texts(res), B.texts()

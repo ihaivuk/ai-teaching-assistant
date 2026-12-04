@@ -1,0 +1,109 @@
+{
+ "class": "6-Г",
+ "sheet": "6Г",
+ "dates": [
+  {
+   "col": "C",
+   "date": "2026-09-03",
+   "thematic": false
+  },
+  {
+   "col": "D",
+   "date": "2026-09-10",
+   "thematic": false
+  },
+  {
+   "col": "E",
+   "date": "2026-09-17",
+   "thematic": false
+  },
+  {
+   "col": "F",
+   "date": "2026-09-24",
+   "thematic": false
+  },
+  {
+   "col": "G",
+   "date": "2026-10-01",
+   "thematic": false
+  },
+  {
+   "col": "H",
+   "date": "2026-10-08",
+   "thematic": false
+  },
+  {
+   "col": "I",
+   "date": "2026-10-15",
+   "thematic": false
+  },
+  {
+   "col": "J",
+   "date": "2026-10-22",
+   "thematic": false
+  },
+  {
+   "col": "K",
+   "date": "2026-11-05",
+   "thematic": false
+  },
+  {
+   "col": "L",
+   "date": "2026-11-12",
+   "thematic": false
+  },
+  {
+   "col": "M",
+   "date": "2026-11-19",
+   "thematic": false
+  }
+ ],
+ "students": [
+  {
+   "row": 3,
+   "name": "Андрієнко Марта",
+   "family": false,
+   "values": {}
+  },
+  {
+   "row": 4,
+   "name": "Бойко Остап",
+   "family": false,
+   "values": {}
+  },
+  {
+   "row": 5,
+   "name": "Василенко Ірина",
+   "family": true,
+   "values": {}
+  },
+  {
+   "row": 6,
+   "name": "Гнатюк Тарас",
+   "family": false,
+   "values": {}
+  },
+  {
+   "row": 7,
+   "name": "Дмитренко Соломія",
+   "family": false,
+   "values": {}
+  },
+  {
+   "row": 8,
+   "name": "Єременко Назар",
+   "family": false,
+   "values": {}
+  },
+  {
+   "row": 9,
+   "name": "Захарчук Віра",
+   "family": false,
+   "values": {}
+  }
+ ],
+ "invalid": [],
+ "notes": [],
+ "skipped_marks": 0,
+ "errors": []
+}
