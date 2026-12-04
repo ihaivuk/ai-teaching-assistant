@@ -422,18 +422,6 @@ def load(path):
     return test, brief(who, test["kind"], number, test.get("semester"), test.get("target")), P.resolve(who)
 
 
-def option(args, name):
-    """Value of '--name V' (removed from args), or None."""
-    if name in args:
-        i = args.index(name)
-        if i + 1 >= len(args):
-            sys.exit(f"{name} needs a value")
-        value = args[i + 1]
-        del args[i:i + 2]
-        return value
-    return None
-
-
 def print_family(b):
     c = b["counts"]
     print(f"{b['id']} grade {b['grade']} ({', '.join(b['classes'])}), {b['semester']}: target {c['target']} questions "
@@ -454,8 +442,8 @@ def main():
     argv = sys.argv[1:]
     as_json = "--json" in argv
     args = [a for a in argv if a != "--json"]
-    sem = option(args, "--semester")
-    questions_n = option(args, "--questions")
+    sem, args = L.take_option(args, "--semester")
+    questions_n, args = L.take_option(args, "--questions")
     if questions_n is not None and not questions_n.isdigit():
         sys.exit("--questions needs a number")
     if len(args) == 3 and args[0] == "brief" and args[2] == FAMILY:

@@ -57,8 +57,7 @@ TRASH = Path.home() / ".Trash"
 def export_settings():
     """(export file name pattern, expected sheet titles, subject) from the data files."""
     fm = L.frontmatter(MRIIA.read_text(encoding="utf-8"))
-    m = re.search(r"^subject:\s*(.+?)\s*$", TEACHER.read_text(encoding="utf-8"), re.M)
-    return fm["export_file"], list(fm["export_sheets"]), m[1] if m else ""
+    return fm["export_file"], list(fm["export_sheets"]), L.read_teacher(TEACHER)["fields"].get("subject", "")
 
 
 def export_name(pattern, subject, cls, ids):
@@ -320,23 +319,14 @@ def prune(day=None, trash=None):
     return plan_
 
 
-def option(argv, name):
-    if name not in argv:
-        return None
-    i = argv.index(name)
-    if i + 1 >= len(argv):
-        sys.exit(f"{name} needs a value")
-    value = argv[i + 1]
-    del argv[i:i + 2]
-    return value
-
-
 def main():
-    argv = sys.argv[1:]
-    day = option(argv, "--date")
+    day, argv = L.take_option(sys.argv[1:], "--date")
     if day:
-        L.date(day)
-    since = option(argv, "--since")
+        try:
+            L.date(day)
+        except ValueError:
+            sys.exit(f"--date must be YYYY-MM-DD (got '{day}')")
+    since, argv = L.take_option(argv, "--since")
     if not argv:
         sys.exit(__doc__)
     cmd, args = argv[0], argv[1:]
