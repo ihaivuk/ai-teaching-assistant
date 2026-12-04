@@ -1,7 +1,7 @@
 // Compare Mriia journals with the expected lessons, GET requests only. Run in a school.mriia.gov.ua tab.
 // EXPECTED: the one-line output of `python3 scripts/journal_check.py expect <from> <to> [classes]`.
 // The tool returns about 1000 characters, so the result is kept in window.__journal and read
-// in pages: run PAGE(0), PAGE(1), ... (see SKILL.md) and join the pages into one JSON file.
+// in pages: window.__journal.slice(900 * i, 900 * (i + 1)) for i = 0 .. pages - 1 (see SKILL.md), joined into one JSON file.
 // Row: [class, date, start, kind, plan lesson, Mriia topic (60 chars), study notes, homeworks]
 // kind: ok | topic | empty | missing | extra; homeworks: [[deadline, received, completed, total, files]].
 // No pupils' names are requested or returned.
