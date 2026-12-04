@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: profile-grade-05
+expected_outcome: |
+  Відповідь — з `profiles.py 5-В` на examples/data: артефакти teacher_note, presentation, flashcards, print_cards, presenter_notes, lesson_plan, study_notes, practice, homework; презентація 14–18 слайдів; практичне — один аркуш А4 (practice_max_pages 1); нічого не створено.

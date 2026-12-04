@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: practice-from-lesson
+expected_outcome: |
+  Практичне завдання .docx у тимчасовій папці: вступ (що учень робить і що отримає), нумеровані кроки по одній дії в LibreOffice Writer (є в кабінеті за classroom.md examples/data), один аркуш А4 після рендеру; без справжніх паролів; без дат і літер класів.
