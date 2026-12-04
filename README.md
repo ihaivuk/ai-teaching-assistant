@@ -153,6 +153,7 @@ skills/          скіли Claude (у кожного свій SKILL.md); evals/
 scripts/         уроки й дати, профілі класів, папки дня, перевірки, Google Forms, помічники для Мрії, збирання плагіна
 tests/           тести на unittest, працюють на examples/data
 examples/data/   повний вигаданий набір даних зі структурою data/ (examples/README.md)
+examples/lesson/ вигаданий урок (джерело й lesson.md) для evals скілів підготовки
 docs/            FORMAT.md — формат файлів даних; SETUP.md — налаштування на новому Mac і структура data/
 reference/       меню й діалогові вікна LibreOffice українською, згенеровані scripts/lo_ui.py
 requirements.txt, package.json   версії пакетів Python і Node (REQUIREMENTS.md)
