@@ -61,6 +61,62 @@ class BrokenSkills(unittest.TestCase):
         self.assertTrue([p for p in problems if "front matter" in p], problems)
 
 
+class Unbumped(unittest.TestCase):
+    """Warnings when skills changed after the last build without a version bump."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.skills = root / "skills"
+        for name in ("mriia-core", "lesson-core"):
+            shutil.copytree(B.SKILLS / name, self.skills / name, ignore=shutil.ignore_patterns("evals"))
+        manifest = root / ".claude-plugin/plugin.json"
+        manifest.parent.mkdir()
+        manifest.write_text('{"name": "x-plugin", "version": "1.0.0"}', encoding="utf-8")
+        self.patches = [mock.patch.object(B, "SKILLS", self.skills), mock.patch.object(B, "ROOT", root),
+                        mock.patch.object(B, "MANIFEST", manifest), mock.patch.object(B, "DIST", root / "dist")]
+        for p in self.patches:
+            p.start()
+        self.manifest = B.check()[0]
+        self.old = B.build(self.manifest)
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def warnings(self):
+        manifest, skills, _ = B.check()
+        return B.unbumped(manifest, skills, self.old)
+
+    def bump(self, path, old, new):
+        path.write_text(path.read_text(encoding="utf-8").replace(old, new, 1), encoding="utf-8")
+
+    def test_no_change_no_warning(self):
+        self.assertEqual(self.warnings(), [])
+
+    def test_change_without_bump(self):
+        with open(self.skills / "lesson-core/SKILL.md", "a", encoding="utf-8") as f:
+            f.write("\nnew line\n")
+        w = self.warnings()
+        self.assertEqual(len(w), 2, w)
+        self.assertIn("skills/lesson-core: changed", w[0])
+        self.assertIn("plugin version still 1.0.0", w[1])
+
+    def test_bumped_skill_and_plugin(self):
+        path = self.skills / "lesson-core/SKILL.md"
+        version = B.front_matter(path)["version"]
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\nnew line\n")
+        self.bump(path, f"version: {version}", "version: 99.0.0")
+        self.bump(B.MANIFEST, "1.0.0", "1.0.1")
+        self.assertEqual(self.warnings(), [])
+
+    def test_no_archive_no_warning(self):
+        self.old.unlink()
+        self.assertEqual(self.warnings(), [])
+
+
 class FrontMatter(unittest.TestCase):
     def parse(self, text):
         with tempfile.TemporaryDirectory() as tmp:

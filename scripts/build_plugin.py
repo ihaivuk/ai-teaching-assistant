@@ -10,6 +10,9 @@ materials stay in the repository and in iCloud, the skills find them at run time
 Checks: manifest name and semver version; every skills/<dir>/SKILL.md has front
 matter with name == <dir> (kebab-case), a description of at most 1024 characters without
 XML-like tags (claude.ai refuses '<' and '>' there: write placeholders as {semester}) and a semver version. Exit code 1 if a check fails.
+A WARNING (not a failure) compares the skills with the last built dist/<name>.plugin: a skill whose
+files changed while its version stayed the same, and a plugin version that stayed the same while
+skills changed (Cowork does not offer an update for the same version).
 """
 import json
 import re
@@ -88,9 +91,40 @@ def files():
             yield p, str(p.relative_to(ROOT))
 
 
+def archive_path(manifest):
+    return DIST / f"{manifest['name']}.plugin"
+
+
+def unbumped(manifest, skills, old):
+    """Warnings for changes since the archive `old` was built without a version bump."""
+    if not old.exists():
+        return []
+    with zipfile.ZipFile(old) as z:
+        before = {n: z.read(n) for n in z.namelist() if n.startswith("skills/")}
+        try:
+            old_version = json.loads(z.read(".claude-plugin/plugin.json")).get("version")
+        except (KeyError, ValueError):
+            old_version = None
+    now = {arc: path.read_bytes() for path, arc in files() if arc.startswith("skills/")}
+    changed = {n.split("/")[1] for n in set(before) | set(now) if before.get(n) != now.get(n)}
+    old_versions = {}
+    for n, data in before.items():
+        parts = n.split("/")
+        if len(parts) == 3 and parts[2] == "SKILL.md":
+            m = re.search(r"^version:\s*['\"]?([^'\"\s]+)", data.decode("utf-8", "replace"), re.M)
+            old_versions[parts[1]] = m[1] if m else None
+    where = old.relative_to(ROOT) if old.is_relative_to(ROOT) else old
+    warnings = [f"skills/{name}: changed since {where} was built, version still {version}: raise it in SKILL.md"
+                for name, version in skills if name in changed and old_versions.get(name) == version]
+    if changed and old_version == manifest.get("version"):
+        warnings.append(f"{MANIFEST.relative_to(ROOT)}: skills changed since {where} was built "
+                        f"({', '.join(sorted(changed))}), plugin version still {old_version}: raise it")
+    return warnings
+
+
 def build(manifest):
     DIST.mkdir(exist_ok=True)
-    out = DIST / f"{manifest['name']}.plugin"
+    out = archive_path(manifest)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for path, arc in files():
             z.write(path, arc)
@@ -106,6 +140,8 @@ def main():
         print("ERROR", p)
     if problems:
         sys.exit(1)
+    for w in unbumped(manifest, skills, archive_path(manifest)):
+        print("WARNING", w)
     if "--check" not in sys.argv:
         out = build(manifest)
         count = len(zipfile.ZipFile(out).namelist())
