@@ -1,6 +1,6 @@
 {
   "name": "ai-teaching-assistant",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "description": "Informatics teacher assistant: day brief, lesson materials, publishing study notes and homework to Mriia (school.mriia.gov.ua). Data and scripts live in the ai-teaching-assistant repository.",
   "author": {
     "name": "Ihor Haivuk"
