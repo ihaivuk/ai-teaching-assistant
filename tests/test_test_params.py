@@ -80,6 +80,16 @@ class Validation(unittest.TestCase):
     def test_family_description_placeholders(self):
         self.assertIn("unknown placeholders ['pupils']", self.family("{max_points}", "{pupils}"))
 
+    def test_family_parents_messages(self):
+        self.assertIn("unknown placeholders ['class']", self.family("{deadline}", "{class}"))
+        V.errors.clear()
+        self.assertIn("(parents_start_section)", self.family("parents_start_section: \"", "parents_start_section: \"X"))
+        V.errors.clear()
+        self.assertIn("unknown placeholders ['link']", self.family("{scale_max} \u0431\u0430\u043b\u0456\u0432", "{link}"))
+
+    def test_family_parents_messages_optional(self):
+        self.assertEqual(self.family("parents_start_section:", "old_parents_start_section:"), "")
+
     def test_family_numbers_and_folder(self):
         self.assertIn("tolerance must be a number", self.family("tolerance: 20", "tolerance: lots"))
         V.errors.clear()

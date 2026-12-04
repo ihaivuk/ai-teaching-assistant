@@ -727,6 +727,8 @@ TEST_NUMBERS = {"questions_lesson": (1, 60), "questions_per_lesson": (1, 20), "c
                 "hard_share": (0, 100), "points_choice": (0, 12), "points_open": (0, 12), "ai_salt_share": (0, 100),
                 "family_questions": (1, 100)}
 FAMILY_PLACEHOLDERS = {"sections", "options", "max_points", "scale_max"}
+PARENTS_FORMAT_PLACEHOLDERS = {"grade", "sections", "options", "scale_max"}   # message to parents: the form of the test
+PARENTS_START_PLACEHOLDERS = {"grade", "link", "deadline"}                     # message to parents: the test starts
 TEST_FLAGS = ("distractors", "noise", "cognitive_noise")
 TEST_CHOICES = {"option_style": ("short", "plain", "verbose")}
 
@@ -743,11 +745,18 @@ def check_family_test():
     title = str(fm.get("title", ""))
     if "{grade}" not in title:
         err(path, "title must contain {grade}")
-    heading = fm.get("description_section", "")
-    m = re.search(rf"^##\s+{re.escape(heading)}\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S) if heading else None
-    if not (m and m[1].strip()):
-        err(path, f"no form description: section '## {heading}' is missing or empty (description_section)")
-    for name, template, allowed in (("title", title, {"grade"}), ("description", m[1] if m else "", FAMILY_PLACEHOLDERS)):
+    templates = [("title", title, {"grade"})]
+    for key, allowed, required in (("description_section", FAMILY_PLACEHOLDERS, True),
+                                   ("parents_format_section", PARENTS_FORMAT_PLACEHOLDERS, False),
+                                   ("parents_start_section", PARENTS_START_PLACEHOLDERS, False)):
+        heading = fm.get(key, "")
+        if not heading and not required:
+            continue   # no message template: the skill family-parents-messages has nothing to fill
+        m = re.search(rf"^##\s+{re.escape(heading)}\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S) if heading else None
+        if not (m and m[1].strip()):
+            err(path, f"no template: section '## {heading}' is missing or empty ({key})")
+        templates.append((key, m[1] if m else "", allowed))
+    for name, template, allowed in templates:
         try:
             used = {f for _, f, _, _ in string.Formatter().parse(template) if f is not None}
         except ValueError as e:

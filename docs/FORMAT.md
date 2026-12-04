@@ -145,6 +145,7 @@
 Тест за семестр для учнів сімейної форми (скіл `family-gforms-test`, `scripts/quiz.py brief <grade> family`). Шапка:
 - `title` — назва форми, `{grade}` — номер класу;
 - `description_section` — назва розділу `##` цього файла з описом форми;
+- `parents_format_section`, `parents_start_section` — назви розділів `##` з повідомленнями батькам у чат (скіл `family-parents-messages`): про формат контрольної (заповнювачі `{grade}`, `{sections}`, `{options}`, `{scale_max}`) і про початок контрольних (`{grade}`, `{link}` — посилання для учнів з реєстру `tests/`, `{deadline}` — строк із запиту вчителя); без поля — повідомлення немає;
 - `tolerance` — на скільки % кількість запитань може відійти від орієнтира `test_family_questions` профілю класу;
 - `min_per_lesson` — щонайменше запитань з кожного уроку КТП;
 - `points` — бали за правильну відповідь;
