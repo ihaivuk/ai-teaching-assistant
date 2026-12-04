@@ -105,10 +105,17 @@ def client():
     return data.get("installed") or data.get("web")
 
 
+def write_private(path, text):
+    """Write a sign-in file readable by the user only, from the first byte (never world-readable for a moment)."""
+    CONFIG.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)   # a file made earlier with wider rights
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
 def save_token(token):
-    CONFIG.mkdir(parents=True, exist_ok=True)
-    TOKEN.write_text(json.dumps(token), encoding="utf-8")
-    os.chmod(TOKEN, 0o600)
+    write_private(TOKEN, json.dumps(token))
 
 
 def post_form(url, fields):
@@ -364,11 +371,15 @@ def create(test_path, replace=False):
     title = form_title(test, b)
     created = api("POST", API, {"info": {"title": title, "documentTitle": title}})
     form_id = created["formId"]
-    api("POST", f"{API}/{form_id}:batchUpdate", {"requests": form_requests(test, b)})
-    form_settings = apply_settings(form_id)   # before publishing: pupils never see the form without them
-    api("POST", f"{API}/{form_id}:setPublishSettings",
-        {"publishSettings": {"publishState": {"isPublished": True, "isAcceptingResponses": True}}, "updateMask": "publishState"})
-    form = api("GET", f"{API}/{form_id}")
+    try:
+        api("POST", f"{API}/{form_id}:batchUpdate", {"requests": form_requests(test, b)})
+        form_settings = apply_settings(form_id)   # before publishing: pupils never see the form without them
+        api("POST", f"{API}/{form_id}:setPublishSettings",
+            {"publishSettings": {"publishState": {"isPublished": True, "isAcceptingResponses": True}}, "updateMask": "publishState"})
+        form = api("GET", f"{API}/{form_id}")
+    except AuthError as e:   # the form exists but is not finished: no form.json, so name it for the Trash
+        raise AuthError(f"{e}\nThe form {form_id} was created but not finished and is not saved for this test: "
+                        f"trash it in Google Drive (https://docs.google.com/forms/d/{form_id}/edit), then run create again") from None
     info = {"formId": form_id, "responderUri": form.get("responderUri"), "editUri": f"https://docs.google.com/forms/d/{form_id}/edit",
             "title": title, "created": date.today().isoformat(), "items": len(form.get("items", [])),
             "questions": question_ids(test, form), "fields": field_ids(b, form), "settings": form_settings}
@@ -399,9 +410,7 @@ def remember_deployment(sid):
     sid = sid.strip()
     if not re.fullmatch(r"[A-Za-z0-9_-]{20,}", sid):
         sys.exit("This does not look like a deployment id (Deploy -> Manage deployments -> Deployment ID)")
-    CONFIG.mkdir(parents=True, exist_ok=True)
-    APPS_SCRIPT.write_text(json.dumps({"deployment_id": sid}), encoding="utf-8")
-    os.chmod(APPS_SCRIPT, 0o600)
+    write_private(APPS_SCRIPT, json.dumps({"deployment_id": sid}))
     return APPS_SCRIPT
 
 

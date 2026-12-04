@@ -209,6 +209,16 @@ class Token(unittest.TestCase):
             self.assertEqual(G.mac_command(["create", "/x/test.json", "--replace"]),
                              f'cd {G.MAC_REPO} && python3 scripts/gforms.py create "/x/test.json" --replace')
 
+    def test_sign_in_files_private_from_the_start(self):
+        token = self.dir / "token.json"
+        token.write_text("{}", encoding="utf-8")
+        token.chmod(0o644)   # a file left with wider rights
+        G.save_token({"access_token": "A", "refresh_token": "R", "expires_at": 0})
+        self.assertEqual(oct(token.stat().st_mode & 0o777), "0o600")
+        with mock.patch.object(G, "APPS_SCRIPT", self.dir / "apps_script.json"):
+            G.remember_deployment("AKfycb" + "x" * 30)
+            self.assertEqual(oct((self.dir / "apps_script.json").stat().st_mode & 0o777), "0o600")
+
     def test_valid_token_used_as_is(self):
         G.save_token({"access_token": "A", "refresh_token": "R", "expires_at": time.time() + 600})
         with mock.patch.object(G, "post_form") as post:
@@ -396,6 +406,18 @@ class Create(unittest.TestCase):
         self.assertEqual(info["questions"]["q3"], 3)
         with mock.patch.object(G, "api", side_effect=self.fake_api), self.assertRaises(SystemExit):
             G.create(str(self.path))  # a second form for the same test is refused without --replace
+
+    def test_failure_after_creating_names_the_form(self):
+        def failing(method, url, body=None):
+            if url.endswith(":batchUpdate"):
+                raise G.AuthError("Forms API POST batchUpdate failed (500)")
+            return self.fake_api(method, url, body)
+        self.calls = []
+        with mock.patch.object(G, "api", side_effect=failing), self.assertRaises(G.AuthError) as cm:
+            G.create(str(self.path))
+        self.assertIn("The form F1 was created but not finished", str(cm.exception))
+        self.assertIn("https://docs.google.com/forms/d/F1/edit", str(cm.exception))
+        self.assertFalse((self.path.parent / G.FORM_FILE).exists())
 
     def test_settings_before_publishing(self):
         self.calls = []
