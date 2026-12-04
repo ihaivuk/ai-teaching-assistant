@@ -58,6 +58,28 @@ def load_format(path=None):
     return fm
 
 
+def iso_day(value, name="date"):
+    """A date given as text -> 'YYYY-MM-DD'; None stays None. Dates are compared as text, so '2026-11-5'
+    would select a wrong period: anything that is not a real date stops the command."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        raise SystemExit(f"error: {name} must be YYYY-MM-DD (got '{value}')")
+    try:
+        return date.fromisoformat(text).isoformat()
+    except ValueError:
+        raise SystemExit(f"error: {name} is not a real date (got '{value}')") from None
+
+
+def period(start, end):
+    """(--from, --to) checked: real dates, --from not after --to."""
+    start, end = iso_day(start, "--from"), iso_day(end, "--to")
+    if start and end and start > end:
+        raise SystemExit(f"error: --from {start} is after --to {end}")
+    return start, end
+
+
 def as_list(value):
     return value if isinstance(value, list) else ([] if value in (None, "") else [value])
 
@@ -200,7 +222,10 @@ def read_source(path, cls, fmt=None):
         head = ws.cell(fmt["date_row"], c)
         fill = str(getattr(head.fill.fgColor, "rgb", "") or "") if head.fill is not None and head.fill.fill_type == "solid" else ""
         note = head.comment.text.strip() if head.comment is not None else ""
-        thematic = fill.upper() == str(fmt.get("thematic_fill", "")).upper() or bool(fmt.get("thematic_note") and note.startswith(fmt["thematic_note"]))
+        # a thematic column by the fill colour or the note set in journal-source.md; a setting that is not there marks nothing
+        by_fill = bool(fill and fmt.get("thematic_fill")) and fill.upper() == str(fmt["thematic_fill"]).upper()
+        by_note = bool(fmt.get("thematic_note")) and note.startswith(fmt["thematic_note"])
+        thematic = by_fill or by_note
         out["dates"].append({"col": cell_name(fmt["date_row"], c)[:-len(str(fmt["date_row"]))], "date": d.isoformat(), "thematic": thematic})
     marker = norm_text(fmt["end_marker"])
     for r in range(fmt["first_row"], ws.max_row + 1):
@@ -295,6 +320,7 @@ def match(students, pupils, fmt):
 
 def roster(source, grades, today, fmt=None):
     fmt = fmt or load_format()
+    today = iso_day(today, "--today")
     active = active_pupils(grades, today)
     pairs, left_s, left_p, ambiguous = match(source["students"], active, fmt)
     inactive = [p for p in grades["pupils"] if p not in active]
@@ -358,7 +384,8 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
     (thematic_config()), then shorts are the current-grade columns that may stand next to the thematic one."""
     fmt = fmt or load_format()
     shorts = shorts if shorts is not None else grade_columns()
-    today = today or date.today().isoformat()
+    today = iso_day(today, "--today") or date.today().isoformat()
+    start, end = period(start, end)
     check_page(grades, "grades")
     if attendance is not None:
         check_page(attendance, "attendance")
@@ -625,21 +652,16 @@ def text_plan(pl):
     return "\n".join(lines)
 
 
-def take(argv, name, default=None):
-    if name in argv:
-        i = argv.index(name)
-        value = argv[i + 1]
-        del argv[i:i + 2]
-        return value
-    return default
-
-
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     as_json, thematic = "--json" in argv, "--thematic" in argv
     argv = [a for a in argv if a not in ("--json", "--thematic")]
-    out_path, start, end = take(argv, "--out"), take(argv, "--from"), take(argv, "--to")
-    today = take(argv, "--today", date.today().isoformat())
+    out_path, argv = L.take_option(argv, "--out")
+    start, argv = L.take_option(argv, "--from")
+    end, argv = L.take_option(argv, "--to")
+    today, argv = L.take_option(argv, "--today")
+    start, end = period(start, end)
+    today = iso_day(today, "--today") or date.today().isoformat()
     if not argv:
         print(__doc__)
         return 1

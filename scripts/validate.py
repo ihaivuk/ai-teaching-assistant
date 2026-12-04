@@ -842,6 +842,8 @@ def check_journal_source(path=None, mriia=None):
     for key in ("family_fill", "thematic_fill"):
         if key in fm and not re.fullmatch(r"[0-9A-Fa-f]{8}", str(fm[key])):
             err(path, f"{key} must be an ARGB colour like FFFFFF00 (got '{fm[key]}')")
+    if not fm.get("thematic_fill") and not fm.get("thematic_note"):
+        warn(path, "neither thematic_fill nor thematic_note: no column of the table counts as thematic")
     if re.match(r"^\s*\d+\s*-?\s*\S+\s*$", str(fm.get("title_sheet", ""))):
         err(path, f"title_sheet '{fm['title_sheet']}' looks like a class sheet name")
     off = fm.get("grades_off_parallels", [])

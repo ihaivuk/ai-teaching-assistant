@@ -165,6 +165,13 @@ class SourceMarks(Base):
         src = self.source([(P1, [10, 9, 8])], extra=extra)
         self.assertEqual([d["thematic"] for d in src["dates"]], [False, True, True])
 
+    def test_no_thematic_settings_mark_no_column(self):
+        book(self.xlsx, rows=[(P1, [10, 9, 8])])
+        for drop in (("thematic_fill",), ("thematic_note",), ("thematic_fill", "thematic_note")):
+            fmt = {k: v for k, v in FMT.items() if k not in drop}
+            src = J.read_source(self.xlsx, CLS, fmt)
+            self.assertEqual([d["thematic"] for d in src["dates"]], [False, False, False], drop)
+
 
 class Roster(Base):
     def test_one_to_one(self):
@@ -454,6 +461,28 @@ class Cli(Base):
         (d / "g3.json").write_text(json.dumps(grades([(2, M2, [])])), encoding="utf-8")
         self.assertEqual(J.main(["plan", str(d / "s.json"), str(d / "g3.json"), "--today", "2026-09-20"]), 0)  # pupil missing: his marks wait
         self.assertEqual(J.main(["verify", str(d / "p.json"), str(d / "g.json")]), 3)  # the grade is not in Mriia yet
+
+
+class Dates(unittest.TestCase):
+    """Dates are compared as text: only real YYYY-MM-DD dates are accepted."""
+
+    def test_good_date_passes(self):
+        self.assertEqual(J.iso_day("2026-11-05"), "2026-11-05")
+        self.assertIsNone(J.iso_day(None))
+
+    def test_unpadded_or_impossible_dates_stop(self):
+        for bad in ("2026-11-5", "05.11.2026", "20261105", "2026-02-30", "2026-11-05x"):
+            with self.assertRaises(SystemExit, msg=bad):
+                J.iso_day(bad, "--to")
+
+    def test_cli_refuses_a_bad_period(self):
+        for args in (["--to", "2026-11-5"], ["--from", "2026-11-10", "--to", "2026-11-01"], ["--today", "4.12.2026"]):
+            with self.assertRaises(SystemExit, msg=args):
+                J.main(["plan", "s.json", "g.json"] + args)
+
+    def test_plan_refuses_a_bad_period(self):
+        with self.assertRaises(SystemExit):
+            J.plan({}, {}, None, "2026-11-5", None, "2026-12-04")
 
 
 THEMATIC = {"option": ["Opt", "Opt2"], "columns": ["T"], "include": ["S1 | S1b", "S2"]}

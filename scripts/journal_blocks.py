@@ -236,9 +236,12 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     as_text = "--text" in argv
     argv = [a for a in argv if a != "--text"]
-    out_path, date_shown = J.take(argv, "--out"), J.take(argv, "--date")
-    today = J.take(argv, "--today", date.today().isoformat())
-    denied_path = J.take(argv, "--denied")
+    out_path, argv = L.take_option(argv, "--out")
+    date_shown, argv = L.take_option(argv, "--date")
+    today, argv = L.take_option(argv, "--today")
+    denied_path, argv = L.take_option(argv, "--denied")
+    date_shown = J.iso_day(date_shown, "--date")
+    today = J.iso_day(today, "--today") or date.today().isoformat()
     if len(argv) != 2 or not date_shown:
         print(__doc__)
         return 1
