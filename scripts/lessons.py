@@ -72,13 +72,15 @@ def tracks():
     return sorted(p.name for p in TRACKS.iterdir() if p.is_dir() and TRACK_NAME.fullmatch(p.name)) if TRACKS.is_dir() else []
 
 
+def teacher_files():
+    """[(track, config/teacher.yaml)]: '' for the main lessons, then every track; existing files only."""
+    files = [("", DATA / "config/teacher.yaml")] + [(n, TRACKS / n / "config/teacher.yaml") for n in tracks()]
+    return [(name, path) for name, path in files if path.exists()]
+
+
 def track_of_class(cls):
     """Track whose config/teacher.yaml lists a class ('' for the main lessons), or None."""
-    pattern = re.compile(r"\{class:\s*" + re.escape(cls) + r"\s*,")
-    for name, path in [("", DATA / "config/teacher.yaml")] + [(n, TRACKS / n / "config/teacher.yaml") for n in tracks()]:
-        if path.exists() and pattern.search(path.read_text(encoding="utf-8")):
-            return name
-    return None
+    return next((name for name, path in teacher_files() if cls in read_teacher(path)["classes"]), None)
 
 
 def class_hint(cls):
@@ -147,6 +149,57 @@ def frontmatter(text):
             key, val = line.split(":", 1)
             fm[key.strip()] = front_value(val)
     return fm
+
+
+CLASS_ROW = re.compile(r"^\s+- \{(.*)\}\s*(?:#.*)?$")
+
+
+def read_teacher(path=None):
+    """config/teacher.yaml (the current lessons' one by default) in the small YAML subset it uses.
+
+    {"fields": top-level scalars (teacher, subject, ...), "parallels": {grade-NN: [class rows]},
+     "classes": {class: class row}, "sections": {name: {key: value}} (e.g. rules)}.
+    A class row '- {class: 5-A, group: 1, ...}' gives its values as text, null or empty as None, and
+    'line': its line number. Comments after '#' are allowed on every line. The one reader of the file:
+    scripts never parse it with their own patterns.
+    """
+    out = {"fields": {}, "parallels": {}, "classes": {}, "sections": {}}
+    section = parallel = None
+    for no, line in enumerate(Path(path or TEACHER).read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        m = CLASS_ROW.match(line)
+        if m:
+            row = {}
+            for part in m[1].split(","):
+                key, colon, value = part.partition(":")
+                if colon and key.strip():
+                    value = front_value(value)
+                    row[key.strip()] = None if value in ("null", "") else value
+            row["line"] = no
+            if section == "parallels" and parallel:
+                out["parallels"][parallel].append(row)
+            if row.get("class") and row["class"] not in out["classes"]:
+                out["classes"][row["class"]] = row
+            continue
+        if not line[0].isspace():
+            key, _, value = line.partition(":")
+            section, parallel = key.strip(), None
+            value = front_value(value)
+            if value != "":
+                out["fields"][section] = value
+            else:
+                out["sections"].setdefault(section, {})
+            continue
+        m = re.match(r"^  (grade-\d{2}):\s*(?:#.*)?$", line)
+        if m and section == "parallels":
+            parallel = m[1]
+            out["parallels"].setdefault(parallel, [])
+            continue
+        m = re.match(r"^\s+(\w+):\s*(.*)$", line)
+        if m and section in out["sections"] and section != "parallels":
+            out["sections"][section][m[1]] = front_value(m[2])
+    return out
 
 
 def table_rows(text):

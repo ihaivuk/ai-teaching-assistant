@@ -91,36 +91,24 @@ def check_common(path, text, required):
 # ---------- config ----------
 def load_config():
     path = L.TEACHER   # data/config/teacher.yaml, or data/tracks/<track>/config/teacher.yaml
-    text = path.read_text(encoding="utf-8")
-    parallels, current = {}, None
-    for no, line in enumerate(text.splitlines(), 1):
+    for no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         m = re.match(r"^online_lesson_link:\s*(.*?)\s*(?:#.*)?$", line)
         if m and not re.fullmatch(r"https://\S+", m[1]):
             err(path, f"line {no}: online_lesson_link must be one https:// link (got '{m[1]}')")
-        m = re.match(r"^  (grade-\d{2}):\s*$", line)
-        if m:
-            current = m[1]
-            parallels[current] = {"classes": []}
-            continue
-        m = re.match(r"^\s+- \{(.*)\}\s*$", line)
-        if m and current:
-            rec = dict(kv.split(":", 1) for kv in m[1].split(","))
-            rec = {k.strip(): v.strip() for k, v in rec.items()}
-            rec["line"] = no
-            parallels[current]["classes"].append(rec)
+    parallels = {par: {"classes": rows} for par, rows in L.read_teacher(path)["parallels"].items()}
     seen = {}
     for par, info in parallels.items():
         for c in info["classes"]:
             name = c.get("class")
+            if not name:
+                err(path, f"line {c['line']}: class row without 'class'")
+                continue
             if name in seen:
                 err(path, f"line {c['line']}: class {name} listed twice")
             seen[name] = par
-            group = c.get("group", "null")
-            if group not in ("null", "") and not group.isdigit():
-                err(path, f"line {c['line']}: class {name}: group must be a number or null")
-            students = c.get("students", "null")
-            if students not in ("null", "") and not students.isdigit():
-                err(path, f"line {c['line']}: class {name}: students must be a number or null")
+            for key in ("group", "students"):
+                if c.get(key) is not None and not str(c[key]).isdigit():
+                    err(path, f"line {c['line']}: class {name}: {key} must be a number or null")
     return path, parallels, seen
 
 

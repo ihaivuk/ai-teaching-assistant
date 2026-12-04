@@ -41,24 +41,11 @@ OWN_PLACES = ("study_notes", "homework", "homework_file")   # published in their
 
 
 def teacher_config():
-    """(class -> {group, mriia_epy_id, mriia_class_id}, rules) from teacher.yaml: the classes of the
+    """(class -> {group, mriia_epy_id, mriia_class_id, students}, rules) from teacher.yaml: the classes of the
     current lessons (main or the ATA_TRACK track), the rules of the main file."""
-    classes, rules, in_rules = {}, {}, False
-    for line in L.TEACHER.read_text(encoding="utf-8").splitlines():
-        m = re.match(r"^\s+- \{(.*)\}\s*$", line)
-        if m:
-            rec = {k.strip(): v.strip() for k, v in (kv.split(":", 1) for kv in m[1].split(","))}
-            classes[rec.pop("class")] = {k: (None if v == "null" else v) for k, v in rec.items()}
-    for line in CONFIG.read_text(encoding="utf-8").splitlines():
-        if re.match(r"^\s+- \{(.*)\}\s*$", line):
-            continue
-        if re.match(r"^\S", line):
-            in_rules = line.startswith("rules:")
-            continue
-        m = re.match(r"^\s+(\w+):\s*(.*?)\s*(?:#.*)?$", line)
-        if in_rules and m:
-            rules[m[1]] = m[2]
-    return classes, rules
+    classes = {c: {k: v for k, v in row.items() if k not in ("class", "line")}
+               for c, row in L.read_teacher(L.TEACHER)["classes"].items()}
+    return classes, L.read_teacher(CONFIG)["sections"].get("rules", {})
 
 
 def next_lesson(cls, day):

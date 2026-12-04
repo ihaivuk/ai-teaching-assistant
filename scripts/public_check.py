@@ -26,6 +26,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import lessons as L   # read_teacher only: the paths here are given, never L.DATA
+
 REPO = Path(__file__).resolve().parent.parent
 PRIVATE = REPO / "data"  # the real data/, never ATA_DATA: tests point that at examples/data
 EXAMPLES = REPO / "examples" / "data"
@@ -34,7 +36,6 @@ OWN_FILES = ("config/teacher.yaml", "config/classroom.md", "config/journal-book.
              "config/test-salt.md", "schedule", "exceptions", "tests")
 SAME_CLASSES = 3  # this many classes with the real group and pupil count make a finding
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
-CLASS_ROW = re.compile(r"\{\s*class:\s*([^,}]+?)\s*,(.*?)\}")
 
 EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 FAKE_MARK = "public-check: fake"  # a line with this mark holds made-up values on purpose (tests of this script)
@@ -158,12 +159,9 @@ def scan(text, where, values, author=""):
 
 def class_rows(path):
     """{class: (group, students)} from a teacher.yaml; {} without the file."""
-    rows = {}
-    if path.is_file():
-        for cls, rest in CLASS_ROW.findall(path.read_text(encoding="utf-8")):
-            fields = dict((k.strip(), v.strip()) for k, _, v in (f.partition(":") for f in rest.split(",")))
-            rows[cls] = (fields.get("group", ""), fields.get("students", ""))
-    return rows
+    if not path.is_file():
+        return {}
+    return {c: (row.get("group") or "", row.get("students") or "") for c, row in L.read_teacher(path)["classes"].items()}
 
 
 def day_patterns(path):

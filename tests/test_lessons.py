@@ -321,9 +321,6 @@ class ExceptionsFile(unittest.TestCase):
         self.assertTrue(all(e["action"] in L.ACTIONS for e in fm["_exceptions"]))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class FrontValue(unittest.TestCase):
     def test_comment_after_quoted_value(self):
@@ -421,3 +418,51 @@ class ProfileSwitches(unittest.TestCase):
         with mock.patch.object(L, "profile_fields", lambda g: {"practice_max_pages": "many"}):
             self.assertEqual(L.practice_max_pages(7), 1)
 
+class TeacherFile(unittest.TestCase):
+    TEXT = (
+        "# comment\n"
+        "teacher: Name Surname   # made up\n"
+        "subject: Informatics\n"
+        "parallels:\n"
+        "  grade-05:   # five\n"
+        "    classes:\n"
+        "      - {class: 5-A, group: 1, mriia_epy_id: 10, mriia_class_id: 20, students: 14}   # a comment after the row\n"
+        "      - {class: 5-B, group: null, mriia_epy_id: null, mriia_class_id: , students: 12}\n"
+        "  grade-06:\n"
+        "    classes:\n"
+        "      - {class: 6-A, group: 2}\n"
+        "\n"
+        "rules:\n"
+        "  publish_requires_status: reviewed  # word\n"
+        "  prepare_day_before: true\n"
+    )
+
+    def read(self, text=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "teacher.yaml")
+            path.write_text(text or self.TEXT, encoding="utf-8")
+            return L.read_teacher(path)
+
+    def test_fields_parallels_classes_sections(self):
+        t = self.read()
+        self.assertEqual(t["fields"], {"teacher": "Name Surname", "subject": "Informatics"})
+        self.assertEqual(sorted(t["parallels"]), ["grade-05", "grade-06"])
+        self.assertEqual([r["class"] for r in t["parallels"]["grade-05"]], ["5-A", "5-B"])
+        self.assertEqual(t["sections"]["rules"], {"publish_requires_status": "reviewed", "prepare_day_before": "true"})
+
+    def test_comment_after_a_class_row_keeps_the_class(self):
+        row = self.read()["classes"]["5-A"]
+        self.assertEqual((row["group"], row["mriia_epy_id"], row["students"], row["line"]), ("1", "10", "14", 7))
+
+    def test_null_and_empty_are_none(self):
+        row = self.read()["classes"]["5-B"]
+        self.assertEqual((row["group"], row["mriia_epy_id"], row["mriia_class_id"]), (None, None, None))
+
+    def test_first_of_a_repeated_class_wins_and_both_rows_stay(self):
+        t = self.read(self.TEXT.replace("{class: 6-A, group: 2}", "{class: 5-A, group: 2}"))
+        self.assertEqual(t["classes"]["5-A"]["group"], "1")
+        self.assertEqual(len(t["parallels"]["grade-06"]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
