@@ -225,6 +225,15 @@ class CheckDay(Tmp):
         note.write_text("x", encoding="utf-8")
         return f
 
+    def test_study_notes_markup_levels(self):
+        path = self.build()["study_notes"]
+        path.write_text("<!-- title: T -->\n<h2>Head</h2><table><tbody><tr><td>a</td></tr></tbody></table>", encoding="utf-8")
+        r = PC.check("5-" + V, 9, self.DAY)
+        self.assertNotIn("study_notes markup", r.failed)
+        self.assertTrue(any(line.startswith("NOTE study_notes markup") and "h2" in line for line in r.lines))
+        path.write_text("<!-- title: T -->\n<div>a</div><p style=\"x\">b</p>", encoding="utf-8")
+        self.assertIn("study_notes markup", PC.check("5-" + V, 9, self.DAY).failed)
+
     def test_complete_day_passes(self):
         self.build()
         r = PC.check("5-" + V, 9, self.DAY)

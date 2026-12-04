@@ -75,7 +75,7 @@ python3 scripts/prepare_day.py copy <date>
 python3 scripts/pack_check.py <class> <lesson> <date>
 ```
 
-3. Усі FAIL виправ, потім запиши стан — лише для папок, зібраних чи оновлених у цьому запуску:
+3. Усі FAIL виправ (рядки NOTE — не помилки: лише покажи вчителю), потім запиши стан — лише для папок, зібраних чи оновлених у цьому запуску:
 
 ```bash
 python3 scripts/prepare_day.py record <class> <lesson> <date>      # checks that LibreOffice opens every document; --not-rendered to skip

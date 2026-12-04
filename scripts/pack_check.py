@@ -26,7 +26,10 @@ import lessons
 import profiles as P
 
 SOFFICE_MAC = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
-SAFE_TAGS = {"p", "h1", "h2", "h3", "h4", "h5", "ul", "ol", "li", "strong", "b", "em", "i", "u", "s", "sub", "sup", "br", "hr", "a", "table", "tbody", "tr", "td", "th"}
+# Study notes markup, the levels of skills/mriia-core/references/notes-format.md:
+# "we use" (plus thead/tbody, which HTML tools add to tables) and "allowed if needed" (a note, not a failure)
+USE_TAGS = {"p", "h3", "ul", "ol", "li", "strong", "b", "em", "i", "br", "table", "thead", "tbody", "tr", "td", "th"}
+RARE_TAGS = {"h1", "h2", "h4", "h5", "u", "s", "sub", "sup", "hr", "a", "font"}
 TEXT_LIMIT = 15000
 TITLE_LIMIT = 100                  # study notes title in Mriia
 MAX_HOMEWORK_SENTENCES = 3
@@ -45,6 +48,9 @@ class Results:
 
     def __init__(self):
         self.lines, self.failed = [], []
+
+    def note(self, text):
+        self.lines.append("NOTE " + text)
 
     def report(self, ok, name, detail=""):
         self.lines.append(("PASS " if ok else "FAIL ") + name + (f": {detail}" if detail else ""))
@@ -243,22 +249,25 @@ def homework_sentences(text):
 
 
 def notes_info(path):
-    """Study notes file: title from the first-line comment, text size, markup not allowed in Mriia."""
+    """Study notes file: title from the first-line comment, text size, markup not allowed in Mriia (bad_markup)
+    and allowed only if needed (rare_markup)."""
     html = Path(path).read_text(encoding="utf-8")
     m = re.match(r"\s*<!--\s*title:\s*(.*?)\s*-->", html)
     parser = Notes()
     parser.feed(html)
     return {"title": m[1] if m else None, "text_chars": len("".join(parser.text).strip()),
-            "html_chars": len(html), "bad_markup": sorted(parser.bad)}
+            "html_chars": len(html), "bad_markup": sorted(parser.bad), "rare_markup": sorted(parser.rare)}
 
 
 class Notes(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.bad, self.text = set(), []
+        self.bad, self.rare, self.text = set(), set(), []
 
     def handle_starttag(self, tag, attrs):
-        if tag not in SAFE_TAGS:
+        if tag in RARE_TAGS:
+            self.rare.add(tag)
+        elif tag not in USE_TAGS:
             self.bad.add(tag)
         for name, _ in attrs:
             if name in ("style", "class"):
@@ -271,6 +280,9 @@ class Notes(HTMLParser):
 def check_study_notes(r, path):
     info = notes_info(path)
     r.report(not info["bad_markup"], "study_notes markup", ", ".join(info["bad_markup"]))
+    if info["rare_markup"]:
+        r.note("study_notes markup outside the 'we use' level of notes-format.md (allowed, keep only if needed): "
+               + ", ".join(info["rare_markup"]))
     r.report(info["text_chars"] <= TEXT_LIMIT, "study_notes length", f"{info['text_chars']} / {TEXT_LIMIT}")
     title = info["title"] or ""
     r.report(0 < len(title) <= TITLE_LIMIT, "study_notes title", f"{len(title)} / {TITLE_LIMIT}" if title else "no <!-- title: ... --> line")
