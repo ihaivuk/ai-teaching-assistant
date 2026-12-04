@@ -1,4 +1,5 @@
 """Tests for scripts/pack_check.py checks, on small documents built in the test."""
+import os
 import sys
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
+import lessons as L  # noqa: E402
 import pack_check as PC  # noqa: E402
 import profiles as P  # noqa: E402
 
@@ -182,6 +184,92 @@ class Notes(Tmp):
         self.assertEqual(PC.notes_info(path)["title"], "Short")
         path.write_text("<p>no title</p>", encoding="utf-8")
         self.assertIsNone(PC.notes_info(path)["title"])
+
+
+LESSON = "---\ngrade: 5\nlesson: 9\ntopic: \"Topic\"\nstatus: draft\nrevision: 1\n---\n\n# Lesson 9\n"
+
+
+class CheckDay(Tmp):
+    """check() on a whole day folder: lesson 9 of 5-V on 05.11.2026 in a temporary root folder."""
+    DAY = "2026-11-05"
+
+    def setUp(self):
+        super().setUp()
+        Path(self.dir, "exceptions").mkdir()
+        self.patches = [mock.patch.dict(os.environ, {"ATA_LIB": str(self.dir)}),
+                        mock.patch.object(L, "EXCEPTIONS", Path(self.dir, "exceptions")),
+                        mock.patch.object(PC, "pdf_pages", return_value=1)]   # no LibreOffice in tests
+        for x in self.patches:
+            x.start()
+        self.addCleanup(lambda: [x.stop() for x in reversed(self.patches)])
+        self.entry = next(e for e in P.paths("5-" + V, 9, "2026-27-s1")["days"] if e["date"] == self.DAY)
+        lesson = Path(self.entry["base_files"]["lesson"])
+        lesson.parent.mkdir(parents=True)
+        lesson.write_text(LESSON, encoding="utf-8")
+
+    def build(self):
+        f = {a: Path(v) for a, v in self.entry["files"].items()}
+        for path in f.values():
+            path.parent.mkdir(parents=True, exist_ok=True)
+        docx(f["teacher_note"], para("Plan of the lesson"))
+        pptx(f["presentation"], ["Start", "Middle", "End"])
+        pptx(f["flashcards"], ["Question", "Answer"])
+        docx(f["print_cards"], table([["Question", "Answer"]]))
+        docx(f["presenter_notes"], table([["Slide", "Text"], ["1", "a"], ["2", "b"], ["3", "c"]]))
+        docx(f["lesson_plan"], para("Lesson plan"))
+        f["study_notes"].write_text("<!-- title: Short title -->\n<p>Some text</p>", encoding="utf-8")
+        docx(f["practice"], para("Do the task step by step"))
+        f["homework"].write_text("Read the text and answer the questions.", encoding="utf-8")
+        note = Path(self.entry["day_files"]["day_note"])
+        note.parent.mkdir(parents=True, exist_ok=True)
+        note.write_text("x", encoding="utf-8")
+        return f
+
+    def test_complete_day_passes(self):
+        self.build()
+        r = PC.check("5-" + V, 9, self.DAY)
+        self.assertEqual(r.failed, [], r.lines)
+        self.assertTrue(any(line.startswith("PASS presentation exists") for line in r.lines))
+
+    def test_missing_artifact_fails(self):
+        self.build()["homework"].unlink()
+        self.assertIn("homework exists", PC.check("5-" + V, 9, self.DAY).failed)
+
+    def test_date_in_a_footer_is_found(self):
+        practice = self.build()["practice"]
+        with zipfile.ZipFile(practice, "a") as z:
+            z.writestr("word/footer1.xml", "<w:ftr><w:p><w:r><w:t>05.11.2026</w:t></w:r></w:p></w:ftr>")
+        self.assertIn("practice has no class names or dates", PC.check("5-" + V, 9, self.DAY).failed)
+
+    def test_page_count_unknown_is_skipped_not_failed(self):
+        self.build()
+        with mock.patch.object(PC, "pdf_pages", return_value=None):
+            r = PC.check("5-" + V, 9, self.DAY)
+        self.assertEqual(r.failed, [])
+        self.assertTrue(any(line.startswith("SKIP practice page count") for line in r.lines))
+
+    def test_no_day_folder_is_reported(self):
+        with self.assertRaises(SystemExit) as e:
+            PC.check("5-" + V, 9, self.DAY)
+        self.assertIn("No day folder yet", str(e.exception))
+
+
+class PageCount(unittest.TestCase):
+    def test_slow_libreoffice_gives_no_count(self):
+        with mock.patch.object(PC.shutil, "which", return_value="/bin/x"), \
+                mock.patch.object(PC.subprocess, "run", side_effect=PC.subprocess.TimeoutExpired("soffice", 1)), \
+                tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "a.docx")
+            path.write_bytes(b"x")
+            self.assertIsNone(PC.pdf_pages(path))
+
+    def test_render_timeout_counts_as_not_rendered(self):
+        with mock.patch.object(PC.shutil, "which", return_value="/bin/x"), \
+                mock.patch.object(PC.subprocess, "run", side_effect=PC.subprocess.TimeoutExpired("soffice", 1)), \
+                tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "a.docx")
+            path.write_bytes(b"x")
+            self.assertEqual(PC.render_problems([path]), ["a.docx"])
 
 
 if __name__ == "__main__":

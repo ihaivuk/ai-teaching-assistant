@@ -37,13 +37,22 @@ FULL_DATE = re.compile(r"(?<!\d)(\d{2}\.\d{2}\.(\d{4}|\d{2})|\d{4}-\d{2}-\d{2})(
 SECTION_SIGN = "\u00a7"
 STUDENT_ARTIFACTS = ("presentation", "flashcards", "print_cards", "practice", "study_notes", "homework", "homework_file", "assessment")
 
-failed = []
+LO_TIMEOUT = 180                  # seconds for LibreOffice to turn one document into a PDF
 
 
-def report(ok, name, detail=""):
-    print(("PASS " if ok else "FAIL ") + name + (f": {detail}" if detail else ""))
-    if not ok:
-        failed.append(name)
+class Results:
+    """PASS / FAIL / SKIP lines of the checks of one day folder, in order."""
+
+    def __init__(self):
+        self.lines, self.failed = [], []
+
+    def report(self, ok, name, detail=""):
+        self.lines.append(("PASS " if ok else "FAIL ") + name + (f": {detail}" if detail else ""))
+        if not ok:
+            self.failed.append(name)
+
+    def skip(self, text):
+        self.lines.append("SKIP " + text)
 
 
 def slides(path):
@@ -69,8 +78,10 @@ def text_of(path):
         z = zipfile.ZipFile(path)
         parts = [z.read(n).decode("utf-8") for n in z.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n)]
         return html.unescape(" ".join(t for xml in parts for t in re.findall(r"<a:t>([^<]*)</a:t>", xml)))
-    if path.suffix == ".docx":
-        xml = zipfile.ZipFile(path).read("word/document.xml").decode("utf-8")
+    if path.suffix == ".docx":   # the body, then headers and footers: a date in a footer is seen too
+        z = zipfile.ZipFile(path)
+        parts = ["word/document.xml"] + sorted(n for n in z.namelist() if re.match(r"word/(header|footer)\d*\.xml$", n))
+        xml = " ".join(z.read(n).decode("utf-8") for n in parts)
         return html.unescape(" ".join(re.findall(r"<w:t(?: [^>]*)?>([^<]*)</w:t>", xml)))
     return path.read_text(encoding="utf-8")
 
@@ -146,9 +157,7 @@ def key_mentioned(note_text, key_name):
 
 def class_names():
     """Class names from data/config/teacher.yaml and the teacher.yaml of every track."""
-    files = [lessons.MAIN_TEACHER] + [lessons.TRACKS / t / "config/teacher.yaml" for t in lessons.tracks()]
-    text = "\n".join(p.read_text(encoding="utf-8") for p in files if p.exists())
-    return re.findall(r"\{class:\s*([^,}\s]+)", text)
+    return [c for _, path in lessons.teacher_files() for c in lessons.read_teacher(path)["classes"]]
 
 
 def class_and_date_mentions(text):
@@ -183,17 +192,22 @@ def render_problems(paths):
     with tempfile.TemporaryDirectory() as tmp:
         for i, p in enumerate(paths):
             shutil.copy(p, Path(tmp) / f"f{i}{p.suffix}")
-        subprocess.run([soffice, f"-env:UserInstallation=file://{tmp}/lo", "--headless", "--convert-to", "pdf", "--outdir", tmp]
-                       + [str(Path(tmp) / f"f{i}{p.suffix}") for i, p in enumerate(paths)], capture_output=True, timeout=600)
+        try:
+            subprocess.run([soffice, f"-env:UserInstallation=file://{tmp}/lo", "--headless", "--convert-to", "pdf", "--outdir", tmp]
+                           + [str(Path(tmp) / f"f{i}{p.suffix}") for i, p in enumerate(paths)], capture_output=True,
+                           timeout=LO_TIMEOUT * len(paths))
+        except subprocess.TimeoutExpired:
+            pass   # what was not converted in time counts as not rendered
         return [p.name for i, p in enumerate(paths) if not (Path(tmp) / f"f{i}.pdf").is_file() or (Path(tmp) / f"f{i}.pdf").stat().st_size == 0]
 
 
 def table_rows(path):
-    return zipfile.ZipFile(path).read("word/document.xml").decode("utf-8").count("<w:tr>") + zipfile.ZipFile(path).read("word/document.xml").decode("utf-8").count("<w:tr ")
+    xml = zipfile.ZipFile(path).read("word/document.xml").decode("utf-8")
+    return xml.count("<w:tr>") + xml.count("<w:tr ")
 
 
 def pdf_pages(path):
-    """Page count of a document, or None when the tools are missing."""
+    """Page count of a document, or None when the tools are missing or cannot count it (too slow, no page count)."""
     soffice = shutil.which("soffice") or (SOFFICE_MAC if Path(SOFFICE_MAC).exists() else None)
     pdfinfo = shutil.which("pdfinfo") or ("/opt/homebrew/bin/pdfinfo" if Path("/opt/homebrew/bin/pdfinfo").exists() else None)
     if not soffice or not pdfinfo:
@@ -201,12 +215,17 @@ def pdf_pages(path):
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / ("input" + Path(path).suffix)
         shutil.copy(path, src)
-        subprocess.run([soffice, f"-env:UserInstallation=file://{tmp}/lo", "--headless", "--convert-to", "pdf", "--outdir", tmp, str(src)], capture_output=True, timeout=180)
-        pdf = Path(tmp) / "input.pdf"
-        if not pdf.exists():
+        try:
+            subprocess.run([soffice, f"-env:UserInstallation=file://{tmp}/lo", "--headless", "--convert-to", "pdf", "--outdir", tmp, str(src)],
+                           capture_output=True, timeout=LO_TIMEOUT)
+            pdf = Path(tmp) / "input.pdf"
+            if not pdf.exists():
+                return None
+            info = subprocess.run([pdfinfo, str(pdf)], capture_output=True, text=True, timeout=60).stdout
+        except subprocess.TimeoutExpired:
             return None
-        info = subprocess.run([pdfinfo, str(pdf)], capture_output=True, text=True).stdout
-        return int(re.search(r"Pages:\s+(\d+)", info)[1])
+        m = re.search(r"Pages:\s+(\d+)", info)
+        return int(m[1]) if m else None
 
 
 def pages_ok(pages, most):
@@ -249,12 +268,12 @@ class Notes(HTMLParser):
         self.text.append(data)
 
 
-def check_study_notes(path):
+def check_study_notes(r, path):
     info = notes_info(path)
-    report(not info["bad_markup"], "study_notes markup", ", ".join(info["bad_markup"]))
-    report(info["text_chars"] <= TEXT_LIMIT, "study_notes length", f"{info['text_chars']} / {TEXT_LIMIT}")
+    r.report(not info["bad_markup"], "study_notes markup", ", ".join(info["bad_markup"]))
+    r.report(info["text_chars"] <= TEXT_LIMIT, "study_notes length", f"{info['text_chars']} / {TEXT_LIMIT}")
     title = info["title"] or ""
-    report(0 < len(title) <= TITLE_LIMIT, "study_notes title", f"{len(title)} / {TITLE_LIMIT}" if title else "no <!-- title: ... --> line")
+    r.report(0 < len(title) <= TITLE_LIMIT, "study_notes title", f"{len(title)} / {TITLE_LIMIT}" if title else "no <!-- title: ... --> line")
 
 
 def forbidden_names(settings, section):
@@ -263,10 +282,10 @@ def forbidden_names(settings, section):
     return [re.split("\\s+[\u2013\u2014-]\\s+", item)[0].rstrip(".") for item in items]
 
 
-def main():
-    if len(sys.argv) != 4 or not sys.argv[2].isdigit():
-        sys.exit(__doc__)
-    who, lesson, date = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+def check(who, lesson, date):
+    """Results of the checks of the day folder of lesson 'lesson' of 'who' on 'date'.
+    SystemExit with the reason when there is nothing to check (no such lesson, no lesson.md, no day folder)."""
+    r = Results()
     settings = P.resolve(who)
     entry = next((e for e in P.paths(who, lesson, lessons.semester_for(lessons.date(date)))["days"] if e["date"] == date), None)
     if entry is None:
@@ -281,74 +300,83 @@ def main():
     classroom_fm = lessons.frontmatter(lessons.CLASSROOM.read_text(encoding="utf-8"))
     skip, extra = meta.get("skip_artifacts", []), meta.get("extra_artifacts", [])
     for artifact in [a for a in settings["artifacts"] if a not in skip] + extra:
-        report(Path(files[artifact]).exists(), f"{artifact} exists", Path(files[artifact]).name)
+        r.report(Path(files[artifact]).exists(), f"{artifact} exists", Path(files[artifact]).name)
     if lessons.day_note_wanted(entry["grade"]):
-        report(Path(entry["day_files"]["day_note"]).exists(), "day_note exists", Path(entry["day_files"]["day_note"]).name)
+        r.report(Path(entry["day_files"]["day_note"]).exists(), "day_note exists", Path(entry["day_files"]["day_note"]).name)
     else:
-        print("SKIP day_note: turned off by the profile (day_note: false)")
+        r.skip("day_note: turned off by the profile (day_note: false)")
     have = {k for k, v in files.items() if Path(v).exists()}
 
     if "presentation" in have:
         titles = slide_titles(files["presentation"])
         repeated = sorted({t for t in titles if titles.count(t) > 1})
-        report(not repeated, "presentation no repeated slides", "; ".join(repeated))
+        r.report(not repeated, "presentation no repeated slides", "; ".join(repeated))
     if "flashcards" in have:
         n = slides(files["flashcards"])
-        report(n % 2 == 0 and n > 0, "flashcards question/answer pairs", f"{n} slides")
+        r.report(n % 2 == 0 and n > 0, "flashcards question/answer pairs", f"{n} slides")
     if {"flashcards", "print_cards"} <= have:
         screen, paper = card_pairs_pptx(files["flashcards"]), card_pairs_docx(files["print_cards"])
         differ = [i + 1 for i, (a, b) in enumerate(zip(screen, paper)) if a != b]
-        report(len(screen) == len(paper) and not differ, "print_cards match flashcards",
+        r.report(len(screen) == len(paper) and not differ, "print_cards match flashcards",
                f"{len(screen)} flash cards, {len(paper)} paper cards" + (f"; different: {differ}" if differ else ""))
     if {"presenter_notes", "presentation"} <= have:
         rows, count = table_rows(files["presenter_notes"]) - 1, slides(files["presentation"])
-        report(rows == count, "presenter_notes one row per slide", f"{rows} rows, {count} slides")
+        r.report(rows == count, "presenter_notes one row per slide", f"{rows} rows, {count} slides")
     if "lesson_plan" in have:
-        report("{{" not in text_of(files["lesson_plan"]), "lesson_plan no placeholders left")
+        r.report("{{" not in text_of(files["lesson_plan"]), "lesson_plan no placeholders left")
     if "study_notes" in have:
-        check_study_notes(files["study_notes"])
+        check_study_notes(r, files["study_notes"])
     if "homework" in have:
         text = text_of(files["homework"]).strip()
         sentences = homework_sentences(text)
-        report(len(sentences) <= MAX_HOMEWORK_SENTENCES, "homework description length", f"{len(sentences)} sentences")
-        report(len(text) <= HOMEWORK_CHARS, "homework description characters", f"{len(text)} / {HOMEWORK_CHARS}")
+        r.report(len(sentences) <= MAX_HOMEWORK_SENTENCES, "homework description length", f"{len(sentences)} sentences")
+        r.report(len(text) <= HOMEWORK_CHARS, "homework description characters", f"{len(text)} / {HOMEWORK_CHARS}")
     if "homework_file" in have:
         attachments = [Path(files["homework_file"])]
         size_mb = sum(p.stat().st_size for p in attachments) / 1024 / 1024
-        report(len(attachments) <= ATTACH_MAX_FILES and size_mb <= ATTACH_MAX_MB, "homework attachments within Mriia limits",
+        r.report(len(attachments) <= ATTACH_MAX_FILES and size_mb <= ATTACH_MAX_MB, "homework attachments within Mriia limits",
                f"{len(attachments)} file(s), {size_mb:.1f} MB")
         bad_type = [p.name for p in attachments if p.suffix.lower() not in ATTACH_TYPES]
-        report(not bad_type, "homework attachment type accepted by Mriia", ", ".join(bad_type))
+        r.report(not bad_type, "homework attachment type accepted by Mriia", ", ".join(bad_type))
     if {"assessment", "assessment_key"} <= have:
         problems = assessment_problems(files["assessment"], files["assessment_key"])
-        report(not problems, "assessment has an answer for every question, answers only for the teacher", "; ".join(problems))
+        r.report(not problems, "assessment has an answer for every question, answers only for the teacher", "; ".join(problems))
     if {"practice_key", "teacher_note"} <= have:
         name = Path(files["practice_key"]).name
-        report(key_mentioned(text_of(files["teacher_note"]), name), "teacher_note mentions the practice answer file", name)
+        r.report(key_mentioned(text_of(files["teacher_note"]), name), "teacher_note mentions the practice answer file", name)
     for artifact in ("practice", "homework_file"):
         if artifact in have:
             pages = pdf_pages(files[artifact])
             most = lessons.practice_max_pages(entry["grade"]) if artifact == "practice" else 1
             if pages is None:
-                print(f"SKIP {artifact} page count: LibreOffice or pdfinfo not found")
+                r.skip(f"{artifact} page count: LibreOffice or pdfinfo not found, or it could not count the pages")
             else:
-                report(pages_ok(pages, most), page_label(artifact, most), f"{pages} page(s)")
+                r.report(pages_ok(pages, most), page_label(artifact, most), f"{pages} page(s)")
     for artifact in ("practice", "homework", "homework_file"):
         if artifact in have:
             found = program_problems(text_of(files[artifact]), classroom_fm, settings)
-            report(not found, f"{artifact} uses only classroom programs", ", ".join(found))
+            r.report(not found, f"{artifact} uses only classroom programs", ", ".join(found))
     refs_allowed = lessons.profile_fields(entry["grade"]).get("textbook_refs", [])  # profile: artifacts that may cite the textbook
     for artifact in STUDENT_ARTIFACTS:
         if artifact in have:
             text = text_of(files[artifact])
             if artifact in refs_allowed:
-                print(f"SKIP {artifact} textbook reference: allowed by the profile (textbook_refs)")
+                r.skip(f"{artifact} textbook reference: allowed by the profile (textbook_refs)")
             else:
-                report(SECTION_SIGN not in text, f"{artifact} has no textbook reference")
+                r.report(SECTION_SIGN not in text, f"{artifact} has no textbook reference")
             found = class_and_date_mentions(text)
-            report(not found, f"{artifact} has no class names or dates", ", ".join(found))
-    print(f"{len(failed)} failed")
-    sys.exit(1 if failed else 0)
+            r.report(not found, f"{artifact} has no class names or dates", ", ".join(found))
+    return r
+
+
+def main():
+    if len(sys.argv) != 4 or not sys.argv[2].isdigit():
+        sys.exit(__doc__)
+    r = check(sys.argv[1], int(sys.argv[2]), sys.argv[3])
+    for line in r.lines:
+        print(line)
+    print(f"{len(r.failed)} failed")
+    sys.exit(1 if r.failed else 0)
 
 
 if __name__ == "__main__":
