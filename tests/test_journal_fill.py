@@ -388,6 +388,25 @@ class Verify(Base):
         g, a = self.after(extra=[(2, 2, None, "")])  # an old score disappeared
         self.assertEqual(len(J.verify(self.pl, g, a)), 1)
 
+    def test_stopped_lists_what_was_not_entered(self):
+        g, a = self.after(extra=[(2, 0, None, "")])  # the grade of pupil 2 was not entered
+        self.assertEqual(len(J.verify(self.pl, g, a)), 1)
+        found = J.verify(self.pl, g, a, stopped=True)
+        self.assertEqual([(p["pupil_id"], p.get("not_entered")) for p in found], [(2, True)])
+
+    def test_stopped_still_finds_a_wrong_cell(self):
+        g, a = self.after(extra=[(2, 0, "8", "")])  # entered, but not the planned value
+        self.assertEqual([p.get("not_entered") for p in J.verify(self.pl, g, a, stopped=True)], [None])
+        g, a = self.after(extra=[(2, 1, "9", "")])  # digits in a cell that was not planned
+        self.assertEqual([p.get("not_entered") for p in J.verify(self.pl, g, a, stopped=True)], [None])
+
+    def test_stopped_absence_not_entered(self):
+        g, _ = self.after()
+        a = attendance(g, absent=set())  # the absence did not reach the attendance page
+        found = J.verify(self.pl, g, a, stopped=True)
+        self.assertTrue(found)
+        self.assertTrue(all(p.get("not_entered") for p in found if p.get("attendance")))
+
 
 class SourceFormat(unittest.TestCase):
     def setUp(self):
@@ -461,6 +480,7 @@ class Cli(Base):
         (d / "g3.json").write_text(json.dumps(grades([(2, M2, [])])), encoding="utf-8")
         self.assertEqual(J.main(["plan", str(d / "s.json"), str(d / "g3.json"), "--today", "2026-09-20"]), 0)  # pupil missing: his marks wait
         self.assertEqual(J.main(["verify", str(d / "p.json"), str(d / "g.json")]), 3)  # the grade is not in Mriia yet
+        self.assertEqual(J.main(["verify", str(d / "p.json"), str(d / "g.json"), "--stopped"]), 0)  # stopped before it: not entered
 
 
 class Dates(unittest.TestCase):

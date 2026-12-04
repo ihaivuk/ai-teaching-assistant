@@ -16,8 +16,10 @@ Usage:
       thematic grades only (dates of thematic columns of the table, skill mriia-thematic-fill): into the thematic column
       of the lesson; lessons without it are listed in columns_to_add (with the semester to count it in), their grades
       have score_group null until the column is created and the plan is built again.
-  python3 scripts/journal_fill.py verify <plan.json> <grades-after.json> [<attendance-after.json>] [--json]
+  python3 scripts/journal_fill.py verify <plan.json> <grades-after.json> [<attendance-after.json>] [--stopped] [--json]
       after writing: Mriia = before + planned additions, nothing else; exit code 3 on any difference.
+      --stopped: writing stopped before the end; a planned addition still missing is listed as not entered
+      (not a difference), anything else that differs is.
 
 grades.json / attendance.json: the result of skills/mriia-journal-fill/scripts/collect.js on the grades and
 attendance pages of the class journal. Pupils' names stay in these files and in the conversation:
@@ -559,15 +561,19 @@ def grade_state(grades):
     return state
 
 
-def verify(pl, after_grades, after_attendance=None):
-    """Differences between Mriia after writing and (before + planned additions)."""
+def verify(pl, after_grades, after_attendance=None, stopped=False):
+    """Differences between Mriia after writing and (before + planned additions).
+
+    stopped: writing stopped before the end. A cell of a planned addition that still shows its state from
+    before is returned with not_entered: True; every other difference stays a problem."""
     check_page(after_grades, "grades")
     pending = [a for a in pl["add"] if a["kind"] == "grade" and a.get("score_group") is None]
     if pending:
         return [{"pupil_id": a["pupil_id"], "lesson": a["lesson"], "score_group": None, "expected": "a plan built after the column was created",
                  "found": "no column in the plan"} for a in pending]
     before = pl["before"]["grades"]
-    want = grade_state(before)
+    was = grade_state(before)
+    want = dict(was)
     for a in pl["add"]:
         if a["kind"] == "grade":
             key = (a["pupil_id"], a["lesson"], a["score_group"])
@@ -582,7 +588,10 @@ def verify(pl, after_grades, after_attendance=None):
     for key in sorted(set(want) | set(have)):
         w, h = want.get(key, (None, False)), have.get(key, (None, False))
         if w != h:
-            problems.append({"pupil_id": key[0], "lesson": key[1], "score_group": key[2], "expected": list(w), "found": list(h)})
+            item = {"pupil_id": key[0], "lesson": key[1], "score_group": key[2], "expected": list(w), "found": list(h)}
+            if stopped and h == was.get(key, (None, False)):
+                item["not_entered"] = True
+            problems.append(item)
     if after_attendance is not None and pl["before"].get("attendance") is not None:
         check_page(after_attendance, "attendance")
         b_abs, _ = absences(pl["before"]["attendance"])
@@ -591,8 +600,11 @@ def verify(pl, after_grades, after_attendance=None):
         for key in sorted(set(b_abs) | set(a_abs) | planned):
             expected = key in b_abs or key in planned
             if expected != (key in a_abs) or (key in b_abs and b_abs[key] != a_abs.get(key)):
-                problems.append({"pupil_id": key[0], "lesson": key[1], "attendance": True,
-                                 "expected": b_abs.get(key, "absent" if key in planned else None), "found": a_abs.get(key)})
+                item = {"pupil_id": key[0], "lesson": key[1], "attendance": True,
+                        "expected": b_abs.get(key, "absent" if key in planned else None), "found": a_abs.get(key)}
+                if stopped and key in planned and key not in b_abs and key not in a_abs:
+                    item["not_entered"] = True
+                problems.append(item)
     return problems
 
 
@@ -654,8 +666,8 @@ def text_plan(pl):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    as_json, thematic = "--json" in argv, "--thematic" in argv
-    argv = [a for a in argv if a not in ("--json", "--thematic")]
+    as_json, thematic, stopped = "--json" in argv, "--thematic" in argv, "--stopped" in argv
+    argv = [a for a in argv if a not in ("--json", "--thematic", "--stopped")]
     out_path, argv = L.take_option(argv, "--out")
     start, argv = L.take_option(argv, "--from")
     end, argv = L.take_option(argv, "--to")
@@ -690,13 +702,20 @@ def main(argv=None):
         print(json.dumps(shown, ensure_ascii=False, indent=1) if as_json else text_plan(pl))
         return 0 if pl["ok"] else 2
     if cmd == "verify" and len(args) in (2, 3):
-        problems = verify(load_json(args[0]), load_json(args[1]), load_json(args[2]) if len(args) == 3 else None)
+        found = verify(load_json(args[0]), load_json(args[1]), load_json(args[2]) if len(args) == 3 else None, stopped)
+        problems = [p for p in found if not p.get("not_entered")]
+        missing = [p for p in found if p.get("not_entered")]
         if as_json:
-            print(json.dumps({"ok": not problems, "problems": problems}, ensure_ascii=False, indent=1))
+            print(json.dumps({"ok": not problems, "problems": problems, "not_entered": missing}, ensure_ascii=False, indent=1))
         else:
-            print("ok: Mriia = before + planned additions" if not problems else f"{len(problems)} difference(s):")
+            done = "planned additions" if not stopped else "the planned additions entered so far"
+            print(f"ok: Mriia = before + {done}" if not problems else f"{len(problems)} difference(s):")
             for p in problems:
                 print(f"  pupil {p['pupil_id']} lesson {p['lesson']}{' attendance' if p.get('attendance') else ''}: expected {p['expected']}, found {p['found']}")
+            if missing:
+                print(f"not entered (writing stopped): {len(missing)}")
+                for p in missing:
+                    print(f"  pupil {p['pupil_id']} lesson {p['lesson']}{' attendance' if p.get('attendance') else ''}: planned {p['expected']}")
         return 0 if not problems else 3
     print(__doc__)
     return 1
