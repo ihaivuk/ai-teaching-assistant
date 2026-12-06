@@ -505,6 +505,66 @@ class Dates(unittest.TestCase):
             J.plan({}, {}, None, "2026-11-5", None, "2026-12-04")
 
 
+def split_book(path, rows):
+    """The layout of Mriia: 04.09, 11.09 (lesson) + 11.09 (thematic column right of it), 18.09."""
+    from openpyxl.styles import PatternFill
+    book(path, rows=rows, dates=[datetime(2026, 9, 4), datetime(2026, 9, 11), datetime(2026, 9, 11), datetime(2026, 9, 18)],
+         extra=lambda ws: setattr(ws.cell(2, 5), "fill", PatternFill("solid", fgColor=FMT["thematic_fill"])))
+
+
+class SplitThematicColumn(Base):
+    """A thematic date with its own lesson column and a separate thematic column next to it."""
+
+    def test_source_keeps_lesson_and_thematic_marks_apart(self):
+        split_book(self.xlsx, [(P1, [10, 7, 9, None]), (P2, [None, ABS, None, 8]), (P3, [None, None, ABS, None])])
+        src = J.read_source(self.xlsx, CLS, FMT)
+        self.assertEqual(src["errors"], [])
+        self.assertEqual([(d["date"], d["thematic"]) for d in src["dates"]],
+                         [("2026-09-04", False), ("2026-09-11", False), ("2026-09-11", True), ("2026-09-18", False)])
+        p1, p2, p3 = src["students"]
+        self.assertEqual((p1["values"]["2026-09-11"]["value"], p1["thematic"]["2026-09-11"]["value"]), ("7", "9"))
+        self.assertEqual((p2["values"]["2026-09-11"]["kind"], p2["thematic"]), ("absent", {}))
+        # an absence in the thematic column is an absence of the lesson
+        self.assertEqual((p3["values"]["2026-09-11"]["kind"], p3["values"]["2026-09-11"]["cell"]), ("absent", "E5"))
+
+    def test_absence_in_thematic_column_with_grade_of_lesson_is_invalid(self):
+        split_book(self.xlsx, [(P1, [None, 7, ABS, None])])
+        src = J.read_source(self.xlsx, CLS, FMT)
+        self.assertEqual([(i["cell"], i["problem"]) for i in src["invalid"]], [("E3", "absent_and_grade")])
+        self.assertEqual(src["students"][0]["values"]["2026-09-11"]["value"], "7")
+
+    def test_two_lesson_columns_of_one_date_are_an_error(self):
+        book(self.xlsx, rows=[(P1, [10, 9, 8])], dates=[datetime(2026, 9, 4), datetime(2026, 9, 4), datetime(2026, 9, 11)])
+        src = J.read_source(self.xlsx, CLS, FMT)
+        self.assertEqual([(e["cell"], e["problem"]) for e in src["errors"]], [("D2", "date_twice")])
+
+    def test_current_plan_enters_the_lesson_grade_and_reports_the_thematic_one(self):
+        split_book(self.xlsx, [(P1, [10, 7, 9, None]), (P2, [None, ABS, None, None])])
+        src = J.read_source(self.xlsx, CLS, FMT)
+        pl = J.plan(src, grades([(1, M1, []), (2, M2, [])]), None, None, None, "2026-09-20", FMT, [SHORT])
+        self.assertEqual([(a["pupil_id"], a["date"], a["kind"], a["value"], a["cell"]) for a in pl["add"]],
+                         [(1, "2026-09-04", "grade", "10", "C3"), (1, "2026-09-11", "grade", "7", "D3"), (2, "2026-09-11", "absent", ABS, "D4")])
+        self.assertEqual([(x["pupil_id"], x["table"], x["cell"]) for x in pl["thematic"]], [(1, "9", "E3")])
+
+    def test_thematic_plan_takes_the_thematic_column_only(self):
+        split_book(self.xlsx, [(P1, [10, 7, 9, None]), (P2, [None, ABS, None, None])])
+        src = J.read_source(self.xlsx, CLS, FMT)
+        pl = J.plan(src, grades([(1, M1, []), (2, M2, [])]), None, None, None, "2026-09-20", FMT, [SHORT], thematic=THEMATIC)
+        self.assertEqual([(a["pupil_id"], a["date"], a["value"], a["cell"], a.get("needs_column")) for a in pl["add"]],
+                         [(1, "2026-09-11", "9", "E3", True)])
+        self.assertEqual([c["date"] for c in pl["columns_to_add"]], ["2026-09-11"])
+
+    def test_missing_pupil_marks_tell_thematic_ones(self):
+        split_book(self.xlsx, [(P1, [10, 7, 9, None]), (P2, [None, None, None, None])])
+        src = J.read_source(self.xlsx, CLS, FMT)
+        g = grades([(2, M2, [])])
+        pl = J.plan(src, g, None, None, None, "2026-09-20", FMT, [SHORT])
+        tpl = J.plan(src, g, None, None, None, "2026-09-20", FMT, [SHORT], thematic=THEMATIC)
+        self.assertEqual([(m["date"], m["value"], m["thematic"]) for m in pl["missing_pupils"][0]["marks"]],
+                         [("2026-09-04", "10", False), ("2026-09-11", "7", False), ("2026-09-11", "9", True)])
+        self.assertEqual([(m["date"], m["value"]) for m in tpl["missing_pupils"][0]["marks"]], [("2026-09-11", "9")])
+
+
 THEMATIC = {"option": ["Opt", "Opt2"], "columns": ["T"], "include": ["S1 | S1b", "S2"]}
 
 

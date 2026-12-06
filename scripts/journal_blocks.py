@@ -90,7 +90,7 @@ def table_values(source, today, kinds=("grade", "absent"), dates=None):
     for s in source["students"]:
         if s["family"]:
             continue
-        for d, v in s["values"].items():
+        for d, v in list(s["values"].items()) + list(s.get("thematic", {}).items()):
             if d <= today and v["kind"] in n and (dates is None or d in dates):
                 n[v["kind"]] += 1
     return n
@@ -184,7 +184,8 @@ def fill_block(b, source, grades, rep, date_shown, today, denied, fmt):
                                                          reason=reason(b, c["reason"], mriia=c.get("mriia")))))
         for s in p["skipped"]:
             if "sheet" in s:
-                v = next((x["values"].get(s["date"], {}).get("value") for x in source["students"] if x["name"] == s["sheet"]), "")
+                key = "thematic" if p is tpl else "values"
+                v = next((x.get(key, {}).get(s["date"], {}).get("value") for x in source["students"] if x["name"] == s["sheet"]), "")
                 items.append((s["date"], s["sheet"], b.text("fill_item", date=ddmm(s["date"]), name=s["sheet"], value=v, reason=reason(b, s["reason"]))))
                 continue
             if s["reason"] == "no_new_grades":

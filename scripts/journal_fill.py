@@ -208,7 +208,9 @@ def read_source(path, cls, fmt=None):
     ws = sheets[0]
     num_c, name_c, first_c = col_index(fmt["number_col"]), col_index(fmt["name_col"]), col_index(fmt["first_value_col"])
     out = {"class": cls, "sheet": ws.title, "dates": [], "students": [], "invalid": [], "notes": [], "skipped_marks": 0, "errors": []}
-    cols = {}
+    # a date has one lesson column and may have one thematic column next to it (as "P" and "T.Z." in Mriia);
+    # an older layout has the thematic column only: its grades are thematic, its absences are of the lesson
+    cols, kinds = {}, {}
     for c in range(first_c, ws.max_column + 1):
         raw = ws.cell(fmt["date_row"], c).value
         if raw is None:
@@ -217,10 +219,6 @@ def read_source(path, cls, fmt=None):
         if d is None:
             out["errors"].append({"cell": cell_name(fmt["date_row"], c), "problem": "date_not_a_date", "raw": str(raw)})
             continue
-        if d.isoformat() in cols.values():
-            out["errors"].append({"cell": cell_name(fmt["date_row"], c), "problem": "date_twice", "raw": d.isoformat()})
-            continue
-        cols[c] = d.isoformat()
         head = ws.cell(fmt["date_row"], c)
         fill = str(getattr(head.fill.fgColor, "rgb", "") or "") if head.fill is not None and head.fill.fill_type == "solid" else ""
         note = head.comment.text.strip() if head.comment is not None else ""
@@ -228,6 +226,11 @@ def read_source(path, cls, fmt=None):
         by_fill = bool(fill and fmt.get("thematic_fill")) and fill.upper() == str(fmt["thematic_fill"]).upper()
         by_note = bool(fmt.get("thematic_note")) and note.startswith(fmt["thematic_note"])
         thematic = by_fill or by_note
+        if (d.isoformat(), thematic) in kinds.values():
+            out["errors"].append({"cell": cell_name(fmt["date_row"], c), "problem": "date_twice", "raw": d.isoformat()})
+            continue
+        cols[c] = d.isoformat()
+        kinds[c] = (d.isoformat(), thematic)
         out["dates"].append({"col": cell_name(fmt["date_row"], c)[:-len(str(fmt["date_row"]))], "date": d.isoformat(), "thematic": thematic})
     marker = norm_text(fmt["end_marker"])
     for r in range(fmt["first_row"], ws.max_row + 1):
@@ -242,7 +245,8 @@ def read_source(path, cls, fmt=None):
         fill = ws.cell(r, name_c).fill
         rgb = str(getattr(fill.fgColor, "rgb", "") or "") if fill is not None and fill.fill_type == "solid" else ""
         student = {"row": r, "name": " ".join(re.sub(r"\([^)]*\)", " ", str(name)).split()),
-                   "family": rgb.upper() == str(fmt["family_fill"]).upper(), "values": {}}
+                   "family": rgb.upper() == str(fmt["family_fill"]).upper(), "values": {}, "thematic": {}}
+        later = []  # absences of thematic columns: of the lesson, unless its own column has a mark
         for c in range(first_c, ws.max_column + 1):
             v = parse_value(ws.cell(r, c).value, fmt)
             if v is None:
@@ -256,8 +260,18 @@ def read_source(path, cls, fmt=None):
                 out["notes"].append({"cell": where, "name": student["name"], "date": cols[c], "raw": v[1]})
             elif v[0] == "skip":
                 out["skipped_marks"] += 1
-            else:
+            elif not kinds[c][1]:
                 student["values"][cols[c]] = {"kind": v[0], "value": v[1], "cell": where}
+            elif v[0] == "grade":
+                student["thematic"][cols[c]] = {"kind": v[0], "value": v[1], "cell": where}
+            else:
+                later.append((cols[c], {"kind": v[0], "value": v[1], "cell": where}))
+        for d, v in later:
+            own = student["values"].get(d)
+            if own is None:
+                student["values"][d] = v
+            elif own["kind"] != "absent":
+                out["invalid"].append({"cell": v["cell"], "name": student["name"], "date": d, "raw": v["value"], "problem": "absent_and_grade"})
         out["students"].append(student)
     return out
 
@@ -417,16 +431,12 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
     sheet_dates = {x["date"] for x in source["dates"]}
     m = re.match(r"^(\d+)", source["class"])
     grades_off = bool(m) and int(m[1]) in fmt.get("grades_off_parallels", [])
-    thematic_dates = {x["date"] for x in source["dates"] if x.get("thematic")}
     lo, hi = start or "0000-00-00", out["to"]
     for d in sorted(by_date):
         if lo <= d <= hi and d not in sheet_dates and not thematic:
             out["mriia_dates_without_column"].append(d)
     usable = {}
-    for x in source["dates"]:
-        d = x["date"]
-        if thematic and not x.get("thematic"):
-            continue
+    for d in sorted({x["date"] for x in source["dates"] if x.get("thematic") or not thematic}):
         # placeholders: thematic columns also on later lessons of the table (no grades there yet)
         last = (end or "9999-12-31") if thematic and thematic.get("placeholders") else hi
         if not lo <= d <= last:
@@ -464,7 +474,8 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
     for pair in pairs:
         s, p = pair["student"], pair["pupil"]
         for d, (j, lesson, group, short, _) in sorted(usable.items()):
-            sv = s["values"].get(d)
+            sv = (s.get("thematic", {}) if thematic else s["values"]).get(d)
+            tv = None if thematic else s.get("thematic", {}).get(d)  # a thematic grade: only reported by the current plan
             score, flags = cells.get((p["id"], j), (None, ""))
             if group is None:
                 score = None  # not a grade column of this plan: its score is not compared
@@ -476,8 +487,12 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
             where = {"pupil_id": p["id"], "name": p["name"], "sheet": s["name"], "date": d, "lesson": lesson,
                      "score_group": group, "col": j, "cell": sv["cell"] if sv else None}
             if s["family"]:
-                out["family_values"] += 1 if sv else 0
+                out["family_values"] += (1 if sv else 0) + (1 if tv else 0)
                 continue
+            if tv and grades_off:
+                out["grades_off"] += 1
+            elif tv:
+                out["thematic"].append({**where, "cell": tv["cell"], "table": tv["value"], "mriia": score})
             if "x" in flags or (p["id"], lesson) in att_not_listed:
                 if sv:
                     out["conflicts"].append({**where, "table": sv["value"], "mriia": None, "reason": "not_listed"})
@@ -495,9 +510,6 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
                 continue  # the date is reported in skipped (grade_column_missing / several)
             if "c" in flags and score is None and not absent:
                 out["conflicts"].append({**where, "table": sv["value"], "mriia": None, "reason": "comment_in_mriia"})
-                continue
-            if sv["kind"] == "grade" and d in thematic_dates and not thematic:
-                out["thematic"].append({**where, "table": sv["value"], "mriia": score})
                 continue
             if sv["kind"] == "grade":
                 if score == sv["value"]:
@@ -527,10 +539,10 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
     for s in source["students"]:
         if s["name"] not in missing or s["family"]:
             continue
-        marks = [{"date": d, "kind": v["kind"], "value": v["value"], "cell": v["cell"], "thematic": d in thematic_dates}
-                 for d, v in sorted(s["values"].items()) if lo <= d <= hi and v["kind"] in ("grade", "absent")]
-        if thematic:
-            marks = [m for m in marks if m["thematic"] and m["kind"] == "grade"]
+        marks = [{"date": d, "kind": v["kind"], "value": v["value"], "cell": v["cell"], "thematic": key == "thematic"}
+                 for key in ("values", "thematic") for d, v in sorted(s.get(key, {}).items())
+                 if lo <= d <= hi and v["kind"] in ("grade", "absent") and (key == "thematic" or not thematic)]
+        marks.sort(key=lambda m: (m["date"], m["thematic"]))
         out["missing_pupils"].append({"sheet": s["name"], "row": s["row"], "reason": missing[s["name"]][0],
                                       "mriia": missing[s["name"]][1], "marks": marks})
     if thematic:  # a column only where there are grades to put into it, or on every thematic date with placeholders
