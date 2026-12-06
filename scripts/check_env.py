@@ -124,7 +124,7 @@ def check_core():
     root = P.find_root(fm)
     if root is None:
         add("core", "iCloud root", "FAIL", "not found: " + ", ".join(fm["root_candidates"]),
-            "turn on iCloud Drive and let Teaching/ai-teaching-assistant download; in Cowork add the folder")
+            "turn on iCloud Drive and let Teaching/ai-teaching-assistant-files download; in Cowork add the folder")
         return
     add("core", "iCloud root", "OK", str(root))
     for sub in (fm.get("materials_dir", "materials"), fm["base_dir"].split("/")[0], fm.get("logs_dir", "logs")):

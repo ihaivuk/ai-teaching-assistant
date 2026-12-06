@@ -1,5 +1,5 @@
 ---
-main_storage: iCloud Drive         # основне сховище: корінь — папка ai-teaching-assistant
+main_storage: iCloud Drive         # основне сховище: корінь — папка ai-teaching-assistant-files
 helper_storage: Google Drive       # допоміжне сховище: корінь — папка ai-teaching-assistant-classroom
 share_root: false                  # корінь Google Drive цілком не поширюється; лише окремі папки чи файли за потреби (рішення вчителя 28.11.2026)
 verified: 2026-11-28               # коли карту звірено з папками на Mac
@@ -16,8 +16,10 @@ updated: 2026-12-03
 
 | Сховище | Корінь | Як знаходиться | Роль | Хто бачить |
 | --- | --- | --- | --- | --- |
-| iCloud Drive | `ai-teaching-assistant` | `root_candidates` і `root_marker` у `storage.md`: перша папка з кандидатів, у якій є `materials/`. У Cowork папку підключають під іншою назвою | **Основне**: матеріали, комплекти уроків, тести, журнал дій, копії журналів з Мрії, звіти | лише вчитель |
+| iCloud Drive | `ai-teaching-assistant-files` | `root_candidates` і `root_marker` у `storage.md`: перша папка з кандидатів, у якій є `materials/`. У Cowork папку підключають під іншою назвою | **Основне**: матеріали, комплекти уроків, тести, журнал дій, копії журналів з Мрії, звіти | лише вчитель |
 | Google Drive | `ai-teaching-assistant-classroom` | `parent_candidates` і `folder` у `drive-copy.md`: папка `folder` у першій знайденій батьківській папці Google Drive for Desktop | **Допоміжне**: копії готових комплектів з iCloud для вчительського комп'ютера в кабінеті й поширення учням і колегам; файли, які живуть лише в Google, — таблиця `journal_<semester>`, форми тестів і проєкт Apps Script | вчитель; окремі папки чи файли — тим, кому вчитель їх відкрив |
+
+Назви папок проєкту — `ai-teaching-assistant` із суфіксом ролі: репозиторій коду — без суфікса, сховище iCloud — `-files`, сховище Google Drive — `-classroom`, приватний репозиторій даних на GitHub — `-data`. Резервні копії на Mac — `~/Backups/ai-teaching-assistant/`: копії всього проєкту, тому без суфікса.
 
 Інші місця проєкту — не сховища файлів. Мрія — місце публікації та звірки, теж не сховище.
 
@@ -53,7 +55,7 @@ updated: 2026-12-03
 10. **Назви.** Папки й службові файли — латиницею, англійською (`lessons/`, `pack.md`, `00_day_note.docx`); файли, які бачать учні й вчитель, — українською (`Практичне_завдання.docx`). Заповнювачі в шаблонах — `<semester>`, `<date>`, `<grade>`.
 11. **Новий комп'ютер.** Корінь не знайдено — `check_env.py` і розділ «Налаштування на новому комп'ютері» у `docs/SETUP.md`. Коренів не створювати, крім кореня Google Drive, який створює `drive_sync.py`.
 
-## iCloud Drive: корінь `ai-teaching-assistant`
+## iCloud Drive: корінь `ai-teaching-assistant-files`
 
 Шляхи — від кореня.
 

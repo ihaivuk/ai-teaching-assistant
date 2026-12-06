@@ -8,7 +8,7 @@
 
 ## Структура й місця зберігання
 
-Сховища файлів — дві кореневі папки: `ai-teaching-assistant` в iCloud (основне) і `ai-teaching-assistant-classroom` на Google Drive (допоміжне: кабінет, поширення учням і колегам, таблиця `journal_<semester>`, форми тестів; цілком не поширюється). Розміщення коренів не фіксоване (шукаються за `storage.md` і `drive-copy.md`), фіксована внутрішня структура. Карта папок і правила, що де лежить, — `data/config/storage-map.md`; їх дотримуються всі скіли й скрипти. Шляхи в таблиці нижче — поточне розміщення.
+Сховища файлів — дві кореневі папки: `ai-teaching-assistant-files` в iCloud (основне) і `ai-teaching-assistant-classroom` на Google Drive (допоміжне: кабінет, поширення учням і колегам, таблиця `journal_<semester>`, форми тестів; цілком не поширюється). Розміщення коренів не фіксоване (шукаються за `storage.md` і `drive-copy.md`), фіксована внутрішня структура. Карта папок і правила, що де лежить, — `data/config/storage-map.md`; їх дотримуються всі скіли й скрипти. Шляхи в таблиці нижче — поточне розміщення.
 
 | Що | Де |
 | --- | --- |
@@ -19,18 +19,18 @@
 | Таблиця оцінок і відвідування `journal_<semester>` на Google Drive (без ПІБ): як читати, як оформлена, як зробити на новий семестр | `data/config/journal-source.md`, `data/config/journal-book.md` |
 | Скрипти й тести до них | `scripts/` (`lessons.py`, `profiles.py`, `prepare_day.py`, `pack_check.py`, `publish_prep.py`, `print_day.py`, `quiz.py`, `gforms.py`, `test_grading.py`, `test_analysis.py`, `plan_export.py`, `journal_check.py`, `journal_fill.py`, `journal_blocks.py`, `mriia_backup.py`, `class_supervisors.py`, `online_lessons.py`, `lo_ui.py`, `backup_lessons.py`, `drive_sync.py`, `check_env.py`, `build_plugin.py`, `validate.py`, `pdf_to_md.py`, `textbook_index.py`, `textbook_import.py`, `presentations_index.py`); тести — `tests/` |
 | Скіли | `skills/<name>/SKILL.md` (для Claude Code — через посилання `.claude/skills` → `skills`); для Cowork — один плагін `ai-teaching-assistant` (`.claude-plugin/plugin.json`, архів `dist/ai-teaching-assistant.plugin` збирає `scripts/build_plugin.py`) |
-| Матеріали: підручники PDF і Markdown, зошити, презентації, шаблони | iCloud: `~/Library/Mobile Documents/com~apple~CloudDocs/Teaching/ai-teaching-assistant/materials/` |
-| Готові комплекти до уроків | iCloud: `…/Teaching/ai-teaching-assistant/lessons/` |
+| Матеріали: підручники PDF і Markdown, зошити, презентації, шаблони | iCloud: `~/Library/Mobile Documents/com~apple~CloudDocs/Teaching/ai-teaching-assistant-files/materials/` |
+| Готові комплекти до уроків | iCloud: `…/Teaching/ai-teaching-assistant-files/lessons/` |
 | Копії готових комплектів для класу й поширення (лише з iCloud на Drive, не джерело) | Google Drive: `My Drive/Teaching/ai-teaching-assistant-classroom/lessons/` (робить `scripts/drive_sync.py`, налаштування — `data/config/drive-copy.md`) |
-| Журнал дій у Мрії | iCloud: `…/Teaching/ai-teaching-assistant/logs/` |
+| Журнал дій у Мрії | iCloud: `…/Teaching/ai-teaching-assistant-files/logs/` |
 | Резервні копії `lessons/` і `logs/` | `~/Backups/ai-teaching-assistant/` (zip із датою; робить `prepare_day.py record` і `scripts/backup_lessons.py`) |
 | Оцінки, відвідування, ПІБ учнів | лише Мрія (і таблиця `journal_<semester>` на Google Drive) — ніколи не в репозиторії |
-| Список співробітників школи (ПІБ, предмети) — знімок на дату з назви файлу, не живий список | iCloud: `…/Teaching/ai-teaching-assistant/staff/staff_<date>.md` |
-| Класні керівники на навчальний рік (`verified: false` — перенесено з попереднього року, може бути не актуалізовано) | iCloud: `…/Teaching/ai-teaching-assistant/staff/class-supervisors_<school-year>.md` |
-| Хто які предмети в яких класах викладає — за розкладом школи, що діє з дати з назви файлу | iCloud: `…/Teaching/ai-teaching-assistant/staff/teaching-load_<date>.md` |
-| Резервні копії журналів з Мрії (експорт .xlsx з ПІБ і оцінками) | iCloud: `…/Teaching/ai-teaching-assistant/backups/mriia/<semester>/<date>/` (робить `scripts/mriia_backup.py`, скіл `mriia-grades-backup`) |
+| Список співробітників школи (ПІБ, предмети) — знімок на дату з назви файлу, не живий список | iCloud: `…/Teaching/ai-teaching-assistant-files/staff/staff_<date>.md` |
+| Класні керівники на навчальний рік (`verified: false` — перенесено з попереднього року, може бути не актуалізовано) | iCloud: `…/Teaching/ai-teaching-assistant-files/staff/class-supervisors_<school-year>.md` |
+| Хто які предмети в яких класах викладає — за розкладом школи, що діє з дати з назви файлу | iCloud: `…/Teaching/ai-teaching-assistant-files/staff/teaching-load_<date>.md` |
+| Резервні копії журналів з Мрії (експорт .xlsx з ПІБ і оцінками) | iCloud: `…/Teaching/ai-teaching-assistant-files/backups/mriia/<semester>/<date>/` (робить `scripts/mriia_backup.py`, скіл `mriia-grades-backup`) |
 
-Скіли в `skills/` написані для Cowork і згадують шляхи `$HOME/mnt/Projects--ai-teaching-assistant` та `$HOME/mnt/Teaching--ai-teaching-assistant`. У Claude Code це відповідно корінь репозиторію та iCloud-папка вище.
+Скіли в `skills/` написані для Cowork і згадують шляхи `$HOME/mnt/Projects--ai-teaching-assistant` та `$HOME/mnt/Teaching--ai-teaching-assistant-files`. У Claude Code це відповідно корінь репозиторію та iCloud-папка вище.
 
 ## Правила
 

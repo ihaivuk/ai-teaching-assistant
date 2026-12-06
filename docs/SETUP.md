@@ -39,7 +39,7 @@ data/
 
 Кожен крок перевіряє `python3 scripts/check_env.py` (у дужках — група в його виводі). Готово, коли він пише `0 required missing`, а попередження лише ті, що свідомо лишаються.
 
-1. **iCloud** (`core`). Увійти тим самим Apple ID, увімкнути iCloud Drive. У Finder: iCloud Drive → `Teaching` → `ai-teaching-assistant` → «Зберігати завантаженим», щоб файли були на диску, а не лише в хмарі.
+1. **iCloud** (`core`). Увійти тим самим Apple ID, увімкнути iCloud Drive. У Finder: iCloud Drive → `Teaching` → `ai-teaching-assistant-files` → «Зберігати завантаженим», щоб файли були на диску, а не лише в хмарі.
 2. **Google Drive** (`drive`). Встановити Google Drive for Desktop і увійти тим самим акаунтом Google. Папка `My Drive/Teaching/ai-teaching-assistant-classroom` з'явиться сама або створиться першим запуском `scripts/drive_sync.py`.
 3. **Репозиторії** (`core`, `repo`). Клонувати код у `~/Projects/ai-teaching-assistant`, а приватний репозиторій даних — у його `data/`: `git clone <адреса репозиторію даних> data`. Встановити обидва hooks: `cp scripts/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit` і `cp scripts/pre-commit-data data/.git/hooks/pre-commit && chmod +x data/.git/hooks/pre-commit`.
 4. **Програми** (`materials`, `render`, `xlsx`). Node.js із пакетами, LibreOffice, poppler, `openpyxl` — `check_env.py` підкаже, що й як встановити. Версії пакетів — у `requirements.txt` (Python: `python3 -m pip install --user -r requirements.txt`) і `package.json` (Node, глобально: `npm install -g` з назвами й версіями звідти).
@@ -49,7 +49,7 @@ data/
    {
      "permissions": {
        "additionalDirectories": [
-         "/Users/<user>/Library/Mobile Documents/com~apple~CloudDocs/Teaching/ai-teaching-assistant",
+         "/Users/<user>/Library/Mobile Documents/com~apple~CloudDocs/Teaching/ai-teaching-assistant-files",
          "/Users/<user>/Library/CloudStorage/GoogleDrive-<account>/My Drive/Teaching/ai-teaching-assistant-classroom"
        ],
        "allow": [
@@ -81,7 +81,7 @@ data/
 
    Перемикач «Google Apps Script API» у [script.google.com/home/usersettings](https://script.google.com/home/usersettings) не потрібен (він дає стороннім програмам змінювати проєкти Apps Script; запуск працює без нього) — лишати вимкненим. Після зміни `form_settings.gs` у репозиторії — вставити його в проєкт ще раз і зберегти (нове розгортання не потрібне); `gforms.py` підкаже, якщо версія в проєкті старіша.
 7. **Мрія.** Розширення Claude in Chrome; у Мрію вчитель входить сам (ID.GOV.UA).
-8. **Cowork.** Завантажити `dist/ai-teaching-assistant.plugin` в акаунт (Settings → Customize → Plugins) і підключити дві папки: репозиторій і iCloud `Teaching/ai-teaching-assistant` (у сесії — `$HOME/mnt/Projects--ai-teaching-assistant` і `$HOME/mnt/Teaching--ai-teaching-assistant`). Google Drive у Cowork не потрібен: копії робляться на комп'ютері.
+8. **Cowork.** Завантажити `dist/ai-teaching-assistant.plugin` в акаунт (Settings → Customize → Plugins) і підключити дві папки: репозиторій і iCloud `Teaching/ai-teaching-assistant-files` (у сесії — `$HOME/mnt/Projects--ai-teaching-assistant` і `$HOME/mnt/Teaching--ai-teaching-assistant-files`). Google Drive у Cowork не потрібен: копії робляться на комп'ютері.
 
 **Що прив'язано до macOS** (на Windows і Linux не перевірено; скрипти Python, дані, Node-скрипти скілів, тести й Cowork від системи не залежать):
 
