@@ -11,6 +11,9 @@ lessons/<semester>/days/<date>/...
 What is copied: the day note and the day folder of every lesson in state 'ready'
 (scripts/prepare_day.py status); --any-state copies existing folders in other states too.
 Base folders (lesson.md, tests, results with students' names) are never copied.
+The evacuation lists of the semesters of the dates (storage.md evacuation_dir: PDFs for print, made by
+scripts/evacuation_lists.py, which copies them itself right after writing) are copied too, to the same path:
+they hold students' names, like the grade book table that lives on Drive.
 A track (ATA_TRACK=<track>, lessons kept apart from the main ones) has one folder per lesson
 with the day note inside: it is copied the same way, to the same path on Drive, without the
 base material files and the test folders.
@@ -294,6 +297,31 @@ def plan_day(date, root, drive, patterns, any_state=False):
     return out
 
 
+def evacuation_folder(root, sem):
+    """The evacuation lists folder of a semester in the root (storage.md evacuation_dir), or None."""
+    pattern = P.storage()[0].get("evacuation_dir")
+    return Path(root) / pattern.format(semester=sem) if pattern else None
+
+
+def plan_evacuation(sem, root, drive, patterns):
+    """States of the evacuation lists of a semester against their Drive copies, or None (no folder in iCloud)."""
+    folder = evacuation_folder(root, sem)
+    if not folder or not folder.is_dir():
+        return None
+    return plan_folder(folder, Path(drive) / folder.relative_to(root), patterns)
+
+
+def report(label, items, drive, totals, dry_run):
+    """Copy (unless a dry run) and print one group of files; add their states to totals."""
+    if not dry_run:
+        apply(items)
+    print(f"{label}: {summary(items) or 'empty'}")
+    for i in items:
+        totals[i["state"]] = totals.get(i["state"], 0) + 1
+        if i["state"] in REPORT:
+            print(f"  {i['state']}: {i['dst'].relative_to(drive)}")
+
+
 def summary(items):
     counts = {}
     for i in items:
@@ -317,13 +345,11 @@ def run(first, last, dry_run=False, any_state=False, drive=None, root=None):
             if items is None:
                 print(f"{label}: {reason}")
                 continue
-            if not dry_run:
-                apply(items)
-            print(f"{label}: {summary(items) or 'empty'}")
-            for i in items:
-                totals[i["state"]] = totals.get(i["state"], 0) + 1
-                if i["state"] in REPORT:
-                    print(f"  {i['state']}: {i['dst'].relative_to(drive)}")
+            report(label, items, drive, totals, dry_run)
+    for sem in sorted({L.semester_for(L.date(d)) for d in days(first, last)}):
+        items = plan_evacuation(sem, root, drive, patterns)
+        if items is not None:
+            report(f"evacuation lists {sem}", items, drive, totals, dry_run)
     if not dry_run and write_readme(drive, fm, readme):
         print(f"read-me: {fm['readme']}")
     print(("Dry run, nothing written. " if dry_run else "") + f"Drive: {drive}")

@@ -174,6 +174,18 @@ class Run(unittest.TestCase):
         self.entries["2026-11-24"][0]["state"] = "incomplete"
         self.assertEqual(self.run_sync("2026-11-24", "2026-11-24")[0], {})
 
+    def test_evacuation_lists_of_the_semester(self):
+        sem = D.L.semester_for(D.L.date("2026-11-23"))
+        folder = D.evacuation_folder(self.root, sem)
+        put(folder / "list_5-A.pdf")
+        put(self.root / "students" / f"students_{sem}.md")          # the lists with names: never copied
+        totals, out = self.run_sync("2026-11-23", "2026-11-23")
+        self.assertEqual(totals, {"new": 3})
+        self.assertIn(str(folder.relative_to(self.root) / "list_5-A.pdf"), self.copied())
+        self.assertFalse(any(p.endswith(f"students_{sem}.md") for p in self.copied()))
+        self.assertIn(f"evacuation lists {sem}: new 1", out)
+        self.assertEqual(self.run_sync("2026-11-23", "2026-11-23")[0], {"same": 3})
+
     def test_dry_run_writes_nothing(self):
         totals, _ = self.run_sync("2026-11-23", "2026-11-23", dry_run=True)
         self.assertEqual(totals, {"new": 2})

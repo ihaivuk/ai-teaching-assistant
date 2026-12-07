@@ -118,7 +118,7 @@ Required for: all `mriia-*` skills that read or write Mriia. Check: by hand.
 Required for: `pack_check.py`, `print_day.py`, `lesson-*` skills. Check: `render`.
 
 - **Why:** generated documents and presentations must be checked as they will look on paper and on screen; LibreOffice converts them to PDF without opening a window. The classroom computers use LibreOffice too, so this is what students will see.
-- **Used for:** real rendering and page counts (`pack_check.py`), print files (`print_day.py`), previews of slides and documents in the `lesson-*` skills.
+- **Used for:** real rendering and page counts (`pack_check.py`), print files (`print_day.py`), evacuation lists (`evacuation_lists.py`), previews of slides and documents in the `lesson-*` skills.
 
 ### LibreOffice with the classroom language pack on Ubuntu (for `lo_ui.py dump` only)
 
@@ -164,4 +164,4 @@ Required for: `lesson-slides`, `lesson-practice`, `lesson-notes`, `lesson-materi
 Required for: `pack_check.py`, `print_day.py`, visual checks in `lesson-core`, `lesson-content`, `mriia-student-lists-check`; `pdftotext` — `pdf_to_md.py`. Check: `render` (`pdftotext` by hand).
 
 - **Why:** quick work with PDF files without opening them: page counts, page images, joining files, text.
-- **Used for:** `pdfinfo` — page counts (`pack_check.py`); `pdftoppm` — page images for visual checks; `pdfunite` — joining files to print (`print_day.py`); `pdftotext` — text of a PDF for `pdf_to_md.py`.
+- **Used for:** `pdfinfo` — page counts (`pack_check.py`, `evacuation_lists.py`, which also reads the PDF keywords); `pdftoppm` — page images for visual checks; `pdfunite` — joining files to print (`print_day.py`); `pdftotext` — text of a PDF for `pdf_to_md.py`.
