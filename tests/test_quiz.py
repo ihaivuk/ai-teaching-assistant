@@ -190,7 +190,7 @@ class Key(Base):
     def test_key_names_answers_by_text(self):
         b = Q.brief("9", "lesson", 15, SEM)
         doc = Q.key_document(self.make(b), b)
-        table = doc["blocks"][-1]["table"]
+        table = next(x["table"] for x in doc["blocks"] if x.get("table"))   # the summary first, then a frame per question
         self.assertEqual(len(table), 16)
         self.assertEqual(table[1][1], "option 1.1 is a full statement with its reason")
         self.assertTrue(any(row[4] for row in table[1:]))
@@ -291,7 +291,9 @@ class FamilyCheck(Base):
 
     def test_key_of_a_family_test(self):
         doc = Q.key_document(self.test, self.b)
-        self.assertEqual(len(doc["blocks"][-1]["table"]), sum(len(s["questions"]) for s in self.test["sections"]) + 1)
+        table = next(x["table"] for x in doc["blocks"] if x.get("table"))
+        self.assertEqual(len(table), sum(len(s["questions"]) for s in self.test["sections"]) + 1)
+        self.assertEqual(len([x for x in doc["blocks"] if x.get("memo")]), len(Q.questions(self.test)))
         self.assertEqual(Q.kind_name(Q.FAMILY), doc["header_lines"][1])
 
 

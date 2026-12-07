@@ -652,7 +652,7 @@ def file_form(test_path, wait=DRIVE_WAIT, root=None, home=None):
     if not (folder / FORM_FILE).exists():
         sys.exit("No form for this test yet: gforms.py create")
     form_id = json.loads((folder / FORM_FILE).read_text(encoding="utf-8"))["formId"]
-    _, b, _ = Q.load(test_path)
+    _, b = Q.load_loose(test_path)
     target = form_dir(b, root)
     if target is None:
         return "no-drive", None
@@ -709,11 +709,7 @@ def rename_plan(test_path, root=None):
     if not (folder / FORM_FILE).exists():
         sys.exit(f"No form for this test yet: {folder / FORM_FILE}")
     info = json.loads((folder / FORM_FILE).read_text(encoding="utf-8"))
-    test = json.loads(Path(test_path).read_text(encoding="utf-8"))
-    if test.get("kind") == Q.FAMILY:   # the names need only grade, kind and semester: no brief (the grade may have no plan now)
-        b = {"grade": int(test["grade"]), "kind": Q.FAMILY, "semester": test["semester"], "id": Q.FAMILY}
-    else:
-        test, b, _ = Q.load(test_path)
+    test, b = Q.load_loose(test_path)   # a family test of a grade with no plan now: names from test.json
     new_title, new_file = form_names(test, b)
     target = form_dir(b, root)
     stub = find_stub(info["formId"], [target]) if target else None
@@ -773,7 +769,7 @@ def responses(test_path):
     out.write_text(json.dumps({"formId": info["formId"], "fetched": date.today().isoformat(), "responses": items}, ensure_ascii=False, indent=1),
                    encoding="utf-8")
     if items:
-        _, b, _ = Q.load(test_path)
+        _, b = Q.load_loose(test_path)
         set_registry_state(b, "state_collected")
     return out, len(items)
 

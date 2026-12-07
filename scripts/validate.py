@@ -815,16 +815,18 @@ TEST_LINKS_FIELDS = {   # config/test-links.md: front matter templates and their
     "title": set(), "header": {"grade", "classes", "lesson", "topic", "date", "slots"},
     "header_date": {"grade", "classes", "lesson", "topic", "date", "slots"},
     "lesson_line": {"grade", "classes", "lesson", "topic", "date", "slots"},
-    "pupils_link": {"url"}, "edit_link": {"url"}, "key_line": {"key"}, "folder_line": {"folder"}}
-TEST_LINKS_PLACEHOLDERS = {"kind", "form_title", "classes", "questions", "choice", "open", "max_points", "scale_max",
+    "pupils_link": {"url"}, "edit_link": {"url"}, "key_line": {"key"}, "folder_line": {"folder"},
+    "note_title": set(), "note_header": {"grade", "classes", "kind", "created"}, "note_line": {"grade", "classes", "kind", "created"}}
+TEST_LINKS_PLACEHOLDERS = {"grade", "kind", "form_title", "classes", "questions", "choice", "open", "max_points", "scale_max",
                            "lesson", "unit", "unit_title", "lessons", "results_file", "key", "folder"}
 TEST_LINKS_FIELDS["answers_title"] = TEST_LINKS_PLACEHOLDERS
 TEST_LINKS_FIELDS["links_title"] = set()
-TEST_LINKS_COLORS = ("blue", "green", "orange", "pink", "purple", "yellow")   # palette of build_task_doc.js
+TEST_LINKS_COLORS = ("blue", "green", "orange", "pink", "purple", "yellow", "grey")   # palette of build_task_doc.js
 
 
 def check_test_links():
-    """config/test-links.md: the texts of the test links document of a day folder; the artifact in storage.md."""
+    """config/test-links.md: the texts of the test links document of a day folder and of the note of a family or
+    individual test; the artifact in storage.md, the note file name."""
     import string
     path = DATA / "config/test-links.md"
     if not path.exists():
@@ -836,7 +838,7 @@ def check_test_links():
     for key in (k for k in fm if k.startswith("color_")):
         if fm[key] and fm[key] not in TEST_LINKS_COLORS:
             err(path, f"{key}: one of {', '.join(TEST_LINKS_COLORS)} or empty (got '{fm[key]}')")
-    for key in ("facts", "comment_lesson", "comment_unit", "results"):
+    for key in ("facts", "comment_lesson", "comment_unit", "comment_family", "comment_individual", "results"):
         heading = fm.get(key, "")
         m = re.search(rf"^##\s+{re.escape(heading)}\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S) if heading else None
         if not (m and m[1].strip()):
@@ -855,6 +857,8 @@ def check_test_links():
     storage = (DATA / "config/storage.md").read_text(encoding="utf-8")
     if not any(r and r[0] == "test_links" and r[3] == "day" for r in L.table_rows(storage) if len(r) > 3):
         err(DATA / "config/storage.md", "no artifact test_links (place day): the test links document of a day folder")
+    if not L.frontmatter(storage).get("test_note_file"):
+        err(DATA / "config/storage.md", "no test_note_file: the note in the folder of a family or individual test")
 
 
 def check_test_kinds():

@@ -481,34 +481,77 @@ def program_names(text, classroom_fm, settings):
     return sorted({n for n in names if n and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text)})
 
 
-def key_document(test, b):
-    """build_task_doc.js JSON of the answer key. Options are shuffled in the form, so the key names them by text."""
+PYTHON = re.compile(r"\b(print|input|def|elif|range|len|chr|ord|for|while|if)\b.*:\s*$|\b(print|input|def|elif|range)\(", re.M)
+PASCAL = re.compile(r"(?i)\b(begin|end|writeln|readln|var|program)\b|:=")
+
+
+def code_lang(lines):
+    """Language of a code fragment for build_task_doc.js highlighting: pascal, python or None."""
+    text = "\n".join(lines)
+    return "pascal" if PASCAL.search(text) else "python" if PYTHON.search(text) else None
+
+
+def segments(lines):
+    """Lines of a question text after its first line: runs of ("text"|"code", [lines]), split at empty lines."""
+    out = []
+    for line in lines:
+        if not line.strip():
+            out.append(None)
+            continue
+        kind = "code" if is_code(line) else "text"
+        if out and out[-1] and out[-1][0] == kind:
+            out[-1][1].append(line)
+        else:
+            out.append((kind, [line]))
+    return [s for s in out if s]
+
+
+def answer_blocks(test):
+    """build_task_doc.js blocks of the answers of a test for the teacher (the answer key file and the tests
+    documents of test_links.py): the summary table first, then every question in a frame (its first line as the
+    title; level, points and salt), its text and code apart, the options with the right one highlighted, or the
+    expected answer and the criteria of an open question. Options are shuffled in the form: named by text."""
     t = labels()
     level = {lv: t.get(f"level_{lv}", lv) for lv in LEVELS}
     salt_names = {r[0]: r[1] for r in L.table_rows((L.DATA / "config/test-salt.md").read_text(encoding="utf-8")) if len(r) > 1}
     short = lambda text: text if len(text) <= 60 else text[:57] + "..."
-    blocks = []
     summary = [["N", t.get("key_correct", "answer"), t.get("key_points", "points"), t.get("key_level", "level"), t.get("key_salt", "salt")]]
+    blocks = []
     for s in test["sections"]:
-        if s.get("title"):
+        if s.get("title") and len(test["sections"]) > 1:
             blocks.append({"heading": s["title"]})
         for q in s["questions"]:
+            lines = str(q["text"]).strip("\n").split("\n")
+            salt = salt_names.get(q.get("salt"), q.get("salt")) if q.get("salt") else ""
+            meta = [f"{t.get('key_level', 'level')}: {level[q['level']]}", f"{t.get('key_points', 'points')}: {q['points']}"]
+            if salt:
+                meta.append(f"{t.get('key_salt', 'salt')}: {salt}")
+            blocks.append({"memo": {"title": f"{q['n']}. {lines[0].strip()}", "lines": [" \u00b7 ".join(meta)]}})
+            for kind, part in segments(lines[1:]):
+                if kind == "code":
+                    lang = code_lang(part)
+                    blocks.append({"code": part, **({"lang": lang} if lang else {})})
+                else:
+                    blocks.append({"text": " ".join(x.strip() for x in part)})
             if q["type"] == "choice":
-                notes = [o + ("  \u2714" if i == q["answer"] else "") for i, o in enumerate(q["options"])]
+                notes = [f"\u27e6\u2714 {o}\u27e7" if i == q["answer"] else o for i, o in enumerate(q["options"])]
                 right = q["options"][q["answer"]]
             else:
                 notes = [f"{t.get('key_expected', 'expected')}: {q['answer']}", f"{t.get('key_criteria', 'criteria')}: {q['criteria']}"]
                 right = q["answer"]
-            salt = salt_names.get(q.get("salt"), q.get("salt")) if q.get("salt") else ""
-            if salt:
-                notes.append(f"{t.get('key_salt', 'salt')}: {salt}")
-            blocks.append({"text": f"{q['n']}. {q['text']}", "notes": notes})
+            blocks.append({"notes": notes})
             summary.append([str(q["n"]), short(str(right)), str(q["points"]), level[q["level"]], salt])
     total = sum(q["points"] for q in questions(test))
-    blocks.append({"heading": t.get("key_summary", "summary"), "text": f"{t.get('key_total', 'total')}: {total}",
-                   "table": summary, "widths": [600, 4438, 900, 1500, 2200]})
+    return [{"heading": t.get("key_summary", "summary"), "text": f"{t.get('key_total', 'total')}: {total}",
+             "table": summary, "widths": [600, 4438, 900, 1500, 2200]}] + blocks
+
+
+def key_document(test, b):
+    """build_task_doc.js JSON of the answer key file: the answers as in the tests documents (answer_blocks)."""
+    t = labels()
     kind = kind_name(b["kind"])
-    return {"header_lines": [f"{b['grade']} {t.get('grade_word', '')}".strip(), kind], "title": f"{t.get('key_title', 'key')}: {test['title']}", "blocks": blocks}
+    return {"header_lines": [f"{b['grade']} {t.get('grade_word', '')}".strip(), kind],
+            "title": f"{t.get('key_title', 'key')}: {test['title']}", "blocks": answer_blocks(test)}
 
 
 def build_key(test, b, out):
@@ -529,6 +572,21 @@ def build_doc(doc, out):
     if r.returncode != 0:
         sys.exit("build_task_doc.js failed: " + r.stderr.strip()[-300:])
     return out
+
+
+def load_loose(path):
+    """(test, brief) like load; a family test of a grade with no plan or profile now (it was written earlier)
+    gets a minimal brief from test.json: enough for its names, notes and answers."""
+    try:
+        return load(path)[:2]
+    except SystemExit:
+        test = json.loads(Path(path).read_text(encoding="utf-8"))
+        if test.get("kind") != FAMILY:
+            raise
+        sem = test.get("semester") or L.pick_semester()
+        return test, {"id": FAMILY, "semester": sem, "grade": int(test["grade"]), "classes": [], "kind": FAMILY, "number": None,
+                      "unit": None, "units": [], "sources": [], "scale_max": scale_max(), "dir": str(Path(path).parent),
+                      "params": {"choice_options": max((len(q.get("options") or []) for q in questions(test)), default=0)}}
 
 
 def load(path):
@@ -593,11 +651,17 @@ def main():
         print(f"{len(errors)} error(s)")
         sys.exit(1 if errors else 0)
     elif len(args) == 2 and args[0] == "key":
-        test, b, settings = load(args[1])
-        errors = check(test, b, settings)
-        if errors:
+        try:
+            test, b, settings = load(args[1])
+        except SystemExit:   # a family test of a grade with no plan now: the key from test.json alone, unchecked
+            (test, b), settings = load_loose(args[1]), None
+        errors = check(test, b, settings) if settings is not None else []
+        if errors and not (Path(args[1]).parent / "form.json").exists():
             sys.exit("Fix the test first (quiz.py check)")
-        print("Wrote", build_key(test, b, Path(b["files"]["key"])))
+        if errors:   # the form was made from this test already: the key must match it
+            print(f"Warning: {len(errors)} check error(s) (quiz.py check), the key follows the form made earlier")
+        out = b["files"]["key"] if "files" in b else Path(args[1]).parent / P.storage()[0].get("test_key_file", "key.docx")
+        print("Wrote", build_key(test, b, Path(out)))
     else:
         sys.exit(__doc__)
 

@@ -8,6 +8,7 @@ tests_dir: "lessons/{semester}/base/grade-{grade}/lesson-{lesson}/{test}"   # т
 family_tests_dir: "family-tests/{semester}/grade-{grade}"   # контрольні тести сімейної форми за семестр — окремо від уроків (рішення вчителя 03.12.2026)
 test_key_file: "Відповіді_до_тесту.docx"   # файл відповідей у папці тесту
 test_results_file: "Результати_тесту.xlsx"  # бали й оцінки учнів у папці тесту (лише iCloud)
+test_note_file: "Нотатка_до_тесту.docx"   # нотатка в папці сімейного чи індивідуального тесту: посилання, коментар, результати, відповіді (test_links.py)
 slot_separator: "+"               # між номерами уроків у {slots}: slot1+7 — 1-й і 7-й урок
 legacy_slot_separators: ["-"]     # роздільники старих папок: їх знаходять, якщо папки з новою назвою немає
 topic_max: 40                     # скільки символів теми в назві файлу

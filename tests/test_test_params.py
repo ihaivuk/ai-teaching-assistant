@@ -89,6 +89,7 @@ class Validation(unittest.TestCase):
 
     def test_test_links_config(self):
         self.assertEqual(self.links("test-links.md", "", ""), "")
+        self.assertEqual(self.links("test-links.md", "color_individual: grey", "color_individual: purple"), "")   # grey in the palette too
         self.assertIn("unknown placeholders ['pupil']", self.links("test-links.md", "{lessons})", "{pupil})"))
         V.errors.clear()
         self.assertIn("color_unit: one of", self.links("test-links.md", "color_unit: orange", "color_unit: red"))
@@ -98,6 +99,12 @@ class Validation(unittest.TestCase):
         self.assertIn("edit_link: unknown placeholders", self.links("test-links.md", "edit_link: \"", "edit_link: \"{link} "))
         V.errors.clear()
         self.assertIn("no artifact test_links", self.links("storage.md", "| test_links |", "| old_test_links |"))
+        V.errors.clear()
+        self.assertIn("no test_note_file", self.links("storage.md", "test_note_file:", "old_note_file:"))
+        V.errors.clear()
+        self.assertIn("(comment_individual)", self.links("test-links.md", "comment_individual: \"", "comment_individual: \"X"))
+        V.errors.clear()
+        self.assertIn("note_line: unknown placeholders", self.links("test-links.md", "note_line: \"", "note_line: \"{date} "))
 
     def kinds(self, old, new):
         p = self.tmp / "config/test-kinds.md"

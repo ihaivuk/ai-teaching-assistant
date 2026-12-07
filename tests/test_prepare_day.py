@@ -205,7 +205,7 @@ class TestLinks(Pack):
         self.add_test()
         self.add_test("test-unit-2", kind="unit", uri="https://docs.google.com/forms/d/e/U/viewform")
         e = self.build("2026-11-05")
-        doc = TL.document(e, TL.lesson_tests(e))
+        doc = TL.day_document(e, TL.lesson_tests(e))
         self.assertIn("05.11.2026", doc["header_lines"][1])
         headings = [b["heading"] for b in doc["blocks"] if b.get("heading")]
         self.assertEqual(headings[:2], ["Form test", "Form test-unit-2"])
@@ -234,11 +234,49 @@ class TestLinks(Pack):
         self.assertEqual(doc["blocks"][0].get("color"), "blue")   # the band in the colour of the kind
         self.assertTrue(doc["blocks"][1].get("table"))   # the facts table under it
 
+    def test_note_of_family_and_individual_tests(self):
+        lesson = self.add_test()
+        self.assertEqual(TL.note_state(lesson / "test.json"), "none")   # a lesson test: the day folders instead
+        d = self.add_test("test-individual-2026-11-04", kind="individual")
+        info = json.loads((d / "form.json").read_text(encoding="utf-8"))
+        (d / "form.json").write_text(json.dumps(dict(info, created="2026-11-04")), encoding="utf-8")
+        self.assertEqual(TL.note_state(d / "test.json"), "missing")
+        self.assertEqual(TL.write_note(d / "test.json", dry=True), ("missing", "would write"))
+        self.assertEqual(TL.write_note(d / "test.json"), ("missing", "written"))
+        self.assertEqual(TL.note_path(d / "test.json").parent, d)   # in the test folder, not in a day folder
+        self.assertEqual(TL.note_state(d / "test.json"), "current")
+        self.assertEqual(TL.write_note(d / "test.json"), ("current", "-"))
+        doc = TL.note_document(TL.test_item(d / "test.json"))
+        self.assertIn("04.11.2026", doc["intro"])   # the day the form was made
+        self.assertEqual(doc["blocks"][0].get("color"), "grey")
+        self.assertFalse([x for x in doc["header_lines"] + [doc["intro"]] if "{" in x])
+        self.assertEqual(TL.after_create(d / "test.json"), [f"{TL.note_path(d / 'test.json')}: written"])
+
+    def test_note_of_a_family_test_of_a_grade_without_a_plan(self):
+        d = Path(self.tmp.name) / "family-tests" / SEM / "grade-08"
+        d.mkdir(parents=True)
+        qs = [{"n": 1, "lesson": 1, "type": "choice", "level": "easy", "text": "Q1", "options": ["a", "b", "c"], "answer": 2,
+               "points": 1, "salt": None}]
+        (d / "test.json").write_text(json.dumps({"grade": 8, "kind": "family", "number": None, "semester": SEM, "title": "F",
+                                                 "sections": [{"title": "U1", "topics": ["t"], "questions": qs}]}), encoding="utf-8")
+        (d / "form.json").write_text(json.dumps({"formId": "F8", "title": "F", "responderUri": "https://docs.google.com/forms/d/e/X8/viewform",
+                                                 "editUri": "https://docs.google.com/forms/d/F8/edit"}), encoding="utf-8")
+        test, b = TL.Q.load_loose(d / "test.json")   # no plan of grade 8: a brief from test.json alone
+        self.assertEqual((b["grade"], b["classes"], b["params"]["choice_options"]), (8, [], 3))
+        self.assertEqual(TL.write_note(d / "test.json"), ("missing", "written"))
+        self.assertEqual(TL.note_state(d / "test.json"), "current")
+
+    def test_after_create_writes_the_day_documents(self):
+        d = self.add_test()
+        self.build("2026-11-05")
+        lines = TL.after_create(d / "test.json")
+        self.assertTrue(any(x.startswith("2026-11-05") and "written" in x for x in lines))
+
     def test_question_text_and_code_apart(self):
         explain = "\u041f\u043e\u044f\u0441\u043d\u0456\u0442\u044c."   # text in the pupils' language
         lines = ["What does it print?", "", "x = 5", "print(x)", "", explain]
-        self.assertEqual(TL.segments(lines[1:]), [("code", ["x = 5", "print(x)"]), ("text", [explain])])
-        self.assertEqual((TL.code_lang(["for ch in s:", "    n += 1"]), TL.code_lang(["begin", "end."]), TL.code_lang(["x = 5"])),
+        self.assertEqual(TL.Q.segments(lines[1:]), [("code", ["x = 5", "print(x)"]), ("text", [explain])])
+        self.assertEqual((TL.Q.code_lang(["for ch in s:", "    n += 1"]), TL.Q.code_lang(["begin", "end."]), TL.Q.code_lang(["x = 5"])),
                          ("python", "pascal", None))
 
     def test_copy_writes_the_document_anew(self):

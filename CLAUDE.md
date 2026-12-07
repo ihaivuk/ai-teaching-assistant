@@ -66,7 +66,7 @@ python3 scripts/gforms.py login|create|file|rename|responses ...  # форма G
 python3 scripts/gforms.py template <kind>|templates  # шаблони форм з кольором виду тесту (види — data/config/test-kinds.md)
 python3 scripts/test_grading.py prepare|open|apply|analyse|report|confirm ...  # бали, оцінки, ШІ, час, списування; .xlsx в iCloud
 python3 scripts/print_day.py 2026-11-20 [--dry-run]  # 00_Друк.pdf у папці кожного уроку: що друкувати, з копіями
-python3 scripts/test_links.py day 2026-12-08 | lesson 9 20 [--replace] [--dry-run]  # test/Тести_до_уроку.docx у папці уроку з поточним чи тематичним тестом: посилання, коментар, результати, відповіді
+python3 scripts/test_links.py day 2026-12-08 | lesson 9 20 | test <test.json> [--replace] [--dry-run]  # test/Тести_до_уроку.docx у папці уроку з поточним чи тематичним тестом; Нотатка_до_тесту.docx у папці сімейного чи індивідуального: посилання, коментар, результати, відповіді
 python3 scripts/plan_export.py 11 [--semester 2026-27-s2] [--dry-run]  # КТП у шаблоні Мрії для імпорту (скіл mriia-plan-builder)
 python3 scripts/journal_check.py expect|report ...  # звірка журналів Мрії (скіл mriia-journal-export)
 python3 scripts/journal_fill.py source|roster|plan|verify ...  # оцінки й «н» з таблиці journal_<semester> в Мрію (скіл mriia-journal-fill; файли з ПІБ — лише scratchpad)
