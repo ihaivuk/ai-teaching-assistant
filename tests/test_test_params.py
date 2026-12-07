@@ -90,7 +90,7 @@ class Validation(unittest.TestCase):
     def test_test_links_config(self):
         self.assertEqual(self.links("test-links.md", "", ""), "")
         self.assertEqual(self.links("test-links.md", "color_individual: grey", "color_individual: purple"), "")   # grey in the palette too
-        self.assertIn("unknown placeholders ['pupil']", self.links("test-links.md", "{lessons})", "{pupil})"))
+        self.assertIn("unknown placeholders ['student']", self.links("test-links.md", "{lessons})", "{student})"))
         V.errors.clear()
         self.assertIn("color_unit: one of", self.links("test-links.md", "color_unit: orange", "color_unit: red"))
         V.errors.clear()
@@ -115,7 +115,7 @@ class Validation(unittest.TestCase):
 
     def test_form_descriptions_of_every_kind(self):
         self.assertEqual(self.kinds("", ""), "")
-        self.assertIn("description_family: unknown placeholders ['pupils']", self.kinds("{sections} \u2014", "{pupils} \u2014"))
+        self.assertIn("description_family: unknown placeholders ['students']", self.kinds("{sections} \u2014", "{students} \u2014"))
         V.errors.clear()
         self.assertIn("(description_unit)", self.kinds("description_unit: \"", "description_unit: \"X"))
         V.errors.clear()

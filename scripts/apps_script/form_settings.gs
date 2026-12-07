@@ -10,7 +10,7 @@
 var VERSION = 2;
 
 /**
- * Shuffle the question order, no editing after submit, no link to answer again; pupils open the form
+ * Shuffle the question order, no editing after submit, no link to answer again; students open the form
  * without a Google account: no e-mail collected, no one-response limit (it needs a sign-in). Returns the result.
  */
 function applyFormSettings(formId) {

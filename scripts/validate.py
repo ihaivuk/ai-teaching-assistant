@@ -815,7 +815,7 @@ TEST_LINKS_FIELDS = {   # config/test-links.md: front matter templates and their
     "title": set(), "header": {"grade", "classes", "lesson", "topic", "date", "slots"},
     "header_date": {"grade", "classes", "lesson", "topic", "date", "slots"},
     "lesson_line": {"grade", "classes", "lesson", "topic", "date", "slots"},
-    "pupils_link": {"url"}, "edit_link": {"url"}, "key_line": {"key"}, "folder_line": {"folder"},
+    "students_link": {"url"}, "edit_link": {"url"}, "key_line": {"key"}, "folder_line": {"folder"},
     "note_title": set(), "note_header": {"grade", "classes", "kind", "created"}, "note_line": {"grade", "classes", "kind", "created"}}
 TEST_LINKS_PLACEHOLDERS = {"grade", "kind", "form_title", "classes", "questions", "choice", "open", "max_points", "scale_max",
                            "lesson", "unit", "unit_title", "lessons", "results_file", "key", "folder"}
@@ -864,7 +864,7 @@ def check_test_links():
 def check_test_kinds():
     """config/test-kinds.md: every kind of test once, a name, a distinct form colour, a form id or nothing as template,
     templates of the form title and file name with known placeholders; the form description of every kind and the
-    reference phrases (none in the texts for pupils of any test)."""
+    reference phrases (none in the texts for students of any test)."""
     import string
     path = DATA / "config/test-kinds.md"
     if not path.exists():

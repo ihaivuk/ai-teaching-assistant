@@ -132,7 +132,7 @@ class ExampleCopies(unittest.TestCase):
 
     def test_real_classes_with_new_ids(self):
         self.write(self.ex, REAL.replace("mriia_epy_id: 1", "mriia_epy_id: 7"), grid({1: "6-A"}), "computers: 12\n")
-        self.assertEqual(self.found(), ["real classes, groups and pupil counts"])
+        self.assertEqual(self.found(), ["real classes, groups and student counts"])
 
     def test_same_set_of_classes(self):
         self.write(self.ex, rows(("5-A", 3, 1), ("5-B", 3, 1), ("9-A", 3, 1), ("9-B", 3, 1)), grid({1: "6-A"}), "computers: 12\n")

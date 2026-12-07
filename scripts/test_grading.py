@@ -13,23 +13,23 @@ Usage:
   python3 scripts/test_grading.py report <test.json> [--summary <file>]
         # .xlsx next to test.json (storage.md test_results_file): grades, open answers, questions, pairs,
         # and the teacher's short summary (text file, one line per row) when given
-  python3 scripts/test_grading.py confirm <test.json>   # the teacher confirmed the grades shown: every fully scored pupil
+  python3 scripts/test_grading.py confirm <test.json>   # the teacher confirmed the grades shown: every fully scored student
                                                          # gets a confirmation date; registry state -> graded
   python3 scripts/test_grading.py exclude <test.json> [<n> ...]
         # the teacher decided not to count these questions (a faulty question): they leave the total and the maximum,
         # the list replaces the previous one (none = count all again); kept by prepare; grades need a new confirmation
   python3 scripts/test_grading.py adjust <test.json> <adjust.json>
-        # the teacher's correction of a pupil's grade on top of the points: [{"response": "<responseId>", "delta": -1,
+        # the teacher's correction of a student's grade on top of the points: [{"response": "<responseId>", "delta": -1,
         #   "reason": "..."}]; delta 0 removes it; the grade stays within the scale; kept by prepare; confirm again
 
 Run again for every class of the parallel: responses -> prepare keeps the points, AI marks and confirmations of
 unchanged responses, so only new responses need scoring and confirming.
 
 Order: gforms.py responses -> prepare -> open / apply (Claude proposes, criteria from test.json) -> report
--> the teacher checks -> confirm. Names of pupils stay in the test folder (iCloud), never in the repository.
+-> the teacher checks -> confirm. Names of students stay in the test folder (iCloud), never in the repository.
 Grade: proportional, data/config/grading.md (scale_max, scale_min); no grade while open answers wait.
 Every form made since 07.12.2026 asks the class (form.json "fields"; older lesson forms: the name only): it is kept
-per pupil. Family and individual tests show it instead of the lesson of the submission (written outside the lessons,
+per student. Family and individual tests show it instead of the lesson of the submission (written outside the lessons,
 so no lesson timing is analysed); lesson and unit tests show the lesson, and the analysis takes its class, else the
 written one.
 No language-specific literals: labels from data/config/reports.md.
@@ -140,7 +140,7 @@ def max_points(qs, excluded):
 
 
 def total_of(data, student):
-    """Points of a pupil without the questions the teacher decided not to count."""
+    """Points of a student without the questions the teacher decided not to count."""
     skip = set(data.get("excluded", []))
     return sum(a["score"] or 0 for a in student["answers"] if a["n"] not in skip)
 
@@ -287,7 +287,7 @@ def write_xlsx(test, data, out, analysis=None, summary=None):
         ws.title = lab("sheet_results")[:31]
     sheets.append(ws)
     skip = set(data.get("excluded", []))
-    # family and individual tests are written outside the lessons: the class the pupil wrote; lesson and unit tests:
+    # family and individual tests are written outside the lessons: the class the student wrote; lesson and unit tests:
     # the lesson of the submission (its class in the analysis; the written class when the time fits no lesson)
     by_field = test.get("kind") in Q.NO_LESSON
     head = [lab("res_student"), lab("res_submitted"), lab("class") if by_field else lab("res_session"), lab("res_minutes")] + \
@@ -399,7 +399,7 @@ def main():
         print(f"{r['responses']} response(s), {r['graded']} graded, {r['pending']} open answer(s) waiting, {r['repeated']} repeated; "
               f"average {r['average']}; grades {r['grades']}\n-> {r['file']}")
     elif len(args) == 2 and args[0] == "confirm":
-        print(f"{confirm(args[1])} pupil(s) confirmed; registry updated")
+        print(f"{confirm(args[1])} student(s) confirmed; registry updated")
     elif len(args) == 3 and args[0] == "adjust":
         print(f"{adjust(args[1], args[2])} adjustment(s) applied; grades need confirming again")
     elif len(args) >= 2 and args[0] == "exclude" and all(x.isdigit() for x in args[2:]):

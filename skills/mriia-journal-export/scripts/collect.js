@@ -4,7 +4,7 @@
 // in pages: window.__journal.slice(900 * i, 900 * (i + 1)) for i = 0 .. pages - 1 (see SKILL.md), joined into one JSON file.
 // Row: [class, date, start, kind, plan lesson, Mriia topic (60 chars), study notes, homeworks]
 // kind: ok | topic | empty | missing | extra; homeworks: [[deadline, received, completed, total, files]].
-// No pupils' names are requested or returned.
+// No students' names are requested or returned.
 const EXPECTED = {"from": "", "to": "", "classes": []};
 
 const norm = (t) => (t || "").toLowerCase().replace(/[^0-9a-z\u0400-\u04ff]+/g, "").slice(0, 40);

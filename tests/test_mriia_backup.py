@@ -1,4 +1,4 @@
-"""Tests for scripts/mriia_backup.py on temporary folders (fake exports, no pupil data)."""
+"""Tests for scripts/mriia_backup.py on temporary folders (fake exports, no student data)."""
 import json
 import os
 import sys
@@ -39,7 +39,7 @@ def export(path, sheets=SHEETS, rows=3):
         ws = wb.create_sheet(title)
         ws.append(["title"])
         for i in range(rows - 1):
-            ws.append([i + 1, "pupil", 10])
+            ws.append([i + 1, "student", 10])
     wb.save(path)
 
 
@@ -88,7 +88,7 @@ class Backup(unittest.TestCase):
         self.assertFalse(rec["replaced"])
         index = json.loads((self.target() / "backup.json").read_text(encoding="utf-8"))
         self.assertEqual(index[CLS]["source"], name())
-        self.assertNotIn("pupil", json.dumps(index))
+        self.assertNotIn("student", json.dumps(index))
 
     def test_take_replaces_copy_of_same_day(self):
         export(self.down / name())

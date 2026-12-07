@@ -1,8 +1,8 @@
 // Find one planned cell of a Mriia journal page before a click, or check the open score window after it.
 // Read only: no requests, no clicks, no key presses. Set T and run in the journal tab.
-//   T.mode "cell"  - grades page: the score cell of T.pupil in score column T.group (lesson T.lesson) must be empty;
-//                    attendance page: the cell of T.pupil at lesson T.lesson must have no absence.
-//   T.mode "modal" - grades page, after the click: the open score window must be of T.pupil, T.lesson, T.group,
+//   T.mode "cell"  - grades page: the score cell of T.student in score column T.group (lesson T.lesson) must be empty;
+//                    attendance page: the cell of T.student at lesson T.lesson must have no absence.
+//   T.mode "modal" - grades page, after the click: the open score window must be of T.student, T.lesson, T.group,
 //                    its score field empty (or equal to T.value after typing); returns the field and the close button.
 //                    T.window - accepted window types: ScoreRegular12 for the current grade (default), ScoreCalculated12
 //                    for a thematic column. A thematic column may first show the offer to put recommended grades
@@ -13,7 +13,7 @@
 //   T.w            - screenshot width: x, y are returned for the screenshot (CSS pixels * w / innerWidth);
 //                    without it x, y are CSS pixels of the viewport.
 // Returns {ok, problems, ...}. Click only when ok is true and problems is empty.
-const T = { mode: "cell", page: "grades", pupil: 0, lesson: 0, group: 0, value: "", window: ["ScoreRegular12"], w: 0 };
+const T = { mode: "cell", page: "grades", student: 0, lesson: 0, group: 0, value: "", window: ["ScoreRegular12"], w: 0 };
 const problems = [];
 const K = T.w ? T.w / window.innerWidth : 1;
 const center = (el) => { const b = el.getBoundingClientRect(); return { x: Math.round((b.x + b.width / 2) * K), y: Math.round((b.y + b.height / 2) * K), w: Math.round(b.width * K), h: Math.round(b.height * K) }; };
@@ -22,17 +22,17 @@ for (let i = 0; i < 30 && !(typeof model !== "undefined" && model && model.Rows)
 let out = { ok: false, problems, iw: window.innerWidth, scale: K };
 if (typeof model === "undefined" || !model.Rows) problems.push("no page data (model)");
 else if (T.mode === "cell" && T.page === "grades") {
-  const row = model.Rows.find((r) => r.PupilID === T.pupil);
+  const row = model.Rows.find((r) => r.PupilID === T.student);
   const cell = row && row.Cells.find((c) => c.ClassLessonScoreGroupID === T.group);
-  if (!row || !cell) problems.push("no such pupil or score column on this page");
+  if (!row || !cell) problems.push("no such student or score column on this page");
   else {
     if (cell.ClassLessonID !== T.lesson) problems.push("score column belongs to another lesson");
     if (cell.Score !== null || cell.ClassLessonPupilScoreID) problems.push("the cell already has a score");
-    if (cell.IsAbsent) problems.push("the pupil is absent on this lesson");
-    if (!cell.IsAvailable) problems.push("the pupil is not listed in the group on this date");
+    if (cell.IsAbsent) problems.push("the student is absent on this lesson");
+    if (!cell.IsAvailable) problems.push("the student is not listed in the group on this date");
     if (!cell.IsMarkEditable) problems.push("the cell is not editable");
     if (document.querySelector(".mrmodal-content")) problems.push("a score window is already open");
-    const td = document.querySelector(`td.table-td[data-pupilid="${T.pupil}"][data-classlessonscoregroupid="${T.group}"]`);
+    const td = document.querySelector(`td.table-td[data-pupilid="${T.student}"][data-classlessonscoregroupid="${T.group}"]`);
     if (!td) problems.push("no table cell");
     else {
       td.scrollIntoView({ block: "center", inline: "center" });
@@ -43,14 +43,14 @@ else if (T.mode === "cell" && T.page === "grades") {
     }
   }
 } else if (T.mode === "cell" && T.page === "attendance") {
-  const i = model.Rows.findIndex((r) => r.PupilID === T.pupil);
+  const i = model.Rows.findIndex((r) => r.PupilID === T.student);
   const j = model.Header.findIndex((h) => h.LessonID === T.lesson);
   const cell = i >= 0 && j >= 0 ? model.Rows[i].Cells[j] : null;
-  if (!cell) problems.push("no such pupil or lesson on this page");
+  if (!cell) problems.push("no such student or lesson on this page");
   else {
     if (cell.ClassLessonID !== T.lesson) problems.push("cell of another lesson");
     if (cell.GlobalAbsenceTypeID) problems.push("the cell already has an absence: a click would REMOVE it");
-    if (!cell.IsAvailable) problems.push("the pupil is not listed in the group on this date");
+    if (!cell.IsAvailable) problems.push("the student is not listed in the group on this date");
     if (!model.Header[j].IsLessonEditable) problems.push("the lesson is not editable");
     const td = [...document.querySelectorAll("td[onclick]")].find((t) => t.getAttribute("onclick").replace(/\s+/g, "") === `dbClick(event,${i},${j})`);
     if (!td) problems.push("no table cell");
@@ -74,7 +74,7 @@ else if (T.mode === "cell" && T.page === "grades") {
     out = { ...out, offer: true, close: close ? center(close) : null };
   } else {
     const hidden = [...m.querySelectorAll("input[type=hidden]")].map((e) => e.value);
-    for (const v of [T.pupil, T.lesson, T.group]) if (!hidden.includes(String(v))) problems.push(`the window is not of ${v}`);
+    for (const v of [T.student, T.lesson, T.group]) if (!hidden.includes(String(v))) problems.push(`the window is not of ${v}`);
     if (!kinds.includes(m.getAttribute("data-file"))) problems.push("unexpected window type " + m.getAttribute("data-file"));
     const field = m.querySelector(".modal-points-item-select input");
     if (!field) problems.push("no score field");

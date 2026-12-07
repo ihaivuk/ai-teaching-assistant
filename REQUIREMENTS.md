@@ -24,7 +24,7 @@ Required for: the whole project. Check: `core`.
 
 Required for: `drive_sync.py`, `gforms.py`, `mriia-journal-fill`, `mriia-thematic-fill`, `mriia-student-lists-check`, `lesson-gforms-test`. Check: `drive`.
 
-- **Why:** the helper storage: the classroom computer and sharing with pupils and colleagues work through it, and Google files (Sheets, Forms) live only there.
+- **Why:** the helper storage: the classroom computer and sharing with students and colleagues work through it, and Google files (Sheets, Forms) live only there.
 - **Used for:** copies of files from iCloud, the Google Sheets and Google Forms the skills work with.
 
 ### Google Forms API
@@ -32,7 +32,7 @@ Required for: `drive_sync.py`, `gforms.py`, `mriia-journal-fill`, `mriia-themati
 Required for: `gforms.py` (`lesson-gforms-test`). Check: `forms`.
 
 - **Why:** the only way for a program to create a form and read its responses; the claude.ai connectors do not cover Google Forms. The API needs an OAuth client («Desktop app») in the teacher's own Google Cloud project with the Forms API enabled. The app stays in Testing mode, so Google does not have to review it, but the sign-in expires every 7 days. Only two permissions: edit forms and read responses.
-- **Used for:** `gforms.py login`, `create` (a quiz form with points, correct answers and sections, published) and `responses` (pupils' answers for grading).
+- **Used for:** `gforms.py login`, `create` (a quiz form with points, correct answers and sections, published) and `responses` (students' answers for grading).
 
 ### Google Apps Script API
 
@@ -117,14 +117,14 @@ Required for: all `mriia-*` skills that read or write Mriia. Check: by hand.
 
 Required for: `pack_check.py`, `print_day.py`, `lesson-*` skills. Check: `render`.
 
-- **Why:** generated documents and presentations must be checked as they will look on paper and on screen; LibreOffice converts them to PDF without opening a window. The classroom computers use LibreOffice too, so this is what pupils will see.
+- **Why:** generated documents and presentations must be checked as they will look on paper and on screen; LibreOffice converts them to PDF without opening a window. The classroom computers use LibreOffice too, so this is what students will see.
 - **Used for:** real rendering and page counts (`pack_check.py`), print files (`print_day.py`), previews of slides and documents in the `lesson-*` skills.
 
 ### LibreOffice with the classroom language pack on Ubuntu (for `lo_ui.py dump` only)
 
 Required for: rebuilding the LibreOffice interface reference (`lo_ui.py dump`), when the classroom LibreOffice version changes; `lo_ui.py find` and `check` read the reference in the repository and need nothing. Check: by hand (not on the Mac).
 
-- **Why:** the menu and dialog texts of the reference must be the ones pupils see, so they are read from the program's own files: the menu and dialog structure (`share/config/soffice.cfg`) and the language pack (registry and gettext catalogs) of the classroom version. A Linux installation keeps them as plain files; the version must match `classroom.md`.
+- **Why:** the menu and dialog texts of the reference must be the ones students see, so they are read from the program's own files: the menu and dialog structure (`share/config/soffice.cfg`) and the language pack (registry and gettext catalogs) of the classroom version. A Linux installation keeps them as plain files; the version must match `classroom.md`.
 - **Used for:** `lo_ui.py dump` on Ubuntu (the classroom OS, or a cloud session) with `libreoffice`, `libreoffice-l10n-uk`, `libreoffice-base` and `libreoffice-report-builder` of the classroom version.
 
 ## Command-line tools and libraries

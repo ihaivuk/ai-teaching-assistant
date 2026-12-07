@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""The two blocks under a class sheet of the grade book table: pupils check against Mriia and the state of marks in Mriia.
+"""The two blocks under a class sheet of the grade book table: students check against Mriia and the state of marks in Mriia.
 
 Usage:
   python3 scripts/journal_blocks.py <source.json> <grades.json> --date YYYY-MM-DD [--today YYYY-MM-DD]
                                     [--denied denied.json] [--out block.json] [--text]
       source.json - `journal_fill.py source`; grades.json - collect.js on the grades page of the class journal.
       --date      - the date the Mriia data was read (shown in both block headers).
-      --denied    - [[pupil_id, lesson_id], ...]: absences Mriia refused to save (shown with their own reason).
+      --denied    - [[student_id, lesson_id], ...]: absences Mriia refused to save (shown with their own reason).
   Prints (or writes) {"class", "sheet", "start_row", "can_publish", "exact", "rows": [{"text", "bold", "italic", "color"}],
-  "marker", "lists"}: start_row is the 1-based sheet row of the first block row (one empty row after the last pupil); an
+  "marker", "lists"}: start_row is the 1-based sheet row of the first block row (one empty row after the last student); an
   empty row separates the two blocks. --text prints the rows as plain text instead.
-  marker - the sign over the pupils' list (cells A1:B1, text in B1) when the Mriia group is the same as the table
+  marker - the sign over the students' list (cells A1:B1, text in B1) when the Mriia group is the same as the table
   ({"text", "bold", "italic", "color", "fill"}), or null: then A1:B1 get back the format of row 1, without text.
   lists - the same comparison as data for the document to the Mriia administrator (skill mriia-student-lists-check):
   {"group", "expected", "current", "match", "add", "remove", "family", "family_in_mriia", "not_listed", "status_marks",
-  "active": [{"pupil_id", "name"}]}; add and remove are sorted by the Ukrainian alphabet, active - to find a pupil in
+  "active": [{"student_id", "name"}]}; add and remove are sorted by the Ukrainian alphabet, active - to find a student in
   two groups at once.
 
   python3 scripts/journal_blocks.py summary <block.json>... [--today YYYY-MM-DD] [--doc NAME] [--out summary.json] [--text]
@@ -22,13 +22,13 @@ Usage:
       results above (any number of classes): the group lists, marks already in Mriia, marks not entered and why.
       --doc - the file name of the document to the Mriia administrator, shown under the title.
   A block result also has "status": {"date", "blocked", "done": {"grades", "absences", "thematic"} or null, "waiting"
-  (pupils), "waiting_marks", "missing" (marks not entered), "reasons": {reason key: marks}} - the data of its summary row.
+  (students), "waiting_marks", "missing" (marks not entered), "reasons": {reason key: marks}} - the data of its summary row.
 
 Texts and formats: data/config/journal-book.md, section "Texts of the blocks" (key | text | format: b, i, #RRGGBB for the
 text, bg#RRGGBB for the fill).
-Marks of the matched pupils may be entered into Mriia (journal_fill.roster "ok"); marks of table pupils missing
-in the Mriia group are listed by pupil, to be entered once the group is fixed.
-Pupils' names stay in the output: keep it in the scratchpad, it goes only to the grade book table.
+Marks of the matched students may be entered into Mriia (journal_fill.roster "ok"); marks of table students missing
+in the Mriia group are listed by student, to be entered once the group is fixed.
+Students' names stay in the output: keep it in the scratchpad, it goes only to the grade book table.
 """
 import json
 import re
@@ -111,7 +111,7 @@ def table_values(source, today, kinds=("grade", "absent"), dates=None):
 
 
 def lists_block(b, source, grades, rep, date_shown):
-    """Add the pupils check rows to b; return the same comparison as data (the "lists" of blocks())."""
+    """Add the students check rows to b; return the same comparison as data (the "lists" of blocks())."""
     family = [s["name"] for s in source["students"] if s["family"]]
     expected = len(source["students"]) - len(family)
     current = len(rep["pairs"]) + len(rep["only_in_mriia"])
@@ -148,8 +148,8 @@ def lists_block(b, source, grades, rep, date_shown):
         b.add("verdict_subset")
     if rep["ok"] and rep["unconfirmed"] and rep["only_in_table"]:
         b.add("verdict_missing", n=len(rep["only_in_table"]))
-    active = [{"pupil_id": p["pupil_id"], "name": short_name(p["mriia"])} for p in rep["pairs"]]
-    active += [{"pupil_id": p["pupil_id"], "name": short_name(p["name"])} for p in rep["only_in_mriia"]]
+    active = [{"student_id": p["student_id"], "name": short_name(p["mriia"])} for p in rep["pairs"]]
+    active += [{"student_id": p["student_id"], "name": short_name(p["name"])} for p in rep["only_in_mriia"]]
     return {"group": grades.get("group", ""), "verdict": verdict, "pairs": len(rep["unconfirmed"]) + len(rep["ambiguous"]),
             "expected": expected, "current": current,
             "match": expected - len(rep["only_in_table"]), "add": add, "remove": remove,
@@ -184,9 +184,9 @@ def fill_block(b, source, grades, rep, date_shown, today, denied, fmt):
     b.add("fill_done", grades=pl["same_kinds"]["grade"], absences=pl["same_kinds"]["absent"],
           thematic=tpl["same"] if tpl else 0)
     items = []  # (date, name, text, reason key, marks)
-    pending = [a for a in pl["add"] if [a["pupil_id"], a["lesson"]] not in denied]
+    pending = [a for a in pl["add"] if [a["student_id"], a["lesson"]] not in denied]
     for a in pl["add"]:
-        if [a["pupil_id"], a["lesson"]] in denied:
+        if [a["student_id"], a["lesson"]] in denied:
             items.append((a["date"], a["sheet"], b.text("fill_item", date=ddmm(a["date"]), name=a["sheet"], value=a["value"], reason=reason(b, "access_denied")), "access_denied", 1))
     if len(pending) > PENDING_ROWS:  # a class not entered yet: one row per date
         for d in sorted({a["date"] for a in pending}):
@@ -215,9 +215,9 @@ def fill_block(b, source, grades, rep, date_shown, today, denied, fmt):
     if tpl:
         for a in tpl["add"]:
             items.append((a["date"], a["sheet"], b.text("fill_item", date=ddmm(a["date"]), name=a["sheet"], value=a["value"], reason=reason(b, "thematic_pending")), "thematic_pending", 1))
-    waiting, waiting_marks = [], 0  # rows for table pupils missing in the Mriia group
-    them_missing = {m["sheet"]: m["marks"] for m in tpl["missing_pupils"]} if tpl else {}
-    for m in sorted(pl["missing_pupils"], key=lambda m: sort_key(m["sheet"])):
+    waiting, waiting_marks = [], 0  # rows for table students missing in the Mriia group
+    them_missing = {m["sheet"]: m["marks"] for m in tpl["missing_students"]} if tpl else {}
+    for m in sorted(pl["missing_students"], key=lambda m: sort_key(m["sheet"])):
         marks = m["marks"]
         n_grades = 0 if grades_off(source) else sum(x["kind"] == "grade" and not x["thematic"] for x in marks)
         n_abs = sum(x["kind"] == "absent" for x in marks)

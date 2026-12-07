@@ -8,11 +8,11 @@ What is printed comes from the column of the artifacts table in data/config/stor
   print_per_computer  one copy per classroom computer (classroom.md computers), only on the
                       first day of the lesson in its parallel: the sheets stay in the classroom;
                       printed again on a later day only if the file differs from every earlier day's
-  print_per_student   one copy per pupil of the classes of the day folder (teacher.yaml students)
+  print_per_student   one copy per student of the classes of the day folder (teacher.yaml students)
 The PDF (artifact print_lesson, in the day folder of the lesson) repeats every document as
 many times as copies are needed, so it is printed once, one-sided. A lesson with nothing to
 print gets no PDF, nor does a parallel whose profile has 'print_lesson: false' (e.g. an individual
-lesson at the pupil's home). Needs LibreOffice and pdfunite (poppler).
+lesson at the student's home). Needs LibreOffice and pdfunite (poppler).
 """
 import shutil
 import subprocess

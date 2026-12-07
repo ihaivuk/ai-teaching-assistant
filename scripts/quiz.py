@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for pupils (Google Forms quizzes): brief for writing, check of the written test, answer key.
+"""Tests for students (Google Forms quizzes): brief for writing, check of the written test, answer key.
 
 Usage:
   python3 scripts/quiz.py brief <class|grade> lesson <N> [--json]
@@ -8,11 +8,11 @@ Usage:
       plan unit), counts from the profile (test_* fields), points, the AI salt plan
       (question numbers and techniques, random but reproducible), where to save it
   python3 scripts/quiz.py brief <class|grade> individual lesson|unit <N> [--date YYYY-MM-DD] [--json]
-      a test for one pupil (or a few) who did not write the test with the class: the counts of the
+      a test for one student (or a few) who did not write the test with the class: the counts of the
       lesson or unit test, its own salt plan, new questions (class_test: the class test to differ from),
       its own folder next to the class test: test-individual-<date>/, test-unit-N-individual-<date>/
   python3 scripts/quiz.py brief <class|grade> family [--questions N] [--semester S] [--json]
-      the end-of-semester test for pupils in family (home) education: every lesson of the semester,
+      the end-of-semester test for students in family (home) education: every lesson of the semester,
       one form section per plan unit, choice questions only; the number of questions is a target
       (profile test_family_questions, or --questions) with a range around it (data/config/family-test.md);
       lessons without lesson.md are listed in "missing". Not for tracks (ATA_TRACK).
@@ -33,7 +33,7 @@ test.json: {"grade", "kind": "lesson"|"unit"|"individual", "number": N, "title",
 the form title and file name are made from the templates of the kind (form_names).
 An individual test also has "semester", "base" ("lesson"|"unit") and "date" (YYYY-MM-DD, the --date of its brief).
 A family test also has "semester" and "target" (the target it was written for; "number" is null),
-and every section has "unit" (plan unit number) and "topics" (short topic lines shown to pupils).
+and every section has "unit" (plan unit number) and "topics" (short topic lines shown to students).
 No language-specific literals: labels come from data/config/reports.md, techniques
 from data/config/test-salt.md.
 """
@@ -59,12 +59,12 @@ FAMILY_CONFIG = L.DATA / "config/family-test.md"
 GRADING_CONFIG = L.DATA / "config/grading.md"
 VERBOSE_MIN_WORDS = 6   # test_option_style verbose: every option a full statement, read with attention
 TRAP_MARK = re.compile(r"\[[^\]]{3,}\]")
-# questions and options are shuffled in the form: a leading "1.", "2)", "No 3", "a)" in them means nothing to pupils
+# questions and options are shuffled in the form: a leading "1.", "2)", "No 3", "a)" in them means nothing to students
 NUMBERED = re.compile(r"^\s*(?:\u2116\s*\d+|\d+\s*[.)]|\(\d+\))(?:\s|$)")
 LETTERED = re.compile(r"^\s*\(?[^\W\d_]\)(?:\s|$)")
 # code in a question: indented with spaces only, INDENT per level, at most MAX_LEVELS levels (gforms.py keeps them visible)
 INDENT, MAX_LEVELS = 4, 2
-# what is left of a code line without its strings and comments has no letters of the pupils' language (non-ASCII)
+# what is left of a code line without its strings and comments has no letters of the students' language (non-ASCII)
 CODE_STRINGS = re.compile(r"'[^']*'|\"[^\"]*\"|\u00ab[^\u00bb]*\u00bb|#.*$")
 
 
@@ -111,7 +111,7 @@ def name_fields(b, title=""):
 
 
 def form_names(b, title=""):
-    """(form title for the pupils, file name of the form on Google Drive): the form_title and file_name
+    """(form title for the students, file name of the form on Google Drive): the form_title and file_name
     templates of the kind in data/config/test-kinds.md, the one place for the names of all forms."""
     k = kinds().get(b["kind"], {})
     fields = name_fields(b, title)
@@ -232,7 +232,7 @@ def brief(who, kind, number, sem=None, target=None, base=None, day=None):
 
 
 def individual_brief(who, base, number, sem=None, day=None):
-    """A test for one pupil who missed the class test: the lesson or unit test with its own id, folder and salt."""
+    """A test for one student who missed the class test: the lesson or unit test with its own id, folder and salt."""
     if base not in (LESSON, UNIT):
         sys.exit("An individual test is for a lesson or a unit: individual lesson|unit <N>")
     day = day or date.today().isoformat()
@@ -365,24 +365,24 @@ def check(test, b, settings):
             errors.append(f"{where}: marked_trap needs a [bracketed] insert in the text")
     if b.get("class_test"):
         errors += repeated_problems(qs, b["class_test"])
-    pupil_text = " ".join([test.get("title", "")] + [s.get("title", "") for s in test.get("sections", [])]
+    student_text = " ".join([test.get("title", "")] + [s.get("title", "") for s in test.get("sections", [])]
                           + [str(t) for s in test.get("sections", []) for t in s.get("topics") or []]
                           + [str(q.get("text", "")) for q in qs] + [str(o) for q in qs for o in q.get("options") or []])
-    if PC.SECTION_SIGN in pupil_text:
+    if PC.SECTION_SIGN in student_text:
         errors.append("textbook references (paragraph sign) in the test")
-    found = PC.class_and_date_mentions(pupil_text)
+    found = PC.class_and_date_mentions(student_text)
     if found:
         errors.append("class names or dates in the test: " + ", ".join(found))
     classroom_fm = L.frontmatter(L.CLASSROOM.read_text(encoding="utf-8"))
-    programs = PC.program_problems(pupil_text, classroom_fm, settings)
+    programs = PC.program_problems(student_text, classroom_fm, settings)
     if programs:
         errors.append("programs not in the classroom: " + ", ".join(programs))
     # every kind: each question stands on its own and the order is shuffled (test-kinds.md reference_phrases)
-    refs = [ph for ph in kinds_config().get("reference_phrases", []) if ph and ph.casefold() in pupil_text.casefold()]
+    refs = [ph for ph in kinds_config().get("reference_phrases", []) if ph and ph.casefold() in student_text.casefold()]
     if refs:
         errors.append("references to materials in the test (every question stands on its own): " + ", ".join(refs))
     if family:
-        named = program_names(pupil_text, classroom_fm, settings)
+        named = program_names(student_text, classroom_fm, settings)
         if named:
             errors.append("program names in a family test (no programs or environments): " + ", ".join(named))
 
@@ -417,7 +417,7 @@ def indent_problem(text):
 
 
 def is_code(line):
-    """A line of code: not empty, and no letters of the pupils' language outside its strings and comments."""
+    """A line of code: not empty, and no letters of the students' language outside its strings and comments."""
     rest = CODE_STRINGS.sub("", line)
     return bool(line.strip()) and not any(c.isalpha() and ord(c) > 127 for c in rest)
 
@@ -456,7 +456,7 @@ def family_problems(test, b, qs):
         if not str(s.get("title", "")).strip():
             errors.append(f"section of unit {u['unit']}: no title")
         if not [t for t in s.get("topics") or [] if str(t).strip()]:
-            errors.append(f"section of unit {u['unit']}: no topics for pupils")
+            errors.append(f"section of unit {u['unit']}: no topics for students")
         wrong = sorted({q.get("n") for q in s.get("questions", []) if q.get("lesson") not in u["lessons"]})
         if wrong:
             errors.append(f"section of unit {u['unit']}: questions of other units: " + ", ".join(map(str, wrong)))

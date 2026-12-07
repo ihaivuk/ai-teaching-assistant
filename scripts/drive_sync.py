@@ -10,7 +10,7 @@ app uploads them. Layout under the copies folder is the same as in iCloud:
 lessons/<semester>/days/<date>/...
 What is copied: the day note and the day folder of every lesson in state 'ready'
 (scripts/prepare_day.py status); --any-state copies existing folders in other states too.
-Base folders (lesson.md, tests, results with pupils' names) are never copied.
+Base folders (lesson.md, tests, results with students' names) are never copied.
 A track (ATA_TRACK=<track>, lessons kept apart from the main ones) has one folder per lesson
 with the day note inside: it is copied the same way, to the same path on Drive, without the
 base material files and the test folders.

@@ -1,6 +1,6 @@
-"""Tests for scripts/journal_fill.py: the table, pupils matching, the plan, the check after writing.
+"""Tests for scripts/journal_fill.py: the table, students matching, the plan, the check after writing.
 
-All pupils are fictional.
+All students are fictional.
 """
 import contextlib
 import copy
@@ -25,7 +25,7 @@ SHORT = "\u041f"
 ABS = "\u043d"
 CLS = "9-\u0410"
 
-# fictional pupils: table name -> Mriia full name
+# fictional students: table name -> Mriia full name
 P1, M1 = "\u0406\u0432\u0430\u043d\u0435\u043d\u043a\u043e \u041f\u0435\u0442\u0440\u043e", "\u0406\u0432\u0430\u043d\u0435\u043d\u043a\u043e \u041f\u0435\u0442\u0440\u043e \u041e\u043b\u0435\u0433\u043e\u0432\u0438\u0447"
 P2, M2 = "\u041a\u043e\u0432\u0430\u043b\u044c \u041e\u043b\u0435\u043d\u0430", "\u041a\u043e\u0432\u0430\u043b\u044c \u041e\u043b\u0435\u043d\u0430 \u0406\u0433\u043e\u0440\u0456\u0432\u043d\u0430"
 P3, M3 = "\u041c\u0435\u043b\u044c\u043d\u0438\u043a \u0414\u0430\u0440\u0438\u043d\u0430", "\u041c\u0435\u043b\u044c\u043d\u0438\u043a \u0414\u0430\u0440\u0438\u043d\u0430 \u0421\u0435\u0440\u0433\u0456\u0457\u0432\u043d\u0430"
@@ -55,25 +55,25 @@ def book(path, title="9\u0410", rows=None, dates=None, family_rows=(), extra=Non
     wb.save(path)
 
 
-def grades(pupils, dates=("2026-09-04", "2026-09-11", "2026-09-18"), cls=CLS, editable=True):
+def grades(students, dates=("2026-09-04", "2026-09-11", "2026-09-18"), cls=CLS, editable=True):
     cols = [[d, 1000 + i, 2000 + i, SHORT, editable] for i, d in enumerate(dates)]
     return {"page": "grades", "class": cls, "group": "G2", "epy": 7, "class_id": 8, "values": {}, "cols": cols,
-            "pupils": [{"id": pid, "name": name, "status": [], "cells": cells} for pid, name, cells in pupils], "errors": []}
+            "students": [{"id": pid, "name": name, "status": [], "cells": cells} for pid, name, cells in students], "errors": []}
 
 
 def attendance(g, absent=(), not_listed=()):
     cols = [[c[0], c[1], c[4]] for c in g["cols"]]
-    pupils = []
-    for p in g["pupils"]:
+    students = []
+    for p in g["students"]:
         cells = []
         for j, c in enumerate(cols):
             if (p["id"], j) in absent:
                 cells.append([j, 3, "\u041d", 1])
             elif (p["id"], j) in not_listed:
                 cells.append([j, None, "", 0])
-        pupils.append({"id": p["id"], "name": p["name"], "status": [], "cells": cells})
+        students.append({"id": p["id"], "name": p["name"], "status": [], "cells": cells})
     return {"page": "attendance", "class": g["class"], "epy": g["epy"], "class_id": g["class_id"], "cols": cols,
-            "pupils": pupils, "errors": []}
+            "students": students, "errors": []}
 
 
 KOV = "\u041a\u043e\u0432\u0430\u043b\u0435\u043d\u043a\u043e \u0406\u0432\u0430\u043d"  # fictional
@@ -189,8 +189,8 @@ class Roster(Base):
         self.assertTrue(rep["ok"])
         self.assertEqual([p["kind"] for p in rep["pairs"]], ["exact", "typo"])
 
-    def test_missing_pupil_waits(self):
-        """A table pupil missing in the group does not block the others (decision of the teacher 24.11.2026)."""
+    def test_missing_student_waits(self):
+        """A table student missing in the group does not block the others (decision of the teacher 24.11.2026)."""
         src = self.source([(P1, []), (P2, []), (P3, [])])
         g = grades([(1, M1, []), (2, M2, [])])
         rep, _ = J.roster(src, g, "2026-09-20", FMT)
@@ -198,19 +198,19 @@ class Roster(Base):
         self.assertFalse(rep["complete"])
         self.assertEqual([p["name"] for p in rep["only_in_table"]], [P3])
 
-    def test_extra_mriia_pupil_is_allowed(self):
-        """The table is a subset of the group: marks may be entered, the extra pupil gets none."""
+    def test_extra_mriia_student_is_allowed(self):
+        """The table is a subset of the group: marks may be entered, the extra student gets none."""
         src = self.source([(P1, [10, None, None])])
         g = grades([(1, M1, []), (2, M2, [[0, "7", ""]])])
         rep, _ = J.roster(src, g, "2026-09-20", FMT)
         self.assertTrue(rep["ok"])
         self.assertFalse(rep["exact"])
-        self.assertEqual(rep["only_in_mriia"], [{"pupil_id": 2, "name": M2}])
+        self.assertEqual(rep["only_in_mriia"], [{"student_id": 2, "name": M2}])
         pl = J.plan(src, g, None, None, None, "2026-09-20", FMT, [SHORT])
-        self.assertEqual([(a["pupil_id"], a["value"]) for a in pl["add"]], [(1, "10")])
+        self.assertEqual([(a["student_id"], a["value"]) for a in pl["add"]], [(1, "10")])
         self.assertEqual(pl["only_in_mriia"], [])
 
-    def test_not_listed_pupil_is_inactive(self):
+    def test_not_listed_student_is_inactive(self):
         src = self.source([(P1, [])])
         g = grades([(1, M1, []), (2, M2, [[0, None, "x"], [1, None, "x"], [2, None, "x"]])])
         rep, _ = J.roster(src, g, "2026-09-20", FMT)
@@ -221,7 +221,7 @@ class Roster(Base):
         self.assertFalse(rep["complete"])
         self.assertTrue(rep["only_in_table"][0]["in_mriia_but_not_listed"])
 
-    def test_typo_pair_next_to_extra_pupil_waits(self):
+    def test_typo_pair_next_to_extra_student_waits(self):
         src = self.source([("\u041a\u043e\u0432\u0430\u043b\u0435\u043d\u043a\u043e \u0406\u0432\u0430\u043d", [])])
         g = grades([(1, "\u041a\u043e\u0432\u0430\u043b\u0435\u043d\u043a\u043e \u0406\u0432\u0430\u043d\u043d\u0430 \u041f\u0435\u0442\u0440\u0456\u0432\u043d\u0430", []), (2, "\u041a\u043e\u0432\u0430\u043b\u0435\u043d\u043a\u043e \u0406\u043e\u043d \u041f\u0435\u0442\u0440\u043e\u0432\u0438\u0447", [])])
         rep, pairs = J.roster(src, g, "2026-09-20", FMT)
@@ -240,9 +240,9 @@ class Roster(Base):
 
 
 class Plan(Base):
-    def plan(self, rows, pupils, att=None, **kw):
+    def plan(self, rows, students, att=None, **kw):
         src = self.source(rows, family_rows=kw.pop("family_rows", ()))
-        g = grades(pupils, **kw.pop("gkw", {}))
+        g = grades(students, **kw.pop("gkw", {}))
         a = att(g) if att else None
         return J.plan(src, g, a, kw.pop("start", None), kw.pop("end", None), kw.pop("today", "2026-09-20"), FMT, [SHORT])
 
@@ -250,10 +250,10 @@ class Plan(Base):
         pl = self.plan([(P1, [10, ABS, None]), (P2, [9, None, 8])],
                        [(1, M1, [[0, "10", ""]]), (2, M2, [[2, "7", ""]])])
         self.assertTrue(pl["ok"])
-        self.assertEqual([(a["pupil_id"], a["date"], a["kind"], a["value"]) for a in pl["add"]],
+        self.assertEqual([(a["student_id"], a["date"], a["kind"], a["value"]) for a in pl["add"]],
                          [(1, "2026-09-11", "absent", ABS), (2, "2026-09-04", "grade", "9")])
         self.assertEqual(pl["same"], 1)
-        self.assertEqual([(c["pupil_id"], c["reason"]) for c in pl["conflicts"]], [(2, "other_score")])
+        self.assertEqual([(c["student_id"], c["reason"]) for c in pl["conflicts"]], [(2, "other_score")])
 
     def test_conflicts_are_never_added(self):
         pl = self.plan([(P1, [10, ABS, 9])], [(1, M1, [[0, None, "x"], [1, "8", ""], [2, None, "a"]])],
@@ -272,16 +272,16 @@ class Plan(Base):
              extra=lambda ws: setattr(ws.cell(2, 4), "fill", PatternFill("solid", fgColor=FMT["thematic_fill"])))
         src = J.read_source(self.xlsx, CLS, FMT)
         pl = J.plan(src, grades([(1, M1, []), (2, M2, [])]), None, None, None, "2026-09-20", FMT, [SHORT])
-        self.assertEqual([(a["pupil_id"], a["date"], a["kind"]) for a in pl["add"]],
+        self.assertEqual([(a["student_id"], a["date"], a["kind"]) for a in pl["add"]],
                          [(1, "2026-09-04", "grade"), (2, "2026-09-04", "grade"), (2, "2026-09-11", "absent")])
-        self.assertEqual([(x["pupil_id"], x["table"]) for x in pl["thematic"]], [(1, "9")])
+        self.assertEqual([(x["student_id"], x["table"]) for x in pl["thematic"]], [(1, "9")])
 
     def test_grades_off_parallel_enters_absences_only(self):
         book(self.xlsx, title="4" + "\u0412", rows=[(P1, [10, ABS, None]), (P2, [9, None, ABS])])
         src = J.read_source(self.xlsx, "4-" + "\u0412", FMT)
         g = grades([(1, M1, []), (2, M2, [])], cls="4-" + "\u0412")
         pl = J.plan(src, g, None, None, None, "2026-09-20", {**FMT, "grades_off_parallels": [3, 4]}, [SHORT])
-        self.assertEqual([(a["pupil_id"], a["kind"]) for a in pl["add"]], [(1, "absent"), (2, "absent")])
+        self.assertEqual([(a["student_id"], a["kind"]) for a in pl["add"]], [(1, "absent"), (2, "absent")])
         self.assertEqual(pl["grades_off"], 2)
         self.assertEqual(J.load_format()["grades_off_parallels"], [3, 4])
 
@@ -303,7 +303,7 @@ class Plan(Base):
     def test_family_form_not_entered(self):
         pl = self.plan([(P1, [10, None, None]), (P4, [7, 8, None])], [(1, M1, []), (4, P4 + " \u0406\u0433\u043e\u0440\u043e\u0432\u0438\u0447", [])], family_rows=(1,))
         self.assertTrue(pl["ok"])
-        self.assertEqual([a["pupil_id"] for a in pl["add"]], [1])
+        self.assertEqual([a["student_id"] for a in pl["add"]], [1])
         self.assertEqual(pl["family_values"], 2)
 
     def test_period_and_future(self):
@@ -323,11 +323,11 @@ class Plan(Base):
         self.assertEqual(pl["add"], [])
         self.assertEqual({s["reason"] for s in pl["skipped"]}, {"lesson_not_editable"})
 
-    def test_missing_pupil_marks_wait(self):
+    def test_missing_student_marks_wait(self):
         pl = self.plan([(P1, [10, None, None]), (P3, [7, ABS, None])], [(1, M1, [])])
         self.assertTrue(pl["ok"])
-        self.assertEqual([(a["pupil_id"], a["value"]) for a in pl["add"]], [(1, "10")])
-        self.assertEqual([(m["sheet"], [(x["kind"], x["value"]) for x in m["marks"]]) for m in pl["missing_pupils"]],
+        self.assertEqual([(a["student_id"], a["value"]) for a in pl["add"]], [(1, "10")])
+        self.assertEqual([(m["sheet"], [(x["kind"], x["value"]) for x in m["marks"]]) for m in pl["missing_students"]],
                          [(P3, [("grade", "7"), ("absent", ABS)])])
 
     def test_ambiguous_blocks_everything(self):
@@ -342,14 +342,14 @@ class Plan(Base):
         g = grades([(1, M1, []), (2, "\u041a\u043e\u0432\u0430\u043b\u0435\u043d\u043a\u043e \u0406\u0432\u0430\u043d\u043d\u0430 \u041f\u0435\u0442\u0440\u0456\u0432\u043d\u0430", []), (3, M3, [])])
         pl = J.plan(src, g, None, None, None, "2026-09-20", FMT, [SHORT])
         self.assertTrue(pl["ok"])
-        self.assertEqual([(a["pupil_id"], a["value"]) for a in pl["add"]], [(1, "10")])
-        self.assertEqual([(m["sheet"], m["reason"]) for m in pl["missing_pupils"]], [(KOV, "pair")])
+        self.assertEqual([(a["student_id"], a["value"]) for a in pl["add"]], [(1, "10")])
+        self.assertEqual([(m["sheet"], m["reason"]) for m in pl["missing_students"]], [(KOV, "pair")])
 
-    def test_pupil_who_left_the_group_does_not_block(self):
+    def test_student_who_left_the_group_does_not_block(self):
         src = self.source([(P1, [None, ABS, None])])
         g = grades([(1, M1, [[1, None, "a"]])])
         a = attendance(g, absent={(1, 1)})
-        a["pupils"].append({"id": 9, "name": M3, "status": [], "cells": [[0, 1, "X", 0], [1, None, "", 0]]})
+        a["students"].append({"id": 9, "name": M3, "status": [], "cells": [[0, 1, "X", 0], [1, None, "", 0]]})
         pl = J.plan(src, g, a, None, None, "2026-09-20", FMT, [SHORT])
         self.assertEqual((pl["ok"], pl["errors"]), (True, []))
 
@@ -376,10 +376,10 @@ class Verify(Base):
     def after(self, extra=()):
         g = copy.deepcopy(self.g)
         for pid, j, score, flags in [(1, 0, "10", ""), (1, 1, None, "a"), (2, 0, "9", "")] + list(extra):
-            for p in g["pupils"]:
+            for p in g["students"]:
                 if p["id"] == pid:
                     p["cells"] = [c for c in p["cells"] if c[0] != j] + [[j, score, flags]]
-        return g, attendance(g, absent={(p["id"], c[0]) for p in g["pupils"] for c in p["cells"] if "a" in c[2]})
+        return g, attendance(g, absent={(p["id"], c[0]) for p in g["students"] for c in p["cells"] if "a" in c[2]})
 
     def test_exactly_planned(self):
         g, a = self.after()
@@ -388,7 +388,7 @@ class Verify(Base):
     def test_extra_change_is_found(self):
         g, a = self.after(extra=[(2, 1, "11", "")])
         problems = J.verify(self.pl, g, a)
-        self.assertEqual([(p["pupil_id"], p["found"]) for p in problems], [(2, ["11", False])])
+        self.assertEqual([(p["student_id"], p["found"]) for p in problems], [(2, ["11", False])])
 
     def test_missing_or_wrong_value_is_found(self):
         g, a = self.after(extra=[(2, 0, "8", "")])
@@ -397,10 +397,10 @@ class Verify(Base):
         self.assertEqual(len(J.verify(self.pl, g, a)), 1)
 
     def test_stopped_lists_what_was_not_entered(self):
-        g, a = self.after(extra=[(2, 0, None, "")])  # the grade of pupil 2 was not entered
+        g, a = self.after(extra=[(2, 0, None, "")])  # the grade of student 2 was not entered
         self.assertEqual(len(J.verify(self.pl, g, a)), 1)
         found = J.verify(self.pl, g, a, stopped=True)
-        self.assertEqual([(p["pupil_id"], p.get("not_entered")) for p in found], [(2, True)])
+        self.assertEqual([(p["student_id"], p.get("not_entered")) for p in found], [(2, True)])
 
     def test_stopped_still_finds_a_wrong_cell(self):
         g, a = self.after(extra=[(2, 0, "8", "")])  # entered, but not the planned value
@@ -461,7 +461,7 @@ class VerifyOtherColumn(Base):
             c[3] = SHORT + " (x)"
         pl = json.loads(json.dumps(J.plan(src, g, None, None, None, "2026-09-20", FMT, [SHORT])))
         after = copy.deepcopy(g)
-        after["pupils"][0]["cells"] = [[1, None, "a"]]
+        after["students"][0]["cells"] = [[1, None, "a"]]
         self.assertEqual(J.verify(pl, after), [])
         self.assertEqual(len(J.verify(pl, g)), 1)
 
@@ -486,7 +486,7 @@ class Cli(Base):
         self.assertEqual(J.main(["plan", str(d / "s.json"), str(d / "g.json"), "--today", "2026-09-20", "--out", str(d / "p.json")]), 0)
         self.assertEqual(J.main(["plan", str(d / "s.json"), str(d / "g2.json"), "--today", "2026-09-20"]), 0)  # subset
         (d / "g3.json").write_text(json.dumps(grades([(2, M2, [])])), encoding="utf-8")
-        self.assertEqual(J.main(["plan", str(d / "s.json"), str(d / "g3.json"), "--today", "2026-09-20"]), 0)  # pupil missing: his marks wait
+        self.assertEqual(J.main(["plan", str(d / "s.json"), str(d / "g3.json"), "--today", "2026-09-20"]), 0)  # student missing: his marks wait
         self.assertEqual(J.main(["verify", str(d / "p.json"), str(d / "g.json")]), 3)  # the grade is not in Mriia yet
         self.assertEqual(J.main(["verify", str(d / "p.json"), str(d / "g.json"), "--stopped"]), 0)  # stopped before it: not entered
 
@@ -550,27 +550,27 @@ class SplitThematicColumn(Base):
         split_book(self.xlsx, [(P1, [10, 7, 9, None]), (P2, [None, ABS, None, None])])
         src = J.read_source(self.xlsx, CLS, FMT)
         pl = J.plan(src, grades([(1, M1, []), (2, M2, [])]), None, None, None, "2026-09-20", FMT, [SHORT])
-        self.assertEqual([(a["pupil_id"], a["date"], a["kind"], a["value"], a["cell"]) for a in pl["add"]],
+        self.assertEqual([(a["student_id"], a["date"], a["kind"], a["value"], a["cell"]) for a in pl["add"]],
                          [(1, "2026-09-04", "grade", "10", "C3"), (1, "2026-09-11", "grade", "7", "D3"), (2, "2026-09-11", "absent", ABS, "D4")])
-        self.assertEqual([(x["pupil_id"], x["table"], x["cell"]) for x in pl["thematic"]], [(1, "9", "E3")])
+        self.assertEqual([(x["student_id"], x["table"], x["cell"]) for x in pl["thematic"]], [(1, "9", "E3")])
 
     def test_thematic_plan_takes_the_thematic_column_only(self):
         split_book(self.xlsx, [(P1, [10, 7, 9, None]), (P2, [None, ABS, None, None])])
         src = J.read_source(self.xlsx, CLS, FMT)
         pl = J.plan(src, grades([(1, M1, []), (2, M2, [])]), None, None, None, "2026-09-20", FMT, [SHORT], thematic=THEMATIC)
-        self.assertEqual([(a["pupil_id"], a["date"], a["value"], a["cell"], a.get("needs_column")) for a in pl["add"]],
+        self.assertEqual([(a["student_id"], a["date"], a["value"], a["cell"], a.get("needs_column")) for a in pl["add"]],
                          [(1, "2026-09-11", "9", "E3", True)])
         self.assertEqual([c["date"] for c in pl["columns_to_add"]], ["2026-09-11"])
 
-    def test_missing_pupil_marks_tell_thematic_ones(self):
+    def test_missing_student_marks_tell_thematic_ones(self):
         split_book(self.xlsx, [(P1, [10, 7, 9, None]), (P2, [None, None, None, None])])
         src = J.read_source(self.xlsx, CLS, FMT)
         g = grades([(2, M2, [])])
         pl = J.plan(src, g, None, None, None, "2026-09-20", FMT, [SHORT])
         tpl = J.plan(src, g, None, None, None, "2026-09-20", FMT, [SHORT], thematic=THEMATIC)
-        self.assertEqual([(m["date"], m["value"], m["thematic"]) for m in pl["missing_pupils"][0]["marks"]],
+        self.assertEqual([(m["date"], m["value"], m["thematic"]) for m in pl["missing_students"][0]["marks"]],
                          [("2026-09-04", "10", False), ("2026-09-11", "7", False), ("2026-09-11", "9", True)])
-        self.assertEqual([(m["date"], m["value"]) for m in tpl["missing_pupils"][0]["marks"]], [("2026-09-11", "9")])
+        self.assertEqual([(m["date"], m["value"]) for m in tpl["missing_students"][0]["marks"]], [("2026-09-11", "9")])
 
 
 THEMATIC = {"option": ["Opt", "Opt2"], "columns": ["T"], "include": ["S1 | S1b", "S2"]}
@@ -597,7 +597,7 @@ class ThematicPlan(Base):
         self.assertEqual([(c["date"], c["lesson"], c["semester"], c["include"], c["option"]) for c in pl["columns_to_add"]],
                          [("2026-09-11", 1001, 1, ["S1", "S1b"], ["Opt", "Opt2"])])
         # only the thematic date; the score of the current-grade column is not compared; the absence is not touched
-        self.assertEqual([(a["pupil_id"], a["date"], a["value"], a["score_group"], a.get("needs_column")) for a in pl["add"]],
+        self.assertEqual([(a["student_id"], a["date"], a["value"], a["score_group"], a.get("needs_column")) for a in pl["add"]],
                          [(1, "2026-09-11", "9", None, True)])
         self.assertEqual(pl["mriia_dates_without_column"], [])
 
@@ -625,7 +625,7 @@ class ThematicPlan(Base):
         g["cols"].append(["2026-09-11", 1001, 3001, "T", True])
         pl = self.plan(src, g)
         self.assertEqual(pl["columns_to_add"], [])
-        self.assertEqual([(a["pupil_id"], a["score_group"], a["value"]) for a in pl["add"]], [(1, 3001, "9")])
+        self.assertEqual([(a["student_id"], a["score_group"], a["value"]) for a in pl["add"]], [(1, 3001, "9")])
         self.assertEqual((pl["same"], pl["conflicts"]), (1, []))
 
     def test_absence_in_the_current_column_counts_for_the_thematic_one(self):
@@ -668,7 +668,7 @@ class ThematicPlan(Base):
         g2["cols"].append(["2026-09-11", 1001, 3001, "T", True])
         pl2 = json.loads(json.dumps(self.plan(src, g2)))
         after = copy.deepcopy(g2)
-        after["pupils"][0]["cells"] = [[3, "9", ""]]
+        after["students"][0]["cells"] = [[3, "9", ""]]
         self.assertEqual(J.verify(pl2, after), [])
         self.assertEqual(len(J.verify(pl2, g2)), 1)
 
@@ -699,13 +699,13 @@ class ThematicPlan(Base):
 class Pull(Base):
     """The other way: marks that are only in Mriia -> empty cells of the table."""
 
-    def pull(self, rows, pupils, att=None, fmt=FMT, **kw):
+    def pull(self, rows, students, att=None, fmt=FMT, **kw):
         src = self.source(rows, **kw)
-        g = grades(pupils)
+        g = grades(students)
         pl = J.plan(src, g, att(g) if att else None, None, None, "2026-09-20", fmt, [SHORT])
         return src, pl, J.pull(src, pl, fmt)
 
-    def test_only_empty_cells_of_matched_pupils(self):
+    def test_only_empty_cells_of_matched_students(self):
         src, pl, pu = self.pull([(P1, [None, 9, None]), (P2, [8, None, "*"])],
                                 [(1, M1, [[0, "10", ""], [1, "7", ""], [2, None, "a"]]), (2, M2, [[1, "11", ""], [2, "5", ""]])],
                                 att=lambda g: attendance(g, absent={(1, 2)}))
@@ -719,15 +719,15 @@ class Pull(Base):
 
     def test_any_absence_type_is_an_absence_a_word_is_not_a_mark(self):
         src, pl, pu = self.pull([(P1, [None, None, None])], [(1, M1, [[0, "?x", ""], [1, None, "a"]])],
-                                att=lambda g: {**attendance(g), "pupils": [{**attendance(g)["pupils"][0], "cells": [[1, 9, "B", 1]]}]})
+                                att=lambda g: {**attendance(g), "students": [{**attendance(g)["students"][0], "cells": [[1, 9, "B", 1]]}]})
         self.assertEqual([(w["cell"], w["value"], w["mriia"]) for w in pu["write"]], [("D3", FMT["absent"][0], "B")])
         self.assertEqual([s["reason"] for s in pu["skipped"]], ["not_a_mark"])
 
-    def test_mriia_pupil_not_in_table_and_family_are_not_pulled(self):
+    def test_mriia_student_not_in_table_and_family_are_not_pulled(self):
         src, pl, pu = self.pull([(P1, [None, None, None]), (P4, [None, None, None])],
                                 [(1, M1, [[0, "10", ""]]), (2, M2, [[0, "9", ""]])], family_rows=(1,))
         self.assertEqual([w["cell"] for w in pu["write"]], ["C3"])
-        self.assertEqual(pu["pupils_not_in_table"], [M2])
+        self.assertEqual(pu["students_not_in_table"], [M2])
 
     def test_dates_without_column_are_reported(self):
         src = self.source([(P1, [None, None, None])])

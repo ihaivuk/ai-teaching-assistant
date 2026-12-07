@@ -50,7 +50,7 @@ class Plan(Pack):
         self.assertEqual(self.rows("2026-11-05")["practice"][4:], (12, "changed since 2026-11-04"))
         self.assertEqual(self.rows("2026-11-09")["practice"][4:], (0, "printed on 2026-11-05"))
 
-    def test_assessment_per_pupil_only_when_expected(self):
+    def test_assessment_per_student_only_when_expected(self):
         self.build("2026-11-05")
         self.assertNotIn("assessment", self.rows("2026-11-05"))
         self.edit_lesson("revision: 1", "revision: 1\nextra_artifacts: [assessment, assessment_key]")

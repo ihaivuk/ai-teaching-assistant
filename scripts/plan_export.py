@@ -9,7 +9,7 @@ Usage:
   python3 scripts/plan_export.py <class|grade> --dry-run [--json]   # the same without writing the file
 
 Mriia puts the rows into the unfilled lessons of the timetable one by one, in order, then shows the
-autoplanning mode; nothing is visible to pupils until the teacher presses "publish". The import itself
+autoplanning mode; nothing is visible to students until the teacher presses "publish". The import itself
 is done by the teacher in the Mriia interface (plan constructor -> Import -> template), never by a script.
 Topic: the plan topic (as compared with Mriia elsewhere) plus the safety suffix when the plan has
 safety_briefing: every_lesson (data/config/mriia.md). Homework column stays empty.

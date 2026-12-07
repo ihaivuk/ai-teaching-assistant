@@ -3,15 +3,15 @@
 
 Usage:
   python3 scripts/journal_fill.py source <book.xlsx> <class> [--out source.json]
-      the class sheet of the table -> pupils, dates, values, invalid cells (format: data/config/journal-source.md)
+      the class sheet of the table -> students, dates, values, invalid cells (format: data/config/journal-source.md)
   python3 scripts/journal_fill.py roster <source.json> <grades.json> [--today YYYY-MM-DD] [--json]
-      pupils of the table <-> active pupils of the Mriia group; exit code 2 if a match is ambiguous; table pupils missing in the group and typo pairs next to extra
-      Mriia pupils do not block the others: their marks wait (plan: missing_pupils)
-      (every table pupil, family form aside, is an active pupil of the group; extra Mriia pupils are allowed)
+      students of the table <-> active students of the Mriia group; exit code 2 if a match is ambiguous; table students missing in the group and typo pairs next to extra
+      Mriia students do not block the others: their marks wait (plan: missing_students)
+      (every table student, family form aside, is an active student of the group; extra Mriia students are allowed)
   python3 scripts/journal_fill.py plan <source.json> <grades.json> [<attendance.json>]
                                   [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--today YYYY-MM-DD] [--out plan.json] [--json]
       what to add to Mriia: new grades and absences only; conflicts, skipped dates and invalid values are reported.
-      Exit code 2 if the pupils cannot be matched safely or the Mriia pages disagree (nothing may be written then).
+      Exit code 2 if the students cannot be matched safely or the Mriia pages disagree (nothing may be written then).
   python3 scripts/journal_fill.py plan ... --thematic
       thematic grades only (dates of thematic columns of the table, skill mriia-thematic-fill): into the thematic column
       of the lesson; lessons without it are listed in columns_to_add (with the semester to count it in), their grades
@@ -22,14 +22,14 @@ Usage:
       (not a difference), anything else that differs is.
   python3 scripts/journal_fill.py pull <source.json> <plan.json> [--expect pull.json] [--out pull.json] [--json]
       the other way, Mriia -> table: marks that are only in Mriia (plan: only_in_mriia) -> empty cells of the table,
-      the pupil's row and the date's column (the thematic column for a plan built with --thematic). A filled cell is
-      never changed; conflicts, Mriia lessons without a table column and Mriia pupils not in the table are only reported.
+      the student's row and the date's column (the thematic column for a plan built with --thematic). A filled cell is
+      never changed; conflicts, Mriia lessons without a table column and Mriia students not in the table are only reported.
       Exit code 2 if the plan is not ok; with --expect, exit code 4 if the cells to write differ from that earlier pull.
   python3 scripts/journal_fill.py pull-verify <pull.json> <source-after.json> [--json]
       after writing the table: every planned cell has its value and no other cell of the class sheet changed; exit code 3 otherwise.
 
 grades.json / attendance.json: the result of skills/mriia-journal-fill/scripts/collect.js on the grades and
-attendance pages of the class journal. Pupils' names stay in these files and in the conversation:
+attendance pages of the class journal. Students' names stay in these files and in the conversation:
 keep them in the scratchpad, never in the repository, iCloud or the action log.
 No language-specific literals: words come from data/config/journal-source.md and data/config/mriia.md.
 """
@@ -307,27 +307,27 @@ def check_page(data, page):
         raise SystemExit(f"error: the collector reported problems: {data['errors'][:3]}")
 
 
-def active_pupils(grades, today):
-    """Pupils listed in the group on the last lesson up to today (the first lesson if all are later)."""
+def active_students(grades, today):
+    """Students listed in the group on the last lesson up to today (the first lesson if all are later)."""
     cols = grades["cols"]
     past = [j for j, c in enumerate(cols) if c[0] <= today]
     j = past[-1] if past else 0
     out = []
-    for p in grades["pupils"]:
+    for p in grades["students"]:
         flags = {c[0]: c[2] for c in p["cells"]}
         if cols and "x" not in flags.get(j, ""):
             out.append(p)
     return out
 
 
-def match(students, pupils, fmt):
-    """Pairs of table students and Mriia pupils: one to one, typos only when unique both ways."""
-    pairs, left_s, left_p = [], list(students), list(pupils)
+def match(students, mriia_students, fmt):
+    """Pairs of table students and Mriia students: one to one, typos only when unique both ways."""
+    pairs, left_s, left_p = [], list(students), list(mriia_students)
     for kind in ("exact", "swapped"):
         for s in list(left_s):
             hits = [p for p in left_p if compare(s["name"], p["name"])[0] == kind]
             if len(hits) == 1:
-                pairs.append({"student": s, "pupil": hits[0], "kind": kind, "score": 1.0})
+                pairs.append({"student": s, "mriia_student": hits[0], "kind": kind, "score": 1.0})
                 left_s.remove(s)
                 left_p.remove(hits[0])
     ok = lambda k, sc: k == "typo" and sc >= fmt["part_ratio"]  # noqa: E731
@@ -344,7 +344,7 @@ def match(students, pupils, fmt):
         mine = cand.get(id(s), [])
         if len(mine) == 1 and len(cand.get(id(mine[0][0]), [])) == 1:
             p, sc = mine[0]
-            pairs.append({"student": s, "pupil": p, "kind": "typo", "score": round(sc, 2)})
+            pairs.append({"student": s, "mriia_student": p, "kind": "typo", "score": round(sc, 2)})
             left_s.remove(s)
             left_p.remove(p)
         elif len(mine) > 1 or (mine and len(cand.get(id(mine[0][0]), [])) > 1):
@@ -355,37 +355,37 @@ def match(students, pupils, fmt):
 def roster(source, grades, today, fmt=None):
     fmt = fmt or load_format()
     today = iso_day(today, "--today")
-    active = active_pupils(grades, today)
+    active = active_students(grades, today)
     pairs, left_s, left_p, ambiguous = match(source["students"], active, fmt)
-    inactive = [p for p in grades["pupils"] if p not in active]
+    inactive = [p for p in grades["students"] if p not in active]
     not_in_group = []
     for s in [s for s in left_s if not s["family"]]:
         hit = [p for p in inactive if compare(s["name"], p["name"])[0] in ("exact", "swapped")]
         not_in_group.append({"name": s["name"], "row": s["row"], "in_mriia_but_not_listed": bool(hit)})
-    # with extra Mriia pupils a typo pair may be the wrong pupil: such a class waits for the teacher
+    # with extra Mriia students a typo pair may be the wrong student: such a class waits for the teacher
     typo_with_extra = bool(left_p) and any(x["kind"] == "typo" for x in pairs)
     report = {
         "class": source["class"],
-        # marks of the matched pupils may be entered (pupils only in Mriia get none); marks of table pupils
+        # marks of the matched students may be entered (students only in Mriia get none); marks of table students
         # missing in the Mriia group wait until the group is fixed, and those of typo pairs next to extra Mriia
-        # pupils wait until the teacher confirms the pair (decision of the teacher 24.11.2026);
+        # students wait until the teacher confirms the pair (decision of the teacher 24.11.2026);
         # an ambiguous match blocks the class
         "ok": not ambiguous,
         # the table is a subset of the Mriia group: nothing waits for the lists to be fixed
         "complete": not not_in_group and not ambiguous and not typo_with_extra,
         "typo_with_extra": typo_with_extra,
         "exact": not not_in_group and not left_p and not ambiguous,
-        "pairs": [{"sheet": x["student"]["name"], "row": x["student"]["row"], "pupil_id": x["pupil"]["id"],
-                   "mriia": x["pupil"]["name"], "kind": x["kind"], "score": x["score"], "family": x["student"]["family"]}
+        "pairs": [{"sheet": x["student"]["name"], "row": x["student"]["row"], "student_id": x["mriia_student"]["id"],
+                   "mriia": x["mriia_student"]["name"], "kind": x["kind"], "score": x["score"], "family": x["student"]["family"]}
                   for x in pairs],
         "only_in_table": not_in_group,
-        "only_in_mriia": [{"pupil_id": p["id"], "name": p["name"]} for p in left_p],
+        "only_in_mriia": [{"student_id": p["id"], "name": p["name"]} for p in left_p],
         "ambiguous": ambiguous,
         "family_not_in_mriia": [s["name"] for s in left_s if s["family"]],
         "inactive_in_mriia": len(inactive),
-        "status_marks": [{"name": p["name"], "status": p["status"]} for p in grades["pupils"] if p.get("status")],
-        # typo pairs next to extra Mriia pupils: shown in "pairs", but their marks wait for the teacher
-        "unconfirmed": [{"sheet": x["student"]["name"], "mriia": x["pupil"]["name"]} for x in pairs
+        "status_marks": [{"name": p["name"], "status": p["status"]} for p in grades["students"] if p.get("status")],
+        # typo pairs next to extra Mriia students: shown in "pairs", but their marks wait for the teacher
+        "unconfirmed": [{"sheet": x["student"]["name"], "mriia": x["mriia_student"]["name"]} for x in pairs
                         if typo_with_extra and x["kind"] == "typo"],
     }
     if typo_with_extra:
@@ -396,15 +396,15 @@ def roster(source, grades, today, fmt=None):
 # ---------- the plan ----------
 
 def cell_map(grades):
-    """(pupil id, column index) -> (score, flags)."""
-    return {(p["id"], c[0]): (c[1], c[2]) for p in grades["pupils"] for c in p["cells"]}
+    """(student id, column index) -> (score, flags)."""
+    return {(p["id"], c[0]): (c[1], c[2]) for p in grades["students"] for c in p["cells"]}
 
 
 def absences(attendance):
-    """(pupil id, lesson id) -> absence short name, and (pupil id, lesson id) of cells where the pupil is not listed."""
+    """(student id, lesson id) -> absence short name, and (student id, lesson id) of cells where the student is not listed."""
     cols = attendance["cols"]
     absent, not_listed = {}, set()
-    for p in attendance["pupils"]:
+    for p in attendance["students"]:
         for j, type_id, short, available in p["cells"]:
             if type_id:
                 absent[(p["id"], cols[j][1])] = short or str(type_id)
@@ -428,7 +428,7 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
            "roster": rep, "add": [], "same": 0, "same_kinds": {"grade": 0, "absent": 0}, "conflicts": [], "only_in_mriia": [], "skipped": [],
            "invalid": source["invalid"] + source["errors"], "notes": source.get("notes", []),
            "skipped_marks": source.get("skipped_marks", 0), "thematic": [], "family_values": 0, "grades_off": 0, "mriia_dates_without_column": [],
-           "mode": "thematic" if thematic else "current", "columns_to_add": [], "missing_pupils": [],
+           "mode": "thematic" if thematic else "current", "columns_to_add": [], "missing_students": [],
            "errors": [], "before": {"grades": grades, "attendance": attendance}}
     if attendance is not None and (attendance["class_id"], attendance["epy"]) != (grades["class_id"], grades["epy"]):
         out["errors"].append("grades and attendance pages are of different journals")
@@ -441,8 +441,8 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
     att_editable = {c[1]: c[2] for c in attendance["cols"]} if attendance is not None else {}
     if attendance is not None:  # the two pages must agree on absences
         g_abs = {(pid, grades["cols"][j][1]) for (pid, j), (_, fl) in cells.items() if "a" in fl}
-        # a pupil who left the group is not on the grades page, but the attendance page keeps their old absences
-        on_grades = {p["id"] for p in grades["pupils"]}
+        # a student who left the group is not on the grades page, but the attendance page keeps their old absences
+        on_grades = {p["id"] for p in grades["students"]}
         if g_abs != {k for k in att_absent if k[0] in on_grades}:
             out["errors"].append(f"absences differ between the grades and attendance pages ({len(g_abs ^ set(att_absent))} cells)")
     by_date = {}
@@ -492,7 +492,7 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
             first = cols[0]
             usable[d] = (mine[0] if len(mine) == 1 else (first[0], first[1], None, first[3], first[4]))
     for pair in pairs:
-        s, p = pair["student"], pair["pupil"]
+        s, p = pair["student"], pair["mriia_student"]
         for d, (j, lesson, group, short, _) in sorted(usable.items()):
             sv = (s.get("thematic", {}) if thematic else s["values"]).get(d)
             tv = None if thematic else s.get("thematic", {}).get(d)  # a thematic grade: only reported by the current plan
@@ -504,7 +504,7 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
             absent = "a" in flags or (thematic is not None and (p["id"], lesson) in lesson_absent)
             if attendance is not None:
                 absent = (p["id"], lesson) in att_absent
-            where = {"pupil_id": p["id"], "name": p["name"], "sheet": s["name"], "date": d, "lesson": lesson,
+            where = {"student_id": p["id"], "name": p["name"], "sheet": s["name"], "date": d, "lesson": lesson,
                      "score_group": group, "col": j, "cell": sv["cell"] if sv else None}
             if s["family"]:
                 out["family_values"] += (1 if sv else 0) + (1 if tv else 0)
@@ -554,7 +554,7 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
                     out["skipped"].append({**where, "reason": "attendance_not_editable"})
                 else:
                     out["add"].append({**where, "kind": "absent", "value": sv["value"]})
-    # marks of table pupils missing in the Mriia group: entered once the group is fixed
+    # marks of table students missing in the Mriia group: entered once the group is fixed
     missing = {x["name"]: ("missing", None) for x in rep["only_in_table"]}
     missing.update({x["sheet"]: ("pair", x["mriia"]) for x in rep["unconfirmed"]})
     for s in source["students"]:
@@ -564,7 +564,7 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
                  for key in ("values", "thematic") for d, v in sorted(s.get(key, {}).items())
                  if lo <= d <= hi and v["kind"] in ("grade", "absent") and (key == "thematic" or not thematic)]
         marks.sort(key=lambda m: (m["date"], m["thematic"]))
-        out["missing_pupils"].append({"sheet": s["name"], "row": s["row"], "reason": missing[s["name"]][0],
+        out["missing_students"].append({"sheet": s["name"], "row": s["row"], "reason": missing[s["name"]][0],
                                       "mriia": missing[s["name"]][1], "marks": marks})
     if thematic:  # a column only where there are grades to put into it, or on every thematic date with placeholders
         wanted = {a["date"] for a in out["add"] if a.get("needs_column")}
@@ -588,7 +588,7 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
 def grade_state(grades):
     cols = grades["cols"]
     state = {}
-    for p in grades["pupils"]:
+    for p in grades["students"]:
         for j, score, flags in p["cells"]:
             state[(p["id"], cols[j][1], cols[j][2])] = (score, "a" in flags)
     return state
@@ -602,26 +602,26 @@ def verify(pl, after_grades, after_attendance=None, stopped=False):
     check_page(after_grades, "grades")
     pending = [a for a in pl["add"] if a["kind"] == "grade" and a.get("score_group") is None]
     if pending:
-        return [{"pupil_id": a["pupil_id"], "lesson": a["lesson"], "score_group": None, "expected": "a plan built after the column was created",
+        return [{"student_id": a["student_id"], "lesson": a["lesson"], "score_group": None, "expected": "a plan built after the column was created",
                  "found": "no column in the plan"} for a in pending]
     before = pl["before"]["grades"]
     was = grade_state(before)
     want = dict(was)
     for a in pl["add"]:
         if a["kind"] == "grade":
-            key = (a["pupil_id"], a["lesson"], a["score_group"])
+            key = (a["student_id"], a["lesson"], a["score_group"])
             want[key] = (a["value"], want.get(key, (None, False))[1])
         else:  # an absence shows in every score column of its lesson
             for c in before["cols"]:
                 if c[1] == a["lesson"]:
-                    key = (a["pupil_id"], c[1], c[2])
+                    key = (a["student_id"], c[1], c[2])
                     want[key] = (want.get(key, (None, False))[0], True)
     have = grade_state(after_grades)
     problems = []
     for key in sorted(set(want) | set(have)):
         w, h = want.get(key, (None, False)), have.get(key, (None, False))
         if w != h:
-            item = {"pupil_id": key[0], "lesson": key[1], "score_group": key[2], "expected": list(w), "found": list(h)}
+            item = {"student_id": key[0], "lesson": key[1], "score_group": key[2], "expected": list(w), "found": list(h)}
             if stopped and h == was.get(key, (None, False)):
                 item["not_entered"] = True
             problems.append(item)
@@ -629,11 +629,11 @@ def verify(pl, after_grades, after_attendance=None, stopped=False):
         check_page(after_attendance, "attendance")
         b_abs, _ = absences(pl["before"]["attendance"])
         a_abs, _ = absences(after_attendance)
-        planned = {(a["pupil_id"], a["lesson"]) for a in pl["add"] if a["kind"] == "absent"}
+        planned = {(a["student_id"], a["lesson"]) for a in pl["add"] if a["kind"] == "absent"}
         for key in sorted(set(b_abs) | set(a_abs) | planned):
             expected = key in b_abs or key in planned
             if expected != (key in a_abs) or (key in b_abs and b_abs[key] != a_abs.get(key)):
-                item = {"pupil_id": key[0], "lesson": key[1], "attendance": True,
+                item = {"student_id": key[0], "lesson": key[1], "attendance": True,
                         "expected": b_abs.get(key, "absent" if key in planned else None), "found": a_abs.get(key)}
                 if stopped and key in planned and key not in b_abs and key not in a_abs:
                     item["not_entered"] = True
@@ -646,31 +646,31 @@ def verify(pl, after_grades, after_attendance=None, stopped=False):
 def pull(source, pl, fmt=None):
     """Cells of the table to fill with marks that are only in Mriia (plan: only_in_mriia).
 
-    Only empty cells of matched pupils; the date's lesson column (the thematic column for a thematic plan).
+    Only empty cells of matched students; the date's lesson column (the thematic column for a thematic plan).
     Nothing is written for a plan that is not ok."""
     fmt = fmt or load_format()
     thematic = pl.get("mode") == "thematic"
     out = {"class": source["class"], "sheet": source["sheet"], "mode": pl.get("mode", "current"), "ok": pl["ok"],
            "from": pl.get("from"), "to": pl.get("to"), "write": [], "skipped": [], "conflicts": len(pl.get("conflicts", [])),
            "dates_without_column": pl.get("mriia_dates_without_column", []),
-           "pupils_not_in_table": [p["name"] for p in pl["roster"].get("only_in_mriia", [])],
+           "students_not_in_table": [p["name"] for p in pl["roster"].get("only_in_mriia", [])],
            "errors": list(pl.get("errors", [])), "before": {"filled": source.get("filled")}}
     if "filled" not in source:
         out["errors"].append("the source has no filled cells: build it again with this version of the script")
     if out["errors"] or not pl["ok"]:
         out["ok"] = False
         return out
-    rows = {p["pupil_id"]: p["row"] for p in pl["roster"]["pairs"]}
+    rows = {p["student_id"]: p["row"] for p in pl["roster"]["pairs"]}
     cols = {}
     for d in source["dates"]:
         if d["thematic"] == thematic:
             cols[d["date"]] = d["col"]
     absent = {a.lower() for a in fmt["absent"]}
     for o in pl["only_in_mriia"]:  # absent: from the attendance page (any type); otherwise a score of the grades page
-        where = {"date": o["date"], "name": o["name"], "pupil_id": o["pupil_id"], "mriia": o["mriia"]}
-        row, col = rows.get(o["pupil_id"]), cols.get(o["date"])
+        where = {"date": o["date"], "name": o["name"], "student_id": o["student_id"], "mriia": o["mriia"]}
+        row, col = rows.get(o["student_id"]), cols.get(o["date"])
         if row is None:
-            out["skipped"].append({**where, "reason": "pupil_not_matched"})
+            out["skipped"].append({**where, "reason": "student_not_matched"})
             continue
         if col is None:
             out["skipped"].append({**where, "reason": "no_thematic_column" if thematic else "no_lesson_column"})
@@ -690,15 +690,15 @@ def pull(source, pl, fmt=None):
             continue
         out["write"].append({**where, **item, "cell": cell, "range": f"'{source['sheet']}'!{cell}"})
     out["write"].sort(key=lambda w: (w["date"], int(re.sub(r"\D", "", w["cell"]))))
-    # dates the plan could not compare: how many Mriia marks of matched pupils stay out of the table there
-    grades = pl.get("before", {}).get("grades") or {"cols": [], "pupils": []}
+    # dates the plan could not compare: how many Mriia marks of matched students stay out of the table there
+    grades = pl.get("before", {}).get("grades") or {"cols": [], "students": []}
     unmatched = {d: r for d, r in [(x, "no_column") for x in out["dates_without_column"]]
                  + [(s["date"], s["reason"]) for s in pl.get("skipped", []) if "name" not in s and s["reason"] in ("several_lessons", "grade_column_several")]}
     matched = set(rows)
     out["dates_not_compared"] = []
     for d, reason in sorted(unmatched.items()):
         js = {j for j, c in enumerate(grades["cols"]) if c[0] == d}
-        marks = sum(1 for p in grades["pupils"] if p["id"] in matched
+        marks = sum(1 for p in grades["students"] if p["id"] in matched
                     for j, score, flags in p["cells"] if j in js and (score is not None or "a" in flags))
         out["dates_not_compared"].append({"date": d, "reason": reason, "mriia_marks": marks})
     return out
@@ -741,8 +741,8 @@ def text_pull(pu):
         lines.append(f"conflicts (not changed, see the plan): {pu['conflicts']}")
     for x in pu.get("dates_not_compared", []):
         lines.append(f"not compared ({x['reason']}): {x['date']}, Mriia marks there: {x['mriia_marks']}")
-    for n in pu["pupils_not_in_table"]:
-        lines.append(f"Mriia pupil not in the table (marks not pulled): {n}")
+    for n in pu["students_not_in_table"]:
+        lines.append(f"Mriia student not in the table (marks not pulled): {n}")
     return "\n".join(lines)
 
 
@@ -751,7 +751,7 @@ def text_pull(pu):
 def text_plan(pl):
     lines = [f"class {pl['class']}: period {pl['from'] or 'start'}..{pl['to']}, ok={pl['ok']}" + (", THEMATIC grades" if pl.get("mode") == "thematic" else "")]
     r = pl["roster"]
-    lines.append(f"pupils: {len(r['pairs'])} pairs ({sum(1 for p in r['pairs'] if p['kind'] != 'exact')} not exact), "
+    lines.append(f"students: {len(r['pairs'])} pairs ({sum(1 for p in r['pairs'] if p['kind'] != 'exact')} not exact), "
                  f"only in table {len(r['only_in_table'])}, only in Mriia {len(r['only_in_mriia'])}, ambiguous {len(r['ambiguous'])}")
     for p in r["pairs"]:
         if p["kind"] != "exact":
@@ -763,7 +763,7 @@ def text_plan(pl):
     for p in r["ambiguous"]:
         lines.append(f"  ambiguous: {p['name']} -> {', '.join(p['candidates'])}")
     if r.get("typo_with_extra"):
-        lines.append("  typo pairs while Mriia has extra pupils: their marks wait until the teacher confirms the pairs")
+        lines.append("  typo pairs while Mriia has extra students: their marks wait until the teacher confirms the pairs")
     for e in pl["errors"]:
         lines.append(f"ERROR {e}")
     by_date = {}
@@ -772,7 +772,7 @@ def text_plan(pl):
     lines.append(f"add: {len(pl['add'])} (grades {sum(a['kind'] == 'grade' for a in pl['add'])}, absences {sum(a['kind'] == 'absent' for a in pl['add'])}); same {pl['same']}")
     for d, items in sorted(by_date.items()):
         lines.append(f"  {d}: " + "; ".join(f"{a['name']} {a['value']}" for a in items))
-    for m in pl.get("missing_pupils", []):
+    for m in pl.get("missing_students", []):
         lines.append(("waits for the teacher to confirm the pair: " if m.get("reason") == "pair" else "waits for the Mriia group to be fixed: ")
                      + f"{m['sheet']} - grades {sum(x['kind'] == 'grade' for x in m['marks'])}, "
                      f"absences {sum(x['kind'] == 'absent' for x in m['marks'])}")
@@ -822,7 +822,7 @@ def main(argv=None):
         text = json.dumps(data, ensure_ascii=False, indent=1)
         if out_path:
             Path(out_path).write_text(text, encoding="utf-8")
-            print(f"{data['sheet']}: {len(data['students'])} pupils ({sum(s['family'] for s in data['students'])} family form), "
+            print(f"{data['sheet']}: {len(data['students'])} students ({sum(s['family'] for s in data['students'])} family form), "
                   f"{len(data['dates'])} dates ({sum(d['thematic'] for d in data['dates'])} thematic), {len(data['invalid'])} invalid values, "
                   f"{len(data['notes'])} notes, {data['skipped_marks']} service marks, {len(data['errors'])} errors -> {out_path}")
         else:
@@ -850,11 +850,11 @@ def main(argv=None):
             done = "planned additions" if not stopped else "the planned additions entered so far"
             print(f"ok: Mriia = before + {done}" if not problems else f"{len(problems)} difference(s):")
             for p in problems:
-                print(f"  pupil {p['pupil_id']} lesson {p['lesson']}{' attendance' if p.get('attendance') else ''}: expected {p['expected']}, found {p['found']}")
+                print(f"  student {p['student_id']} lesson {p['lesson']}{' attendance' if p.get('attendance') else ''}: expected {p['expected']}, found {p['found']}")
             if missing:
                 print(f"not entered (writing stopped): {len(missing)}")
                 for p in missing:
-                    print(f"  pupil {p['pupil_id']} lesson {p['lesson']}{' attendance' if p.get('attendance') else ''}: planned {p['expected']}")
+                    print(f"  student {p['student_id']} lesson {p['lesson']}{' attendance' if p.get('attendance') else ''}: planned {p['expected']}")
         return 0 if not problems else 3
     if cmd == "pull" and len(args) == 2:
         pu = pull(load_json(args[0]), load_json(args[1]))

@@ -25,7 +25,7 @@ is held as usual and has 'online: true'; plan topics do not shift.
 
 Tracks: a set of lessons kept apart from the main ones (e.g. pedagogical patronage) has
 its own data/tracks/<track>/ with config/teacher.yaml (its classes), config/classroom.md
-(where the pupils work; without it - the main classroom), schedule/, exceptions/,
+(where the students work; without it - the main classroom), schedule/, exceptions/,
 thematic-plan/, profiles/ (band and grade layers; common.md and headers.md stay shared) and
 tests/. With ATA_TRACK=<track> every script works on that track only; without it - on the
 main lessons only.
@@ -63,7 +63,7 @@ def use_track(name=None):
     EXCEPTIONS = TRACK_DIR / "exceptions"
     TEACHER = TRACK_DIR / "config/teacher.yaml"   # classes; the other teacher settings: MAIN_TEACHER
     TESTS = TRACK_DIR / "tests"
-    own = TRACK_DIR / "config/classroom.md"   # where the pupils work: a track may have its own
+    own = TRACK_DIR / "config/classroom.md"   # where the students work: a track may have its own
     CLASSROOM = own if own.exists() else DATA / "config/classroom.md"
 
 

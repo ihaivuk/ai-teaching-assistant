@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Analysis of a graded test: timing, signs of AI use, similar answers between pupils, question statistics.
+"""Analysis of a graded test: timing, signs of AI use, similar answers between students, question statistics.
 
 Used by scripts/test_grading.py (analyse, report). Everything here is a signal for the teacher, not proof.
 Thresholds: data/config/grading.md. No language-specific literals.
@@ -13,11 +13,11 @@ Signals:
   key       an open answer almost word for word as the expected answer of the key
   long      open answers much longer than the class median (long_ratio)
   ai        Claude's estimate for each open answer (apply: low|medium|high) + the signals above
-  pair      two pupils with the same wrong choices, near-identical open answers, submitted close in time;
+  pair      two students with the same wrong choices, near-identical open answers, submitted close in time;
             the later submission is the likely copy; open answers close to the key or shared by more than
-            common_share % of the pupils do not count; cross_class: pupils of different classes (answers
+            common_share % of the students do not count; cross_class: students of different classes (answers
             passed from a class that wrote earlier)
-  by_class  responses, average share of points, AI-high and flagged pupils, not yet confirmed ('new') per class
+  by_class  responses, average share of points, AI-high and flagged students, not yet confirmed ('new') per class
 """
 import difflib
 import re
@@ -113,7 +113,7 @@ def analyse(test, b, data, cfg=None):
         t = when(s.get("submitted"), cfg["timezone"])
         answers = {a["n"]: a for a in s["answers"]}
         total = sum(a["score"] or 0 for a in s["answers"] if a["n"] not in skip)
-        # a family test is written at home: no lesson of the schedule, the class is what the pupil wrote in the form
+        # a family test is written at home: no lesson of the schedule, the class is what the student wrote in the form
         # an individual test is written at another time: no lesson either
         session = None if away else session_of(t, b["classes"], cfg, cache)
         people.append({"response": s["response"], "name": s["name"], "time": t, "total": total, "answers": answers,
@@ -174,8 +174,8 @@ def analyse(test, b, data, cfg=None):
                          "flags": flags, "ai": ai, "ai_answers": {k: marks[k] for k in AI_LEVELS if marks[k]},
                          "traps": traps, "key_matches": key, "long_ratio": long_ratio})
 
-    # pairs of pupils with suspiciously similar work; an open answer close to the key or written by many
-    # pupils is the learned wording, not copying
+    # pairs of students with suspiciously similar work; an open answer close to the key or written by many
+    # students is the learned wording, not copying
     def common(n, text):
         alike = sum(1 for p in people if not p["repeated"] and p["answers"][n]["answer"] and similar(p["answers"][n]["answer"], text) >= cfg["similar_ratio"])
         return similar(text, qs[n]["answer"]) >= cfg["similar_ratio"] or alike * 100 > cfg["common_share"] * len(people)
@@ -209,7 +209,7 @@ def analyse(test, b, data, cfg=None):
         if s["name"] in flagged:
             s["flags"].append("pair")
 
-    # groups: connected pupils
+    # groups: connected students
     groups, seen = [], set()
     links = {}
     for p in pairs:

@@ -7,7 +7,7 @@ Usage:
       quiz form: class and name fields (one line each) alone in the first section, unnumbered questions, open answers
       in a multi-line field, points, correct answers, shuffled options, sections; form settings through Apps Script
       (below); published; form.json next to test.json (with the ids of the first-section fields); row in
-      data/tests/<semester>.md. Form title (for pupils), file name on Google Drive and description: templates of the
+      data/tests/<semester>.md. Form title (for students), file name on Google Drive and description: templates of the
       kind in data/config/test-kinds.md. A family test (quiz.py brief <grade> family): a section per plan unit with
       its topics as the section description.
       --replace: a new form for a test that already has one; form.json and the registry row are rewritten,
@@ -47,7 +47,7 @@ app made, so the template must come from `template`) and fills the copy. No temp
 the colour to set by hand is printed. Kinds, colours and templates: data/config/test-kinds.md.
 
 Form settings the Forms API lacks (shuffle question order, no editing after submit, no link to answer again,
-no one-response limit) go through the Apps Script API, which also checks that no e-mail is collected, so pupils
+no one-response limit) go through the Apps Script API, which also checks that no e-mail is collected, so students
 never need a Google account: scripts/apps_script/form_settings.gs runs in the teacher's own Apps Script project
 (same Google Cloud project, deployed as an API executable); its deployment id is in apps_script.json below.
 Shuffling works within a section, so the name field always sits alone in the first section.
@@ -101,7 +101,7 @@ DRIVE_API = "https://www.googleapis.com/drive/v3/files"
 SCRIPT_API = "https://script.googleapis.com/v1/scripts"
 SCRIPT_SOURCE = Path(__file__).resolve().parent / "apps_script" / "form_settings.gs"
 WANTED_SETTINGS = {"shuffleQuestions": True, "allowResponseEdits": False, "respondAgainLink": False,
-                   "collectsEmail": False, "limitOneResponse": False}   # the last two: no Google sign-in for pupils
+                   "collectsEmail": False, "limitOneResponse": False}   # the last two: no Google sign-in for students
 REGISTRY = L.TESTS   # data/tests, or data/tracks/<track>/tests with ATA_TRACK
 FORM_FILE = "form.json"
 FIGURE_SPACE = "\u2007"   # leading spaces of code lines in a question: kept by Forms and wide enough to show
@@ -309,7 +309,7 @@ def field_titles(b=None, roles=ROLES):
 
 
 def form_description(test, b, roles=ROLES):
-    """Form description shown to pupils: the template of the kind in test-kinds.md with the numbers of this test;
+    """Form description shown to students: the template of the kind in test-kinds.md with the numbers of this test;
     {fields}: what to fill in first (the first-section fields of this form). '' without a template."""
     template = Q.kinds_config()["descriptions"].get(b["kind"], "")
     if not template:
@@ -420,7 +420,7 @@ def create(test_path, replace=False):
                 raise AuthError(f"The template {color['template']} of '{b['kind']}' is not empty: leave only its colour")
             reqs.insert(0, {"updateFormInfo": {"info": {"title": title}, "updateMask": "title"}})
         api("POST", f"{API}/{form_id}:batchUpdate", {"requests": reqs})
-        form_settings = apply_settings(form_id)   # before publishing: pupils never see the form without them
+        form_settings = apply_settings(form_id)   # before publishing: students never see the form without them
         api("POST", f"{API}/{form_id}:setPublishSettings",
             {"publishSettings": {"publishState": {"isPublished": True, "isAcceptingResponses": True}}, "updateMask": "publishState"})
         form = api("GET", f"{API}/{form_id}")
@@ -935,7 +935,7 @@ def main():
             login()
         elif len(args) in (2, 3) and args[0] == "create" and args[2:] in ([], ["--replace"]):
             info = create(args[1], replace=args[2:] == ["--replace"])
-            print(f"Form: {info['editUri']}\nFor pupils: {info['responderUri']}\nItems: {info['items']}")
+            print(f"Form: {info['editUri']}\nFor students: {info['responderUri']}\nItems: {info['items']}")
             print_settings(info["settings"], args[1])
             print_color(info["color"])
             if info.get("replaces"):

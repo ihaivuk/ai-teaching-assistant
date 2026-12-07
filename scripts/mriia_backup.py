@@ -28,7 +28,7 @@ prune   semesters of finished school years only: keep the newest copy of each cl
 
 Settings: mriia_backup_dir, mriia_backup_file, downloads_candidates in
 data/config/storage.md; export_file, export_sheets in data/config/mriia.md (the file
-holds no class name inside: the class is known by the file name only). The exports hold pupil names, grades and attendance: they stay
+holds no class name inside: the class is known by the file name only). The exports hold student names, grades and attendance: they stay
 in the iCloud root folder only and the output of this script never shows cell values.
 backup.json in each date folder records what was taken (class, file, sheets, size).
 """

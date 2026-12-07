@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// One-page step-by-step task for pupils (practice work or a homework file).
+// One-page step-by-step task for students (practice work or a homework file).
 // Usage: node build_task_doc.js task.json out.docx
 // JSON: { "header_lines": [], "title": "", "intro": "", "compact": false, "latin_code": false, "blocks": [
 //   { "page_break": false, "heading": "", "text": "", "steps": [""], "notes": [""], "memo": { "title": "", "lines": [""] },
 //     "code_title": "", "code": [""], "lang": "pascal|python", "line_numbers": false, "marks": [1],
 //     "output_title": "", "output": [""], "check": "", "table": [["", ""], ...], "widths": [], "show": { "title": "", "lines": [""] } } ] }
 // Code: "lang" colours keywords, strings, numbers and comments; "marks" shades the given 1-based lines;
-// a placeholder \u27E6text\u27E7 in code, text, steps or notes shows "text" bold on yellow (a spot the pupil changes);
+// a placeholder \u27E6text\u27E7 in code, text, steps or notes shows "text" bold on yellow (a spot the student changes);
 // an empty one (\u27E6\u27E7, or only spaces) is a blank yellow underlined slot, as wide as its spaces, at least 4.
-// "check" (how the pupil checks the result) follows the code and the output.
-// Younger pupils: "mascot": true puts the guide character beside the intro in a speech bubble;
+// "check" (how the student checks the result) follows the code and the output.
+// Younger students: "mascot": true puts the guide character beside the intro in a speech bubble;
 // a block "color" (blue, green, orange, pink, purple, yellow) gives its heading a coloured band and its text a light tint;
 // "memo" and "show" take "color" too.
 // "latin_code": stop if any code or output line has a non-ASCII character (editors without Cyrillic, e.g. DOTS).
@@ -154,7 +154,7 @@ function codeBlock(b, size) {
   });
 }
 
-// Block colours for younger pupils: a strong band for the heading and a light tint of the same hue for the body.
+// Block colours for younger students: a strong band for the heading and a light tint of the same hue for the body.
 const PALETTE = {
   blue: ["1E88E5", "E8F3FD"], green: ["2E9E5B", "E7F6EC"], orange: ["E67700", "FFF1DE"],
   pink: ["D63A75", "FDE8EF"], purple: ["6A4BC4", "F0EBFB"], yellow: ["B8860B", "FFF6D1"],

@@ -9,7 +9,7 @@ data/config/teacher.yaml, the day folder and its state, and what the class profi
 publish (profile field publish_artifacts, or publish_artifacts_<semester> for that semester):
 the study notes (title, size, markup), the homework description and file, 'lesson_files'
 (any other allowed artifact found in the day folder: a file for the lesson materials),
-'not_published' (pupil artifacts in the day folder the profile does not allow), the date of
+'not_published' (student artifacts in the day folder the profile does not allow), the date of
 the next lesson of the class (the expected homework deadline) and 'blockers'. A lesson with
 blockers must not be published; the skill mriia-lesson-publish shows them to the teacher.
 

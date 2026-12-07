@@ -16,7 +16,7 @@ is never checked here. Two kinds of findings:
   the grades table ID, form IDs and links, the Meet link, the AI salt texts, the bell times;
 - the teacher's real teaching load in the made-up examples/data (not with --stdin or FILE
   arguments; the working tree is compared): example files that must be made up but are copies
-  of data/, the real classes with their groups and pupil counts, a real day of the timetable
+  of data/, the real classes with their groups and student counts, a real day of the timetable
   (the classes' grades in the same lesson numbers), even on another weekday;
 - facts about the real classes in the texts of skills/, docs/ and README files: a real class
   ("9-A") or a real parallel ("9 klas...") next to a date, such as "a lesson of the 9th class
@@ -38,7 +38,7 @@ EXAMPLES = REPO / "examples" / "data"
 # example files that describe the teacher, the classes and the timetable: made up, never a copy of data/
 OWN_FILES = ("config/teacher.yaml", "config/classroom.md", "config/journal-book.md", "config/journal-source.md",
              "config/test-salt.md", "schedule", "exceptions", "tests")
-SAME_CLASSES = 3  # this many classes with the real group and pupil count make a finding
+SAME_CLASSES = 3  # this many classes with the real group and student count make a finding
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 TEXT_DIRS = ("skills/", "docs/")  # and README*.md anywhere: texts checked for facts about the real classes
 UPPER = "\u0410-\u042f\u0406\u0407\u0404\u0490"
@@ -244,7 +244,7 @@ def example_copies(data=PRIVATE, examples=EXAMPLES):
     real, made_up = class_rows(data / "config" / "teacher.yaml"), class_rows(where)
     same = sorted(c for c in made_up if real.get(c) == made_up[c])
     if made_up and (len(same) >= SAME_CLASSES or set(made_up) == set(real)):
-        what = "real classes, groups and pupil counts" if same else "the real set of classes"
+        what = "real classes, groups and student counts" if same else "the real set of classes"
         out.append((str(where.relative_to(REPO) if where.is_relative_to(REPO) else where), 1, what, ", ".join(same or sorted(real))))
     for p in sorted((examples / "schedule").glob("*.md")):
         real_days = {pattern: day for day, pattern in day_patterns(data / "schedule" / p.name).items() if len(pattern) > 1}

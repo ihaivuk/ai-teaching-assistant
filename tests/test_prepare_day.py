@@ -182,7 +182,7 @@ class TestLinks(Pack):
     def test_states_and_write(self):
         e = self.entry("2026-11-05")
         self.assertEqual(TL.state(e), "none")
-        self.add_test("test-individual-2026-11-04", kind="individual")   # one pupil's test: not listed
+        self.add_test("test-individual-2026-11-04", kind="individual")   # one student's test: not listed
         self.assertEqual(TL.state(e), "none")
         self.add_test()
         self.assertEqual(TL.state(e), "no_folder")   # the pack comes first
@@ -273,7 +273,7 @@ class TestLinks(Pack):
         self.assertTrue(any(x.startswith("2026-11-05") and "written" in x for x in lines))
 
     def test_question_text_and_code_apart(self):
-        explain = "\u041f\u043e\u044f\u0441\u043d\u0456\u0442\u044c."   # text in the pupils' language
+        explain = "\u041f\u043e\u044f\u0441\u043d\u0456\u0442\u044c."   # text in the students' language
         lines = ["What does it print?", "", "x = 5", "print(x)", "", explain]
         self.assertEqual(TL.Q.segments(lines[1:]), [("code", ["x = 5", "print(x)"]), ("text", [explain])])
         self.assertEqual((TL.Q.code_lang(["for ch in s:", "    n += 1"]), TL.Q.code_lang(["begin", "end."]), TL.Q.code_lang(["x = 5"])),

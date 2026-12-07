@@ -146,7 +146,7 @@ class Check(Base):
         self.assertNotIn("indent", self.errors(lambda qs: qs[0].update(text="  Leading spaces on the first line are trimmed")))
 
     def test_code_separated_by_empty_lines(self):
-        what = "\u0429\u043e \u0432\u0438\u0432\u0435\u0434\u0435?"          # pupil text (not ASCII letters)
+        what = "\u0429\u043e \u0432\u0438\u0432\u0435\u0434\u0435?"          # student text (not ASCII letters)
         then = "\u041f\u043e\u0442\u0456\u043c r = show(4)."                 # text with a bit of code in it
         ok = f"{what}\n\ndef show(x):\n    print('\u0442\u0435\u043a\u0441\u0442')  # \u043a\u043e\u043c\u0435\u043d\u0442\u0430\u0440\n\n{then}"
         self.assertNotIn("empty line", self.errors(lambda qs: qs[0].update(text=ok)))
@@ -174,7 +174,7 @@ class Check(Base):
         trap = next(s["n"] for s in self.b["salt_plan"] if s["salt"] == "marked_trap")
         self.assertIn("bracketed", self.errors(lambda qs: qs[trap - 1].update(text="no brackets")))
 
-    def test_pupil_text_rules(self):
+    def test_student_text_rules(self):
         self.assertIn("paragraph sign", self.errors(lambda qs: qs[0].update(text="See \u00a7 2.4")))
         self.assertIn("class names or dates", self.errors(lambda qs: qs[0].update(text=f"Class 9-{V}, 13.11.2026")))
         self.assertIn("programs not in the classroom", self.errors(lambda qs: qs[0].update(text="Open PowerPoint")))
@@ -274,7 +274,7 @@ class FamilyCheck(Base):
 
     def test_sections_follow_units_with_topics(self):
         self.assertIn("follow the plan units", self.errors(lambda t: t["sections"].reverse()))
-        self.assertIn("no topics for pupils", self.errors(lambda t: t["sections"][0].update(topics=[])))
+        self.assertIn("no topics for students", self.errors(lambda t: t["sections"][0].update(topics=[])))
         moved = lambda t: t["sections"][1]["questions"].append(t["sections"][0]["questions"].pop())  # noqa: E731
         self.assertIn("questions of other units", self.errors(moved))
 

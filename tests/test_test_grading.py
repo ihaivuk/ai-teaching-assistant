@@ -183,7 +183,7 @@ class Grading(Base):
         self.assertEqual(rows["R1"]["grade"], min(11, base["R1"] + 1))
         self.assertEqual(rows["R2"]["grade"], max(1, base["R2"] - 1))                       # stays within the scale
         self.assertIsNone(self.student(data, "R1")["confirmed"])
-        self.assertEqual(self.student(data, "R3")["confirmed"] is not None, True)           # untouched pupil keeps it
+        self.assertEqual(self.student(data, "R3")["confirmed"] is not None, True)           # untouched student keeps it
         data = TG.prepare(str(self.path))
         self.assertEqual(self.student(data, "R1")["adjust"], {"delta": 1, "reason": "plus"})  # kept on new responses
         TG.adjust(str(self.path), self.scores([{"response": "R1", "delta": 0}]))
@@ -197,7 +197,7 @@ class Grading(Base):
 
 
 class Analysis(Base):
-    """One lesson 10:00-10:45 Kyiv (08:00Z); a copying pair, a fast pupil, one outside the lesson, a trap."""
+    """One lesson 10:00-10:45 Kyiv (08:00Z); a copying pair, a fast student, one outside the lesson, a trap."""
 
     def setUp(self):
         super().setUp()
@@ -261,7 +261,7 @@ class Analysis(Base):
         path.write_text(json.dumps(data), encoding="utf-8")
         st = self.by_name(TG.analyse(str(self.path)))
         self.assertEqual(st["Ann"]["class"], "9-x")    # in the lesson of 9-x
-        self.assertEqual(st["Fay"]["class"], "9-y")    # outside every lesson: what the pupil wrote
+        self.assertEqual(st["Fay"]["class"], "9-y")    # outside every lesson: what the student wrote
 
     def test_trap_marks_ai(self):
         st = self.by_name(TG.analyse(str(self.path)))

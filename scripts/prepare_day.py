@@ -270,7 +270,7 @@ def main():
                 extra += f"  [{i['reviewed']}]"
             print(f"{Path(i['dir']).name:<20} {i['state']:<12} {', '.join(i['classes']):<14} lesson {i['lesson']}{extra}")
             for t in i["tests"]:
-                print(f"  test {t['folder']}: pupils {t['responderUri']}  edit {t['editUri']}")
+                print(f"  test {t['folder']}: students {t['responderUri']}  edit {t['editUri']}")
             if i["test_links"] != "none":
                 print(f"  test links document: {i['test_links']}" + ("  (python3 scripts/test_links.py day " + args[1] + ")"
                                                                      if i["test_links"] in ("missing", "outdated") else ""))

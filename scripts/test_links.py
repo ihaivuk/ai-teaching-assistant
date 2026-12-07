@@ -16,7 +16,7 @@ kept in the folder of the last lesson of the unit) with a form (form.json, scrip
 artifact test_links (test/ of the day folder). Family and individual tests are not written in a lesson of the
 schedule: their note lies in the test folder (iCloud only, never copied to Google Drive).
 A document: per test a band in the colour of its kind, the facts table, the comment of its kind, a frame with
-the links for pupils and for the teacher, the answer key file and the test folder; how to see the results; at
+the links for students and for the teacher, the answer key file and the test folder; how to see the results; at
 the end the answers of every test, each on a new page (quiz.py answer_blocks, as in the answer key file).
 Texts, labels and colours: data/config/test-links.md. The teacher note only says that the lesson has tests.
 
@@ -165,7 +165,7 @@ def document(head, tests, cfg=None, root=None):
             blocks.append(facts)
         blocks += [{"text": p} for p in paragraphs(cfg["sections"].get("comment_" + t["kind"], "").format(**f))]
         blocks.append({"memo": {"title": cfg.get("links_title", ""), "lines": [
-            cfg["pupils_link"].format(url=t["form"].get("responderUri", "")), cfg["edit_link"].format(url=t["form"].get("editUri", "")),
+            cfg["students_link"].format(url=t["form"].get("responderUri", "")), cfg["edit_link"].format(url=t["form"].get("editUri", "")),
             cfg["key_line"].format(key=f["key"]), cfg["folder_line"].format(folder=f["folder"])]}})
         # the answers of the test, each test on a new page at the end
         answers.append({"page_break": True, "heading": cfg.get("answers_title", "").format(**f), "color": color})

@@ -1,6 +1,6 @@
-"""Tests for scripts/journal_blocks.py: the pupils check and the marks state blocks under a class sheet.
+"""Tests for scripts/journal_blocks.py: the students check and the marks state blocks under a class sheet.
 
-All pupils are fictional.
+All students are fictional.
 """
 import sys
 import tempfile
@@ -24,10 +24,10 @@ class Base(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.xlsx = Path(self.tmp.name) / "book.xlsx"
 
-    def run_blocks(self, rows, pupils, family_rows=(), denied=()):
+    def run_blocks(self, rows, students, family_rows=(), denied=()):
         book(self.xlsx, rows=rows, family_rows=family_rows)
         src = J.read_source(self.xlsx, CLS, FMT)
-        return B.blocks(src, grades(pupils), "2026-09-20", TODAY, denied, FMT)
+        return B.blocks(src, grades(students), "2026-09-20", TODAY, denied, FMT)
 
     def texts(self, res):
         return [r["text"] for r in res["rows"]]
@@ -64,7 +64,7 @@ class Blocks(Base):
         self.assertIn(verdict["lists_same"][0], t)
         self.assertIn(verdict["verdict_same"][0], t)
         self.assertIn(verdict["fill_all"][0], t)
-        self.assertEqual(res["start_row"], 5)  # one pupil on row 3, row 4 empty
+        self.assertEqual(res["start_row"], 5)  # one student on row 3, row 4 empty
         marker = res["marker"]
         self.assertEqual(marker["text"], verdict["marker_same"][0].format(date="20.09"))
         self.assertTrue(marker["bold"] and marker["fill"] and marker["color"])
@@ -76,7 +76,7 @@ class Blocks(Base):
         t, tx = self.texts(res), B.texts()
         self.assertTrue(res["can_publish"])
         self.assertFalse(res["exact"])
-        self.assertIsNone(res["marker"])  # an extra pupil in Mriia: the lists are not the same
+        self.assertIsNone(res["marker"])  # an extra student in Mriia: the lists are not the same
         self.assertIn(tx["verdict_subset"][0], t)
         self.assertIn(tx["lists_remove"][0].format(n=1), t)
         self.assertIn(tx["fill_item"][0].format(date="04.09", name=P1, value="10", reason=tx["reason_pending"][0]), t)
@@ -88,11 +88,11 @@ class Blocks(Base):
         self.assertEqual((lists["expected"], lists["current"], lists["match"]), (2, 2, 1))
         self.assertEqual((lists["add"], lists["remove"]), ([P2], []))
         self.assertEqual((lists["family"], lists["family_in_mriia"]), ([P3], [P3]))
-        self.assertEqual(sorted(p["pupil_id"] for p in lists["active"]), [1, 3])
+        self.assertEqual(sorted(p["student_id"] for p in lists["active"]), [1, 3])
         t, tx = self.texts(res), B.texts()
         self.assertIn(tx["lists_counts"][0].format(expected=2, current=2, match=1), t)
 
-    def test_missing_pupil_waits_and_says_why(self):
+    def test_missing_student_waits_and_says_why(self):
         res = self.run_blocks([(P1, [10, ABS, None]), (P2, [9, ABS, None])], [(1, M1, [[0, "10", ""], [1, None, "a"]])])
         t, tx = self.texts(res), B.texts()
         self.assertTrue(res["can_publish"])
@@ -112,8 +112,8 @@ class Blocks(Base):
 
     def test_many_pending_by_date(self):
         rows = [(f"{P1}{chr(0x430 + i)}", [10, ABS, 9]) for i in range(8)]
-        pupils = [(i + 1, f"{P1}{chr(0x430 + i)} X", []) for i in range(8)]
-        res = self.run_blocks(rows, pupils)
+        students = [(i + 1, f"{P1}{chr(0x430 + i)} X", []) for i in range(8)]
+        res = self.run_blocks(rows, students)
         tx = B.texts()
         self.assertIn(tx["fill_date_pending"][0].format(date="04.09", n=8, grades=8, absences=0, reason=tx["reason_pending"][0]), self.texts(res))
 
@@ -126,7 +126,7 @@ class Blocks(Base):
 
 
 class Marker(Base):
-    def test_pupil_removed_from_the_group_is_not_a_difference(self):
+    def test_student_removed_from_the_group_is_not_a_difference(self):
         # M2 was taken out of the group in Mriia: "not listed" on every lesson (a blue row in Mriia)
         out = [[0, None, "x"], [1, None, "x"], [2, None, "x"]]
         res = self.run_blocks([(P1, [10, None, None])], [(1, M1, [[0, "10", ""]]), (2, M2, out)])
@@ -137,7 +137,7 @@ class Marker(Base):
         self.assertEqual(res["lists"]["remove"], [])
         self.assertEqual(res["lists"]["current"], 1)
 
-    def test_missing_pupil_no_marker(self):
+    def test_missing_student_no_marker(self):
         res = self.run_blocks([(P1, [10, None, None]), (P2, [9, None, None])], [(1, M1, [])])
         self.assertIsNone(res["marker"])
 
