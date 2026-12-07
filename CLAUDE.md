@@ -28,6 +28,7 @@
 | Список співробітників школи (ПІБ, предмети) — знімок на дату з назви файлу, не живий список | iCloud: `…/Teaching/ai-teaching-assistant-files/staff/staff_<date>.md` |
 | Класні керівники на навчальний рік (`verified: false` — перенесено з попереднього року, може бути не актуалізовано) | iCloud: `…/Teaching/ai-teaching-assistant-files/staff/class-supervisors_<school-year>.md` |
 | Хто які предмети в яких класах викладає — за розкладом школи, що діє з дати з назви файлу | iCloud: `…/Teaching/ai-teaching-assistant-files/staff/teaching-load_<date>.md` |
+| Списки учнів по класах — лише підгрупа вчителя з інформатики (номер підгрупи), без сімейної форми; первинне джерело списків для скілів | iCloud: `…/Teaching/ai-teaching-assistant-files/students/students_<semester>.md` |
 | Резервні копії журналів з Мрії (експорт .xlsx з ПІБ і оцінками) | iCloud: `…/Teaching/ai-teaching-assistant-files/backups/mriia/<semester>/<date>/` (робить `scripts/mriia_backup.py`, скіл `mriia-grades-backup`) |
 
 Скіли в `skills/` написані для Cowork і згадують шляхи `$HOME/mnt/Projects--ai-teaching-assistant` та `$HOME/mnt/Teaching--ai-teaching-assistant-files`. У Claude Code це відповідно корінь репозиторію та iCloud-папка вище.

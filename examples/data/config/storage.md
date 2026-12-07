@@ -27,6 +27,8 @@ lists_check_file: "Звірка_груп_Мрія_{date}.docx"   # інстру�
 staff_dir: staff                  # списки людей школи з ПІБ (лише iCloud): співробітники й класні керівники
 staff_file: "staff_{date}.md"     # знімок списку співробітників на дату (поле as_of); поточний — найновіший
 teaching_load_file: "teaching-load_{date}.md"   # хто які предмети в яких класах викладає, за розкладом школи з {date} (class_supervisors.py teachers); поточний — найновіший
+students_dir: students            # списки учнів підгруп учителя з ПІБ (лише iCloud), первинне джерело списків для скілів
+students_file: "students_{semester}.md"   # один файл на семестр: таблиця класів (підгрупа, учнів) і розділ на клас; без сімейної форми
 class_supervisors_file: "class-supervisors_{school_year}.md"   # класні керівники на навчальний рік (class_supervisors.py)
 backup_keep_all_days: 7             # резервні копії: усі копії за стільки останніх днів
 backup_keep_days: 60                # і ще по одній (найновішій) на день за стільки днів; старіші видаляються, найновіша копія лишається завжди
