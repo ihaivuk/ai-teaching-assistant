@@ -8,14 +8,17 @@ Usage:
       --date      - the date the Mriia data was read (shown in both block headers).
       --denied    - [[pupil_id, lesson_id], ...]: absences Mriia refused to save (shown with their own reason).
   Prints (or writes) {"class", "sheet", "start_row", "can_publish", "exact", "rows": [{"text", "bold", "italic", "color"}],
-  "lists"}: start_row is the 1-based sheet row of the first block row (one empty row after the last pupil); an empty row
-  separates the two blocks. --text prints the rows as plain text instead.
+  "marker", "lists"}: start_row is the 1-based sheet row of the first block row (one empty row after the last pupil); an
+  empty row separates the two blocks. --text prints the rows as plain text instead.
+  marker - the sign over the pupils' list (cells A1:B1, text in B1) when the Mriia group is the same as the table
+  ({"text", "bold", "italic", "color", "fill"}), or null: then A1:B1 get back the format of row 1, without text.
   lists - the same comparison as data for the document to the Mriia administrator (skill mriia-student-lists-check):
   {"group", "expected", "current", "match", "add", "remove", "family", "family_in_mriia", "not_listed", "status_marks",
   "active": [{"pupil_id", "name"}]}; add and remove are sorted by the Ukrainian alphabet, active - to find a pupil in
   two groups at once.
 
-Texts and formats: data/config/journal-book.md, section "Texts of the blocks" (key | text | format: b, i, #RRGGBB).
+Texts and formats: data/config/journal-book.md, section "Texts of the blocks" (key | text | format: b, i, #RRGGBB for the
+text, bg#RRGGBB for the fill).
 Marks of the matched pupils may be entered into Mriia (journal_fill.roster "ok"); marks of table pupils missing
 in the Mriia group are listed by pupil, to be entered once the group is fixed.
 Pupils' names stay in the output: keep it in the scratchpad, it goes only to the grade book table.
@@ -51,9 +54,13 @@ def texts(path=None):
 
 
 def style(fmt):
-    color = re.search(r"#([0-9A-Fa-f]{6})", fmt)
-    return {"bold": bool(re.search(r"(^|\s)b(\s|$)", fmt)), "italic": bool(re.search(r"(^|\s)i(\s|$)", fmt)),
-            "color": "#" + color[1].upper() if color else None}
+    color = re.search(r"(?<!bg)#([0-9A-Fa-f]{6})", fmt)
+    fill = re.search(r"bg#([0-9A-Fa-f]{6})", fmt)
+    out = {"bold": bool(re.search(r"(^|\s)b(\s|$)", fmt)), "italic": bool(re.search(r"(^|\s)i(\s|$)", fmt)),
+           "color": "#" + color[1].upper() if color else None}
+    if fill:
+        out["fill"] = "#" + fill[1].upper()
+    return out
 
 
 def short_name(full):
@@ -242,8 +249,12 @@ def blocks(source, grades, date_shown, today, denied=(), fmt=None, book=None):
     b.blank()
     fill_block(b, source, grades, rep, date_shown, today, [list(x) for x in denied], fmt)
     last = max((s["row"] for s in source["students"]), default=fmt["first_row"] - 1)
+    marker = None
+    if rep["exact"]:  # the same lists as the "lists_same" and "verdict_same" rows
+        text, mfmt = b.t["marker_same"]
+        marker = {"text": text.format(date=ddmm(date_shown)), **style(mfmt)}
     return {"class": source["class"], "sheet": source["sheet"], "start_row": last + 2, "can_publish": rep["ok"],
-            "exact": rep["exact"], "rows": b.rows, "lists": lists}
+            "exact": rep["exact"], "rows": b.rows, "marker": marker, "lists": lists}
 
 
 def main(argv=None):
@@ -261,7 +272,8 @@ def main(argv=None):
         return 1
     denied = J.load_json(denied_path) if denied_path else []
     res = blocks(J.load_json(argv[0]), J.load_json(argv[1]), date_shown, today, denied)
-    text = "\n".join(r["text"] for r in res["rows"]) if as_text else json.dumps(res, ensure_ascii=False, indent=1)
+    lines = ([f"[A1:B1] {res['marker']['text']}"] if res["marker"] else []) + [r["text"] for r in res["rows"]]
+    text = "\n".join(lines) if as_text else json.dumps(res, ensure_ascii=False, indent=1)
     if out_path:
         Path(out_path).write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     if as_text or not out_path:

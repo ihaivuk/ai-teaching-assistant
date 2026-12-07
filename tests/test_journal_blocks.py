@@ -40,13 +40,15 @@ class Texts(unittest.TestCase):
                     "lists_remove", "lists_remove_none", "lists_item", "verdict_same", "verdict_subset", "verdict_missing",
                     "verdict_typo", "fill_head", "fill_blocked", "fill_done", "fill_all", "fill_all_other", "fill_wait", "fill_wait_item", "fill_missing", "fill_item",
                     "fill_date_item", "fill_date_pending", "fill_grades_off", "fill_marks", "fill_notes", "fill_family",
-                    "reason_pending", "reason_thematic_pending", "reason_access_denied", "reason_absent_in_mriia"):
+                    "reason_pending", "reason_thematic_pending", "reason_access_denied", "reason_absent_in_mriia", "marker_same"):
             self.assertIn(key, t)
 
     def test_style(self):
         self.assertEqual(B.style("b #117233"), {"bold": True, "italic": False, "color": "#117233"})
         self.assertEqual(B.style("i #5e6368"), {"bold": False, "italic": True, "color": "#5E6368"})
         self.assertEqual(B.style(""), {"bold": False, "italic": False, "color": None})
+        self.assertEqual(B.style("b #ffffff bg#117233"), {"bold": True, "italic": False, "color": "#FFFFFF", "fill": "#117233"})
+        self.assertEqual(B.style("bg#117233"), {"bold": False, "italic": False, "color": None, "fill": "#117233"})
 
     def test_sort_ukrainian(self):
         names = ["\u0404\u0432\u0430", "\u0415\u043c\u0430", "\u0406\u0440\u0430", "\u0418\u043d\u0430", "\u0413\u0430\u043d\u043d\u0430", "\u0490\u0430\u043b\u0430"]
@@ -63,6 +65,9 @@ class Blocks(Base):
         self.assertIn(verdict["verdict_same"][0], t)
         self.assertIn(verdict["fill_all"][0], t)
         self.assertEqual(res["start_row"], 5)  # one pupil on row 3, row 4 empty
+        marker = res["marker"]
+        self.assertEqual(marker["text"], verdict["marker_same"][0].format(date="20.09"))
+        self.assertTrue(marker["bold"] and marker["fill"] and marker["color"])
         blank = t.index("")
         self.assertTrue(t[blank + 1].startswith(verdict["fill_head"][0].split("{")[0]))
 
@@ -71,6 +76,7 @@ class Blocks(Base):
         t, tx = self.texts(res), B.texts()
         self.assertTrue(res["can_publish"])
         self.assertFalse(res["exact"])
+        self.assertIsNone(res["marker"])  # an extra pupil in Mriia: the lists are not the same
         self.assertIn(tx["verdict_subset"][0], t)
         self.assertIn(tx["lists_remove"][0].format(n=1), t)
         self.assertIn(tx["fill_item"][0].format(date="04.09", name=P1, value="10", reason=tx["reason_pending"][0]), t)
@@ -116,6 +122,36 @@ class Blocks(Base):
         tx = B.texts()
         why = tx["reason_absent_in_mriia"][0].format(mriia=FMT["absent"][0])
         self.assertIn(tx["fill_item"][0].format(date="04.09", name=P1, value="10", reason=why), self.texts(res))
+
+
+
+class Marker(Base):
+    def test_pupil_removed_from_the_group_is_not_a_difference(self):
+        # M2 was taken out of the group in Mriia: "not listed" on every lesson (a blue row in Mriia)
+        out = [[0, None, "x"], [1, None, "x"], [2, None, "x"]]
+        res = self.run_blocks([(P1, [10, None, None])], [(1, M1, [[0, "10", ""]]), (2, M2, out)])
+        t, tx = self.texts(res), B.texts()
+        self.assertTrue(res["exact"])
+        self.assertIn(tx["lists_same"][0], t)
+        self.assertIsNotNone(res["marker"])
+        self.assertEqual(res["lists"]["remove"], [])
+        self.assertEqual(res["lists"]["current"], 1)
+
+    def test_missing_pupil_no_marker(self):
+        res = self.run_blocks([(P1, [10, None, None]), (P2, [9, None, None])], [(1, M1, [])])
+        self.assertIsNone(res["marker"])
+
+    def test_text_shows_the_marker_first(self):
+        book(self.xlsx, rows=[(P1, [10, None, None])])
+        src, gr = Path(self.tmp.name) / "src.json", Path(self.tmp.name) / "gr.json"
+        import json
+        src.write_text(json.dumps(J.read_source(self.xlsx, CLS, FMT), ensure_ascii=False), encoding="utf-8")
+        gr.write_text(json.dumps(grades([(1, M1, [[0, "10", ""]])]), ensure_ascii=False), encoding="utf-8")
+        import contextlib, io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            B.main([str(src), str(gr), "--date", "2026-09-20", "--today", TODAY, "--text"])
+        self.assertTrue(buf.getvalue().startswith("[A1:B1] "))
 
 
 if __name__ == "__main__":
