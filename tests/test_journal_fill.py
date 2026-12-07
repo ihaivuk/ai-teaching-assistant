@@ -345,6 +345,14 @@ class Plan(Base):
         self.assertEqual([(a["pupil_id"], a["value"]) for a in pl["add"]], [(1, "10")])
         self.assertEqual([(m["sheet"], m["reason"]) for m in pl["missing_pupils"]], [(KOV, "pair")])
 
+    def test_pupil_who_left_the_group_does_not_block(self):
+        src = self.source([(P1, [None, ABS, None])])
+        g = grades([(1, M1, [[1, None, "a"]])])
+        a = attendance(g, absent={(1, 1)})
+        a["pupils"].append({"id": 9, "name": M3, "status": [], "cells": [[0, 1, "X", 0], [1, None, "", 0]]})
+        pl = J.plan(src, g, a, None, None, "2026-09-20", FMT, [SHORT])
+        self.assertEqual((pl["ok"], pl["errors"]), (True, []))
+
     def test_pages_must_agree(self):
         pl = self.plan([(P1, [10, None, None])], [(1, M1, [[1, None, "a"]])], att=lambda g: attendance(g))
         self.assertFalse(pl["ok"])
@@ -686,6 +694,89 @@ class ThematicPlan(Base):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(J.main(["plan", str(d / "s.json"), str(d / "g.json"), "--today", "2026-09-20", "--thematic"]), 0)
         self.assertIn("column to add: 2026-09-11", out.getvalue())
+
+
+class Pull(Base):
+    """The other way: marks that are only in Mriia -> empty cells of the table."""
+
+    def pull(self, rows, pupils, att=None, fmt=FMT, **kw):
+        src = self.source(rows, **kw)
+        g = grades(pupils)
+        pl = J.plan(src, g, att(g) if att else None, None, None, "2026-09-20", fmt, [SHORT])
+        return src, pl, J.pull(src, pl, fmt)
+
+    def test_only_empty_cells_of_matched_pupils(self):
+        src, pl, pu = self.pull([(P1, [None, 9, None]), (P2, [8, None, "*"])],
+                                [(1, M1, [[0, "10", ""], [1, "7", ""], [2, None, "a"]]), (2, M2, [[1, "11", ""], [2, "5", ""]])],
+                                att=lambda g: attendance(g, absent={(1, 2)}))
+        self.assertTrue(pu["ok"])
+        self.assertEqual([(w["cell"], w["kind"], w["value"]) for w in pu["write"]],
+                         [("C3", "grade", 10), ("D4", "grade", 11), ("E3", "absent", FMT["absent"][0])])
+        self.assertEqual(pu["write"][0]["range"], "'9\u0410'!C3")
+        # a service mark is a filled cell: never overwritten
+        self.assertEqual([(s["cell"], s["reason"], s["table"]) for s in pu["skipped"]], [("E4", "cell_filled", "*")])
+        self.assertEqual(pu["conflicts"], 1)  # D3: 9 in the table, 7 in Mriia - left to the teacher
+
+    def test_any_absence_type_is_an_absence_a_word_is_not_a_mark(self):
+        src, pl, pu = self.pull([(P1, [None, None, None])], [(1, M1, [[0, "?x", ""], [1, None, "a"]])],
+                                att=lambda g: {**attendance(g), "pupils": [{**attendance(g)["pupils"][0], "cells": [[1, 9, "B", 1]]}]})
+        self.assertEqual([(w["cell"], w["value"], w["mriia"]) for w in pu["write"]], [("D3", FMT["absent"][0], "B")])
+        self.assertEqual([s["reason"] for s in pu["skipped"]], ["not_a_mark"])
+
+    def test_mriia_pupil_not_in_table_and_family_are_not_pulled(self):
+        src, pl, pu = self.pull([(P1, [None, None, None]), (P4, [None, None, None])],
+                                [(1, M1, [[0, "10", ""]]), (2, M2, [[0, "9", ""]])], family_rows=(1,))
+        self.assertEqual([w["cell"] for w in pu["write"]], ["C3"])
+        self.assertEqual(pu["pupils_not_in_table"], [M2])
+
+    def test_dates_without_column_are_reported(self):
+        src = self.source([(P1, [None, None, None])])
+        g = grades([(1, M1, [[3, "10", ""]])], dates=("2026-09-04", "2026-09-11", "2026-09-18", "2026-09-19"))
+        pu = J.pull(src, J.plan(src, g, None, None, None, "2026-09-20", FMT, [SHORT]), FMT)
+        self.assertEqual((pu["write"], pu["dates_without_column"]), ([], ["2026-09-19"]))
+        self.assertEqual(pu["dates_not_compared"], [{"date": "2026-09-19", "reason": "no_column", "mriia_marks": 1}])
+
+    def test_plan_not_ok_writes_nothing(self):
+        src = self.source([(P1, [None, None, None])])
+        pl = J.plan(src, grades([(1, M1, [[0, "10", ""]])], cls="9-\u0411"), None, None, None, "2026-09-20", FMT, [SHORT])
+        pu = J.pull(src, pl, FMT)
+        self.assertFalse(pu["ok"])
+        self.assertEqual(pu["write"], [])
+
+    def test_thematic_plan_fills_the_thematic_column(self):
+        split_book(self.xlsx, [(P1, [None, 7, None, None]), (P2, [None, None, 8, None])])
+        src = J.read_source(self.xlsx, CLS, FMT)
+        # Mriia: 04.09 P, 11.09 P, 11.09 T (the thematic column of the same lesson), 18.09 P
+        g = grades([(1, M1, [[1, "7", ""], [2, "9", ""]]), (2, M2, [[2, "8", ""]])])
+        g["cols"].insert(2, ["2026-09-11", 1001, 2009, "T", True])
+        pl = J.plan(src, g, None, None, None, "2026-09-20", FMT, [SHORT], thematic=THEMATIC)
+        pu = J.pull(src, pl, FMT)
+        self.assertEqual([(w["cell"], w["value"]) for w in pu["write"]], [("E3", 9)])
+
+    def test_verify_and_expect(self):
+        src, pl, pu = self.pull([(P1, [None, 9, None])], [(1, M1, [[0, "10", ""], [1, "9", ""]])])
+        book(self.xlsx, rows=[(P1, [10, 9, None])])
+        after = J.read_source(self.xlsx, CLS, FMT)
+        self.assertEqual(J.pull_verify(pu, after), [])
+        book(self.xlsx, rows=[(P1, [10, 8, ABS])])
+        bad = J.read_source(self.xlsx, CLS, FMT)
+        self.assertEqual([(p["cell"], p["expected"], p["found"]) for p in J.pull_verify(pu, bad)],
+                         [("D3", "9", "8"), ("E3", None, ABS)])
+        self.assertEqual(J.pull_diff(pu, pu), ([], []))
+        self.assertEqual(J.pull_diff({"write": []}, pu), ([], [("C3", "10")]))
+
+    def test_cli_exit_codes(self):
+        src, pl, pu = self.pull([(P1, [None, None, None])], [(1, M1, [[0, "10", ""]])])
+        d = Path(self.tmp.name)
+        (d / "src.json").write_text(json.dumps(src, ensure_ascii=False), encoding="utf-8")
+        (d / "plan.json").write_text(json.dumps(pl, ensure_ascii=False), encoding="utf-8")
+        (d / "old.json").write_text(json.dumps({**pu, "write": []}, ensure_ascii=False), encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(J.main(["pull", str(d / "src.json"), str(d / "plan.json"), "--out", str(d / "pull.json")]), 0)
+            self.assertEqual(J.main(["pull", str(d / "src.json"), str(d / "plan.json"), "--expect", str(d / "pull.json")]), 0)
+            self.assertEqual(J.main(["pull", str(d / "src.json"), str(d / "plan.json"), "--expect", str(d / "old.json")]), 4)
+            self.assertEqual(J.main(["pull-verify", str(d / "pull.json"), str(d / "src.json")]), 3)
+        self.assertIn("new since the preview: C3 10", out.getvalue())
 
 
 if __name__ == "__main__":

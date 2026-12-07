@@ -20,6 +20,13 @@ Usage:
       after writing: Mriia = before + planned additions, nothing else; exit code 3 on any difference.
       --stopped: writing stopped before the end; a planned addition still missing is listed as not entered
       (not a difference), anything else that differs is.
+  python3 scripts/journal_fill.py pull <source.json> <plan.json> [--expect pull.json] [--out pull.json] [--json]
+      the other way, Mriia -> table: marks that are only in Mriia (plan: only_in_mriia) -> empty cells of the table,
+      the pupil's row and the date's column (the thematic column for a plan built with --thematic). A filled cell is
+      never changed; conflicts, Mriia lessons without a table column and Mriia pupils not in the table are only reported.
+      Exit code 2 if the plan is not ok; with --expect, exit code 4 if the cells to write differ from that earlier pull.
+  python3 scripts/journal_fill.py pull-verify <pull.json> <source-after.json> [--json]
+      after writing the table: every planned cell has its value and no other cell of the class sheet changed; exit code 3 otherwise.
 
 grades.json / attendance.json: the result of skills/mriia-journal-fill/scripts/collect.js on the grades and
 attendance pages of the class journal. Pupils' names stay in these files and in the conversation:
@@ -198,6 +205,14 @@ def parse_value(raw, fmt):
     return ("note", text)
 
 
+def raw_text(value):
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    return str(value).strip()
+
+
 def read_source(path, cls, fmt=None):
     from openpyxl import load_workbook
     fmt = fmt or load_format()
@@ -207,7 +222,9 @@ def read_source(path, cls, fmt=None):
         raise SystemExit(f"error: {len(sheets)} sheets for class {cls} in {path} (titles: {', '.join(ws.title for ws in wb.worksheets)})")
     ws = sheets[0]
     num_c, name_c, first_c = col_index(fmt["number_col"]), col_index(fmt["name_col"]), col_index(fmt["first_value_col"])
-    out = {"class": cls, "sheet": ws.title, "dates": [], "students": [], "invalid": [], "notes": [], "skipped_marks": 0, "errors": []}
+    # filled: every non-empty cell of the value area (cell -> text), service marks included: the cells pull must not touch
+    out = {"class": cls, "sheet": ws.title, "dates": [], "students": [], "invalid": [], "notes": [], "skipped_marks": 0, "errors": [],
+           "filled": {}}
     # a date has one lesson column and may have one thematic column next to it (as "P" and "T.Z." in Mriia);
     # an older layout has the thematic column only: its grades are thematic, its absences are of the lesson
     cols, kinds = {}, {}
@@ -252,6 +269,7 @@ def read_source(path, cls, fmt=None):
             if v is None:
                 continue
             where = cell_name(r, c)
+            out["filled"][where] = raw_text(ws.cell(r, c).value)
             if c not in cols:
                 out["invalid"].append({"cell": where, "name": student["name"], "date": None, "raw": str(ws.cell(r, c).value), "problem": "no_date"})
             elif v[0] == "invalid":
@@ -423,7 +441,9 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
     att_editable = {c[1]: c[2] for c in attendance["cols"]} if attendance is not None else {}
     if attendance is not None:  # the two pages must agree on absences
         g_abs = {(pid, grades["cols"][j][1]) for (pid, j), (_, fl) in cells.items() if "a" in fl}
-        if g_abs != set(att_absent):
+        # a pupil who left the group is not on the grades page, but the attendance page keeps their old absences
+        on_grades = {p["id"] for p in grades["pupils"]}
+        if g_abs != {k for k in att_absent if k[0] in on_grades}:
             out["errors"].append(f"absences differ between the grades and attendance pages ({len(g_abs ^ set(att_absent))} cells)")
     by_date = {}
     for j, (d, lesson, group, short, editable) in enumerate(grades["cols"]):
@@ -499,7 +519,8 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
                 continue
             if sv is None:
                 if score is not None or (absent and not thematic):
-                    out["only_in_mriia"].append({**where, "mriia": score if score is not None else att_absent.get((p["id"], lesson), "a")})
+                    out["only_in_mriia"].append({**where, "mriia": score if score is not None else att_absent.get((p["id"], lesson), "a"),
+                                                 "absent": score is None})
                 continue
             if sv["kind"] == "grade" and grades_off:
                 out["grades_off"] += 1
@@ -620,6 +641,111 @@ def verify(pl, after_grades, after_attendance=None, stopped=False):
     return problems
 
 
+# ---------- the other way: Mriia -> table ----------
+
+def pull(source, pl, fmt=None):
+    """Cells of the table to fill with marks that are only in Mriia (plan: only_in_mriia).
+
+    Only empty cells of matched pupils; the date's lesson column (the thematic column for a thematic plan).
+    Nothing is written for a plan that is not ok."""
+    fmt = fmt or load_format()
+    thematic = pl.get("mode") == "thematic"
+    out = {"class": source["class"], "sheet": source["sheet"], "mode": pl.get("mode", "current"), "ok": pl["ok"],
+           "from": pl.get("from"), "to": pl.get("to"), "write": [], "skipped": [], "conflicts": len(pl.get("conflicts", [])),
+           "dates_without_column": pl.get("mriia_dates_without_column", []),
+           "pupils_not_in_table": [p["name"] for p in pl["roster"].get("only_in_mriia", [])],
+           "errors": list(pl.get("errors", [])), "before": {"filled": source.get("filled")}}
+    if "filled" not in source:
+        out["errors"].append("the source has no filled cells: build it again with this version of the script")
+    if out["errors"] or not pl["ok"]:
+        out["ok"] = False
+        return out
+    rows = {p["pupil_id"]: p["row"] for p in pl["roster"]["pairs"]}
+    cols = {}
+    for d in source["dates"]:
+        if d["thematic"] == thematic:
+            cols[d["date"]] = d["col"]
+    absent = {a.lower() for a in fmt["absent"]}
+    for o in pl["only_in_mriia"]:  # absent: from the attendance page (any type); otherwise a score of the grades page
+        where = {"date": o["date"], "name": o["name"], "pupil_id": o["pupil_id"], "mriia": o["mriia"]}
+        row, col = rows.get(o["pupil_id"]), cols.get(o["date"])
+        if row is None:
+            out["skipped"].append({**where, "reason": "pupil_not_matched"})
+            continue
+        if col is None:
+            out["skipped"].append({**where, "reason": "no_thematic_column" if thematic else "no_lesson_column"})
+            continue
+        cell = f"{col}{row}"
+        value = str(o["mriia"]).strip()
+        if value.isdigit() and fmt["grade_min"] <= int(value) <= fmt["grade_max"]:
+            item = {"kind": "grade", "value": int(value)}
+        elif not thematic and o.get("absent", value == "a" or value.lower() in absent):
+            # any absence type of Mriia ("N", ill, excused) is an absence mark of the table, as the plan compares them
+            item = {"kind": "absent", "value": fmt["absent"][0]}
+        else:
+            out["skipped"].append({**where, "cell": cell, "reason": "not_a_mark"})
+            continue
+        if cell in source["filled"]:
+            out["skipped"].append({**where, "cell": cell, "reason": "cell_filled", "table": source["filled"][cell]})
+            continue
+        out["write"].append({**where, **item, "cell": cell, "range": f"'{source['sheet']}'!{cell}"})
+    out["write"].sort(key=lambda w: (w["date"], int(re.sub(r"\D", "", w["cell"]))))
+    # dates the plan could not compare: how many Mriia marks of matched pupils stay out of the table there
+    grades = pl.get("before", {}).get("grades") or {"cols": [], "pupils": []}
+    unmatched = {d: r for d, r in [(x, "no_column") for x in out["dates_without_column"]]
+                 + [(s["date"], s["reason"]) for s in pl.get("skipped", []) if "name" not in s and s["reason"] in ("several_lessons", "grade_column_several")]}
+    matched = set(rows)
+    out["dates_not_compared"] = []
+    for d, reason in sorted(unmatched.items()):
+        js = {j for j, c in enumerate(grades["cols"]) if c[0] == d}
+        marks = sum(1 for p in grades["pupils"] if p["id"] in matched
+                    for j, score, flags in p["cells"] if j in js and (score is not None or "a" in flags))
+        out["dates_not_compared"].append({"date": d, "reason": reason, "mriia_marks": marks})
+    return out
+
+
+def pull_diff(new, old):
+    """Cells to write that differ between two pulls of the same class: (only in new, only in old)."""
+    key = lambda w: (w["cell"], str(w["value"]))
+    a, b = {key(w) for w in new["write"]}, {key(w) for w in old["write"]}
+    return sorted(a - b), sorted(b - a)
+
+
+def pull_verify(pl, after):
+    """Differences between the class sheet after writing and (before + planned cells)."""
+    if after.get("sheet") != pl["sheet"]:
+        return [{"cell": None, "expected": pl["sheet"], "found": after.get("sheet")}]
+    want = dict(pl["before"]["filled"])
+    for w in pl["write"]:
+        want[w["cell"]] = str(w["value"])
+    have = after["filled"]
+    return [{"cell": c, "expected": want.get(c), "found": have.get(c)}
+            for c in sorted(set(want) | set(have)) if want.get(c) != have.get(c)]
+
+
+def text_pull(pu):
+    lines = [f"class {pu['class']} ({pu['sheet']}): Mriia -> table, {pu['mode']}, ok={pu['ok']}"]
+    for e in pu["errors"]:
+        lines.append(f"ERROR {e}")
+    lines.append(f"write: {len(pu['write'])} (grades {sum(w['kind'] == 'grade' for w in pu['write'])}, "
+                 f"absences {sum(w['kind'] == 'absent' for w in pu['write'])})")
+    by_date = {}
+    for w in pu["write"]:
+        by_date.setdefault(w["date"], []).append(w)
+    for d, items in sorted(by_date.items()):
+        lines.append(f"  {d}: " + "; ".join(f"{w['name']} {w['value']}" + (f" (Mriia {w['mriia']})" if str(w["mriia"]) != str(w["value"]) else "")
+                                            + f" [{w['cell']}]" for w in items))
+    for s in pu["skipped"]:
+        lines.append(f"skipped {s['reason']}: {s['date']} {s['name']} {s['mriia']}" + (f" ({s['cell']}: {s['table']})" if "table" in s else ""))
+    if pu["conflicts"]:
+        lines.append(f"conflicts (not changed, see the plan): {pu['conflicts']}")
+    for x in pu.get("dates_not_compared", []):
+        lines.append(f"not compared ({x['reason']}): {x['date']}, Mriia marks there: {x['mriia_marks']}")
+    for n in pu["pupils_not_in_table"]:
+        lines.append(f"Mriia pupil not in the table (marks not pulled): {n}")
+    return "\n".join(lines)
+
+
 # ---------- text output ----------
 
 def text_plan(pl):
@@ -684,6 +810,7 @@ def main(argv=None):
     start, argv = L.take_option(argv, "--from")
     end, argv = L.take_option(argv, "--to")
     today, argv = L.take_option(argv, "--today")
+    expect, argv = L.take_option(argv, "--expect")
     start, end = period(start, end)
     today = iso_day(today, "--today") or date.today().isoformat()
     if not argv:
@@ -728,6 +855,33 @@ def main(argv=None):
                 print(f"not entered (writing stopped): {len(missing)}")
                 for p in missing:
                     print(f"  pupil {p['pupil_id']} lesson {p['lesson']}{' attendance' if p.get('attendance') else ''}: planned {p['expected']}")
+        return 0 if not problems else 3
+    if cmd == "pull" and len(args) == 2:
+        pu = pull(load_json(args[0]), load_json(args[1]))
+        if out_path:
+            Path(out_path).write_text(json.dumps(pu, ensure_ascii=False), encoding="utf-8")
+        shown = {k: v for k, v in pu.items() if k != "before"}
+        print(json.dumps(shown, ensure_ascii=False, indent=1) if as_json else text_pull(pu))
+        if not pu["ok"]:
+            return 2
+        if expect:
+            added, gone = pull_diff(pu, load_json(expect))
+            for c, v in added:
+                print(f"new since the preview: {c} {v}")
+            for c, v in gone:
+                print(f"gone since the preview: {c} {v}")
+            if added or gone:
+                return 4
+            print("same as the preview")
+        return 0
+    if cmd == "pull-verify" and len(args) == 2:
+        problems = pull_verify(load_json(args[0]), load_json(args[1]))
+        if as_json:
+            print(json.dumps({"ok": not problems, "problems": problems}, ensure_ascii=False, indent=1))
+        else:
+            print("ok: table = before + planned cells" if not problems else f"{len(problems)} difference(s):")
+            for p in problems:
+                print(f"  {p['cell']}: expected {p['expected']}, found {p['found']}")
         return 0 if not problems else 3
     print(__doc__)
     return 1

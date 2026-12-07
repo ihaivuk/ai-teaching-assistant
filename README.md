@@ -154,7 +154,7 @@ flowchart TB
     end
     P1 -.->|lesson.md| S3 & S14
     subgraph G2["Оцінювання · пише оцінки й відвідування"]
-        S6["mriia-journal-fill<br/>оцінки й «н» з таблиці"]
+        S6["mriia-journal-fill<br/>оцінки й «н»: таблиця ⇄ Мрія"]
         S7["mriia-thematic-fill<br/>тематичні оцінки з таблиці"]
     end
     subgraph G3["Огляд і звіти · лише читає Мрію"]
