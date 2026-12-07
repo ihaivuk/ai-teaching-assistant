@@ -501,11 +501,16 @@ def key_document(test, b):
 
 
 def build_key(test, b, out):
+    return build_doc(key_document(test, b), out)
+
+
+def build_doc(doc, out):
+    """A .docx from build_task_doc.js JSON (skills/lesson-core/scripts)."""
     import os
     import tempfile
     script = Path(__file__).resolve().parent.parent / "skills/lesson-core/scripts/build_task_doc.js"
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
-        json.dump(key_document(test, b), f, ensure_ascii=False)
+        json.dump(doc, f, ensure_ascii=False)
     npm_root = subprocess.run(["npm", "root", "-g"], capture_output=True, text=True).stdout.strip()
     r = subprocess.run(["node", str(script), f.name, str(out)], capture_output=True, text=True,
                        env=dict(os.environ, NODE_PATH=npm_root))

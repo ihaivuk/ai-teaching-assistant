@@ -156,6 +156,26 @@ def assessment_problems(student, key):
     return problems
 
 
+def check_tests(r, entry, files, have):
+    """Tests of the lesson: their links only in the test links document (test/ of the day folder), which is
+    current; the teacher note names that document and holds no form links."""
+    import test_links as TL   # imports this module
+    if lessons.TRACK or TL.ARTIFACT not in files:
+        return
+    tests = TL.lesson_tests(entry)
+    note = text_of(files["teacher_note"]) if "teacher_note" in have else None
+    if note is not None:
+        found = TL.FORM_LINK.findall(note)
+        r.report(not found, "teacher_note has no test links (they are in the test links document)", "; ".join(found[:2]))
+    if not tests:
+        return
+    st = TL.state(entry, tests)
+    name = Path(files[TL.ARTIFACT]).name
+    r.report(st == "current", "test links document lists the lesson tests", f"{name}: {st} (scripts/test_links.py)")
+    if note is not None:
+        r.report(key_mentioned(note, name), "teacher_note mentions the tests and their document", name)
+
+
 def key_mentioned(note_text, key_name):
     """True if the teacher note names the answer file (runs may split it, so spaces are ignored)."""
     return key_name in re.sub(r"\s+", "", note_text)
@@ -356,6 +376,7 @@ def check(who, lesson, date):
     if {"practice_key", "teacher_note"} <= have:
         name = Path(files["practice_key"]).name
         r.report(key_mentioned(text_of(files["teacher_note"]), name), "teacher_note mentions the practice answer file", name)
+    check_tests(r, entry, files, have)
     for artifact in ("practice", "homework_file"):
         if artifact in have:
             pages = pdf_pages(files[artifact])

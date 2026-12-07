@@ -810,6 +810,52 @@ def check_name_templates(path, kind, form_title, file_name):
             err(path, f"{kind}: file name: no '/' (a folder separator)")
 
 
+TEST_LINKS_FIELDS = {   # config/test-links.md: front matter templates and their placeholders (scripts/test_links.py)
+    "title": set(), "header": {"grade", "classes", "lesson", "topic", "date", "slots"},
+    "header_date": {"grade", "classes", "lesson", "topic", "date", "slots"},
+    "lesson_line": {"grade", "classes", "lesson", "topic", "date", "slots"},
+    "pupils_link": {"url"}, "edit_link": {"url"}, "key_line": {"key"}, "folder_line": {"folder"}}
+TEST_LINKS_PLACEHOLDERS = {"kind", "form_title", "classes", "questions", "choice", "open", "max_points", "scale_max",
+                           "lesson", "unit", "unit_title", "lessons", "results_file", "key", "folder"}
+TEST_LINKS_FIELDS["answers_title"] = TEST_LINKS_PLACEHOLDERS
+TEST_LINKS_FIELDS["links_title"] = set()
+TEST_LINKS_COLORS = ("blue", "green", "orange", "pink", "purple", "yellow")   # palette of build_task_doc.js
+
+
+def check_test_links():
+    """config/test-links.md: the texts of the test links document of a day folder; the artifact in storage.md."""
+    import string
+    path = DATA / "config/test-links.md"
+    if not path.exists():
+        warn(path, "missing: no test links document in the day folders (scripts/test_links.py)")
+        return
+    text = path.read_text(encoding="utf-8")
+    fm = L.frontmatter(text)
+    templates = [(key, str(fm.get(key, "")), allowed) for key, allowed in TEST_LINKS_FIELDS.items()]
+    for key in (k for k in fm if k.startswith("color_")):
+        if fm[key] and fm[key] not in TEST_LINKS_COLORS:
+            err(path, f"{key}: one of {', '.join(TEST_LINKS_COLORS)} or empty (got '{fm[key]}')")
+    for key in ("facts", "comment_lesson", "comment_unit", "results"):
+        heading = fm.get(key, "")
+        m = re.search(rf"^##\s+{re.escape(heading)}\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S) if heading else None
+        if not (m and m[1].strip()):
+            err(path, f"no text: section '## {heading}' is missing or empty ({key})")
+        templates.append((key, m[1] if m else "", TEST_LINKS_PLACEHOLDERS))
+    for key, template, allowed in templates:
+        if key in TEST_LINKS_FIELDS and key != "title" and not template:
+            err(path, f"{key}: empty")
+        try:
+            used = {f for _, f, _, _ in string.Formatter().parse(template) if f is not None}
+        except ValueError as e:
+            err(path, f"{key}: broken braces ({e})")
+            continue
+        if used - allowed:
+            err(path, f"{key}: unknown placeholders {sorted(used - allowed)}; allowed {sorted(allowed)}")
+    storage = (DATA / "config/storage.md").read_text(encoding="utf-8")
+    if not any(r and r[0] == "test_links" and r[3] == "day" for r in L.table_rows(storage) if len(r) > 3):
+        err(DATA / "config/storage.md", "no artifact test_links (place day): the test links document of a day folder")
+
+
 def check_test_kinds():
     """config/test-kinds.md: every kind of test once, a name, a distinct form colour, a form id or nothing as template,
     templates of the form title and file name with known placeholders."""
@@ -958,6 +1004,7 @@ def check_preparation(parallels):
     check_test_params()
     check_family_test()
     check_test_kinds()
+    check_test_links()
     check_journal_source()
     check_drive_copy()
     check_storage_map()

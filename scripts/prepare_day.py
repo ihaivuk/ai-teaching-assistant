@@ -29,7 +29,9 @@ Rows written before the hashes existed are compared by lesson revision only.
 
 Nothing is ever overwritten. The teacher note is not copied: it is specific to a day.
 'tests': the Google Forms of the lesson (form.json in test folders of the base folder,
-see scripts/gforms.py): pupils' and edit links for the teacher note.
+see scripts/gforms.py), with their kind; 'test_links': state of the document with their links in test/ of the
+day folder (scripts/test_links.py: none, no_folder, missing, current, outdated). The teacher note only says
+that the lesson has tests: the links are in that document. 'copy' leaves test/ out and writes it anew.
 No language-specific literals. See docs/FORMAT.md and skills/lesson-core/SKILL.md.
 """
 import datetime as dt
@@ -44,6 +46,7 @@ import backup_lessons
 import lessons as L
 import pack_check as PC
 import profiles as P
+import test_links as TL
 
 COLUMNS = ["date", "slots", "classes", "folder", "lesson_revision", "rendered", "lesson_hash", "settings_hash"]
 VOLATILE = ("status", "revision", "data_commit", "updated")  # lesson.md fields outside the content
@@ -129,7 +132,11 @@ def tests_of(base_dir):
             info = json.loads(form.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        out.append({"folder": form.parent.name, "title": info.get("title", ""),
+        try:
+            kind = json.loads((form.parent / "test.json").read_text(encoding="utf-8")).get("kind", "")
+        except (OSError, ValueError):
+            kind = ""
+        out.append({"folder": form.parent.name, "kind": kind, "title": info.get("title", ""),
                     "responderUri": info.get("responderUri", ""), "editUri": info.get("editUri", "")})
     return out
 
@@ -140,7 +147,8 @@ def status(date):
         state, meta, missing, why = state_of(entry)
         out.append({"state": state, "stale_because": why, "reviewed": meta.get("status"), "revision": meta.get("revision"), "missing": missing,
                     "day_note": Path(entry["day_files"]["day_note"]).exists(),
-                    "day_note_wanted": L.day_note_wanted(entry["grade"]), "tests": tests_of(entry["base_dir"]), **entry})
+                    "day_note_wanted": L.day_note_wanted(entry["grade"]), "tests": tests_of(entry["base_dir"]),
+                    "test_links": TL.state(entry) if TL.ARTIFACT in entry["files"] and not L.TRACK else "none", **entry})
     return out
 
 
@@ -231,8 +239,13 @@ def copy(date):
         source, target = Path(item["copy_from"]), Path(item["dir"])
         # The teacher note is tied to its day and classes; the print file is made per day by print_day.py
         # (a copied one would print sheets that are already in the classroom).
+        # The tests document names the classes and the date of its day: written anew below.
         skip = [Path(item["files"][a]).name for a in ("teacher_note", "print_lesson") if a in item["files"]]
+        if TL.ARTIFACT in item["files"]:
+            skip.append(Path(item["files"][TL.ARTIFACT]).parent.name)
         shutil.copytree(source, target, ignore=shutil.ignore_patterns(*skip, ".DS_Store"))
+        if TL.ARTIFACT in item["files"] and not L.TRACK:
+            TL.write(dict(item, exists=True))
         origin = next((r for r in read_rows(item["base_files"]["pack"]) if r["folder"] == source.name and r["date"] == source.parent.name), None)
         record(item, rendered=origin["rendered"] if origin else "no", origin=origin, backup=False)
         done.append(target.name)
@@ -258,6 +271,9 @@ def main():
             print(f"{Path(i['dir']).name:<20} {i['state']:<12} {', '.join(i['classes']):<14} lesson {i['lesson']}{extra}")
             for t in i["tests"]:
                 print(f"  test {t['folder']}: pupils {t['responderUri']}  edit {t['editUri']}")
+            if i["test_links"] != "none":
+                print(f"  test links document: {i['test_links']}" + ("  (python3 scripts/test_links.py day " + args[1] + ")"
+                                                                     if i["test_links"] in ("missing", "outdated") else ""))
         if items:
             if not any(i["day_note_wanted"] for i in items):
                 print("day_note: not needed (profile day_note: false)")

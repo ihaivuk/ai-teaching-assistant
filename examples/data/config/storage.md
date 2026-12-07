@@ -64,3 +64,4 @@ updated: 2026-12-07
 | assessment_key | Відповіді до тематичної роботи | teacher/Відповіді_до_тематичної_роботи.docx | day | |
 | gforms_test | Тест у Google Forms |  |  | |
 | print_lesson | Друк до уроку | 00_Друк.pdf | day |  |
+| test_links | Тести до уроку | test/Тести_до_уроку.docx | day | |

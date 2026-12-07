@@ -1,6 +1,9 @@
 """Tests for scripts/prepare_day.py: states of a day folder, hashes in pack.md, copies."""
+import html
+import json
 import os
 import sys
+import zipfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +15,7 @@ import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
 import lessons as L  # noqa: E402
 import prepare_day as PD  # noqa: E402
 import profiles as P  # noqa: E402
+import test_links as TL  # noqa: E402
 
 A, B, V, G = "\u0410", "\u0411", "\u0412", "\u0413"  # class letters
 SEM = "2026-27-s1"
@@ -133,7 +137,133 @@ class Tests(Pack):
         (folder / "form.json").write_text('{"title": "T", "responderUri": "https://r", "editUri": "https://e"}', encoding="utf-8")
         (self.lesson.parent / "test").mkdir()  # a test without a form yet
         self.assertEqual(self.grade5()["tests"],
-                         [{"folder": "test-unit-2", "title": "T", "responderUri": "https://r", "editUri": "https://e"}])
+                         [{"folder": "test-unit-2", "kind": "", "title": "T", "responderUri": "https://r", "editUri": "https://e"}])
+
+
+def fake_docx(doc, out):
+    """build_task_doc.js stand-in: a .docx with the text of the document, enough for pack_check.text_of."""
+    def block(b):
+        memo = b.get("memo") or {}
+        return ([b.get("heading", ""), b.get("text", "")] + b.get("notes", []) + b.get("steps", []) + [memo.get("title", "")]
+                + memo.get("lines", []) + b.get("code", []) + [c for row in b.get("table", []) for c in row])
+    texts = doc["header_lines"] + [doc["title"], doc["intro"]] + [x for b in doc["blocks"] for x in block(b)]
+    body = "".join(f"<w:p><w:r><w:t>{html.escape(x)}</w:t></w:r></w:p>" for x in texts if x)
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr("word/document.xml", f"<w:document><w:body>{body}</w:body></w:document>")
+    return out
+
+
+class TestLinks(Pack):
+    """The document with the links of the lesson tests in test/ of the day folder."""
+
+    def setUp(self):
+        super().setUp()
+        self.docx = mock.patch.object(TL.Q, "build_doc", side_effect=fake_docx)
+        self.built = self.docx.start()
+
+    def tearDown(self):
+        self.docx.stop()
+        super().tearDown()
+
+    def add_test(self, folder="test", kind="lesson", uri="https://docs.google.com/forms/d/e/P1/viewform"):
+        d = self.lesson.parent / folder
+        d.mkdir(exist_ok=True)
+        qs = [{"n": 1, "lesson": 9, "type": "choice", "level": "easy", "text": "Q1", "options": ["a", "b"], "answer": 0, "points": 1, "salt": None},
+              {"n": 2, "lesson": 9, "type": "open", "level": "hard", "text": "Q2", "answer": "a", "criteria": "c", "points": 2, "salt": None}]
+        number = TL.Q.brief("5", "lesson", 9, SEM)["unit"][0] if kind == "unit" else 9   # a unit test: the unit of lesson 9
+        test = {"grade": 5, "kind": kind, "number": number, "title": "T", "sections": [{"title": "", "questions": qs}]}
+        if kind == "individual":
+            test.update(base="lesson", date="2026-11-04", semester=SEM)
+        (d / "test.json").write_text(json.dumps(test), encoding="utf-8")
+        (d / "form.json").write_text(json.dumps({"formId": "F", "title": f"Form {folder}", "responderUri": uri,
+                                                 "editUri": "https://docs.google.com/forms/d/F/edit"}), encoding="utf-8")
+        return d
+
+    def test_states_and_write(self):
+        e = self.entry("2026-11-05")
+        self.assertEqual(TL.state(e), "none")
+        self.add_test("test-individual-2026-11-04", kind="individual")   # one pupil's test: not listed
+        self.assertEqual(TL.state(e), "none")
+        self.add_test()
+        self.assertEqual(TL.state(e), "no_folder")   # the pack comes first
+        self.assertEqual(TL.write(e), ("no_folder", "-"))
+        e = self.build("2026-11-05")
+        self.assertEqual(TL.write(e, dry=True), ("missing", "would write"))
+        self.assertEqual(TL.write(e), ("missing", "written"))
+        path = Path(e["files"]["test_links"])
+        self.assertEqual((path.parent.name, path.parent.parent), ("test", Path(e["dir"])))
+        self.assertEqual(TL.state(e), "current")
+        self.assertEqual(TL.write(e), ("current", "-"))
+        self.assertEqual(TL.write(e, replace=True), ("current", "written"))   # e.g. after a change of test-links.md
+        self.add_test(uri="https://docs.google.com/forms/d/e/P2/viewform")   # the form was replaced
+        self.assertEqual(TL.write(e), ("outdated", "kept"))   # never overwritten without --replace
+        self.assertEqual(TL.write(e, replace=True), ("outdated", "written"))
+        self.assertEqual(TL.state(e), "current")
+        self.assertEqual(next(i for i in PD.status("2026-11-05") if i["grade"] == 5)["test_links"], "current")
+
+    def test_document(self):
+        self.add_test()
+        self.add_test("test-unit-2", kind="unit", uri="https://docs.google.com/forms/d/e/U/viewform")
+        e = self.build("2026-11-05")
+        doc = TL.document(e, TL.lesson_tests(e))
+        self.assertIn("05.11.2026", doc["header_lines"][1])
+        headings = [b["heading"] for b in doc["blocks"] if b.get("heading")]
+        self.assertEqual(headings[:2], ["Form test", "Form test-unit-2"])
+        links = [n for b in doc["blocks"] for n in (b.get("memo") or {}).get("lines", [])]   # the frame with links and files
+        self.assertTrue(any("https://docs.google.com/forms/d/e/P1/viewform" in n for n in links))
+        self.assertTrue(any("https://docs.google.com/forms/d/F/edit" in n for n in links))
+        text = " ".join(b.get("text", "") for b in doc["blocks"])
+        self.assertIn("2", text)   # counts of questions filled in
+        strings = doc["header_lines"] + [doc["intro"]] + [x for b in doc["blocks"] for x in [b.get("text", "")] + b.get("notes", [])
+                                                          + b.get("steps", []) + (b.get("memo") or {}).get("lines", [])
+                                                          + [c for row in b.get("table", []) for c in row]]
+        self.assertFalse([s for s in strings if "{" in s])   # every placeholder filled
+        steps = next(b["steps"] for b in doc["blocks"] if b.get("steps"))
+        self.assertTrue(steps and any("Form test / Form test-unit-2" in s for s in steps))
+        # the answers of each test at the end, on a new page: the blocks of its answer key
+        breaks = [b["heading"] for b in doc["blocks"] if b.get("page_break")]
+        self.assertEqual(len(breaks), 2)
+        self.assertTrue(all("Form test" in h for h in breaks))
+        frames = [b["memo"]["title"] for b in doc["blocks"] if b.get("memo")]
+        self.assertIn("1. Q1", frames)   # every question in a frame
+        self.assertIn("2. Q2", frames)
+        options = [n for b in doc["blocks"] for n in b.get("notes", [])]
+        self.assertIn("\u27e6\u2714 a\u27e7", options)   # the right option highlighted
+        self.assertIn("b", options)
+        self.assertTrue(any(b.get("table") and b["table"][0][0] == "N" for b in doc["blocks"]))   # the summary of the key
+        self.assertEqual(doc["blocks"][0].get("color"), "blue")   # the band in the colour of the kind
+        self.assertTrue(doc["blocks"][1].get("table"))   # the facts table under it
+
+    def test_question_text_and_code_apart(self):
+        explain = "\u041f\u043e\u044f\u0441\u043d\u0456\u0442\u044c."   # text in the pupils' language
+        lines = ["What does it print?", "", "x = 5", "print(x)", "", explain]
+        self.assertEqual(TL.segments(lines[1:]), [("code", ["x = 5", "print(x)"]), ("text", [explain])])
+        self.assertEqual((TL.code_lang(["for ch in s:", "    n += 1"]), TL.code_lang(["begin", "end."]), TL.code_lang(["x = 5"])),
+                         ("python", "pascal", None))
+
+    def test_copy_writes_the_document_anew(self):
+        self.add_test()
+        e = self.build("2026-11-04")
+        PD.record(e)
+        TL.write(e)
+        with mock.patch("sys.stdout"):
+            self.assertEqual(PD.copy("2026-11-05"), [Path(self.entry("2026-11-05")["dir"]).name])
+        doc = self.built.call_args[0][0]
+        self.assertIn("05.11.2026", doc["header_lines"][1])   # written for its own day, not copied from 04.11
+        self.assertEqual(TL.state(self.entry("2026-11-05")), "current")
+
+    def test_pack_check_teacher_note(self):
+        self.add_test()
+        e = self.build("2026-11-05")
+        TL.write(e)
+        note = Path(e["files"]["teacher_note"])
+        for text, failed in (("Test: https://docs.google.com/forms/d/e/P1/viewform", ["teacher_note has no test links (they are in the test links document)",
+                                                                                         "teacher_note mentions the tests and their document"]),
+                             (f"Tests: test/{Path(e['files']['test_links']).name}", [])):
+            fake_docx({"header_lines": [], "title": text, "intro": "", "blocks": []}, note)
+            r = PD.PC.Results()
+            PD.PC.check_tests(r, e, e["files"], {k for k, v in e["files"].items() if Path(v).exists()})
+            self.assertEqual(r.failed, failed)
 
 
 class LessonHash(Pack):

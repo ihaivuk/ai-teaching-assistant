@@ -17,7 +17,7 @@
 | Налаштування підготовки: профілі класів, заголовки, середовище кабінету, структура папок, види тестів (назва, колір форми, шаблон) | `data/profiles/`, `data/config/classroom.md`, `data/config/storage.md`, `data/config/test-kinds.md` |
 | Довідник інтерфейсу LibreOffice мовою кабінету: меню й діалогові вікна (згенерований, вручну не правиться) | `reference/libreoffice/`, налаштування — `data/config/libreoffice-ui.md` |
 | Таблиця оцінок і відвідування `journal_<semester>` на Google Drive (без ПІБ): як читати, як оформлена, як зробити на новий семестр | `data/config/journal-source.md`, `data/config/journal-book.md` |
-| Скрипти й тести до них | `scripts/` (`lessons.py`, `profiles.py`, `prepare_day.py`, `pack_check.py`, `publish_prep.py`, `print_day.py`, `quiz.py`, `gforms.py`, `test_grading.py`, `test_analysis.py`, `plan_export.py`, `journal_check.py`, `journal_fill.py`, `journal_blocks.py`, `mriia_backup.py`, `class_supervisors.py`, `online_lessons.py`, `lo_ui.py`, `backup_lessons.py`, `drive_sync.py`, `check_env.py`, `build_plugin.py`, `validate.py`, `pdf_to_md.py`, `textbook_index.py`, `textbook_import.py`, `presentations_index.py`); тести — `tests/` |
+| Скрипти й тести до них | `scripts/` (`lessons.py`, `profiles.py`, `prepare_day.py`, `pack_check.py`, `publish_prep.py`, `print_day.py`, `quiz.py`, `gforms.py`, `test_links.py`, `test_grading.py`, `test_analysis.py`, `plan_export.py`, `journal_check.py`, `journal_fill.py`, `journal_blocks.py`, `mriia_backup.py`, `class_supervisors.py`, `online_lessons.py`, `lo_ui.py`, `backup_lessons.py`, `drive_sync.py`, `check_env.py`, `build_plugin.py`, `validate.py`, `pdf_to_md.py`, `textbook_index.py`, `textbook_import.py`, `presentations_index.py`); тести — `tests/` |
 | Скіли | `skills/<name>/SKILL.md` (для Claude Code — через посилання `.claude/skills` → `skills`); для Cowork — один плагін `ai-teaching-assistant` (`.claude-plugin/plugin.json`, архів `dist/ai-teaching-assistant.plugin` збирає `scripts/build_plugin.py`) |
 | Матеріали: підручники PDF і Markdown, зошити, презентації, шаблони | iCloud: `~/Library/Mobile Documents/com~apple~CloudDocs/Teaching/ai-teaching-assistant-files/materials/` |
 | Готові комплекти до уроків | iCloud: `…/Teaching/ai-teaching-assistant-files/lessons/` |
@@ -66,6 +66,7 @@ python3 scripts/gforms.py login|create|file|rename|responses ...  # форма G
 python3 scripts/gforms.py template <kind>|templates  # шаблони форм з кольором виду тесту (види — data/config/test-kinds.md)
 python3 scripts/test_grading.py prepare|open|apply|analyse|report|confirm ...  # бали, оцінки, ШІ, час, списування; .xlsx в iCloud
 python3 scripts/print_day.py 2026-11-20 [--dry-run]  # 00_Друк.pdf у папці кожного уроку: що друкувати, з копіями
+python3 scripts/test_links.py day 2026-12-08 | lesson 9 20 [--replace] [--dry-run]  # test/Тести_до_уроку.docx у папці уроку з поточним чи тематичним тестом: посилання, коментар, результати, відповіді
 python3 scripts/plan_export.py 11 [--semester 2026-27-s2] [--dry-run]  # КТП у шаблоні Мрії для імпорту (скіл mriia-plan-builder)
 python3 scripts/journal_check.py expect|report ...  # звірка журналів Мрії (скіл mriia-journal-export)
 python3 scripts/journal_fill.py source|roster|plan|verify ...  # оцінки й «н» з таблиці journal_<semester> в Мрію (скіл mriia-journal-fill; файли з ПІБ — лише scratchpad)

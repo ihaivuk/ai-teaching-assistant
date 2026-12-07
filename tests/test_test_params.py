@@ -80,6 +80,25 @@ class Validation(unittest.TestCase):
         self.assertEqual(self.family("---\n", "---\ntitle: \"T {grade}\"\n"), "")
         self.assertIn("title is not used", " ".join(V.warnings))
 
+    def links(self, name, old, new):
+        p = self.tmp / "config" / name
+        p.write_text(p.read_text(encoding="utf-8").replace(old, new, 1), encoding="utf-8")
+        with mock.patch.object(V, "DATA", self.tmp):
+            V.check_test_links()
+        return " ".join(V.errors)
+
+    def test_test_links_config(self):
+        self.assertEqual(self.links("test-links.md", "", ""), "")
+        self.assertIn("unknown placeholders ['pupil']", self.links("test-links.md", "{lessons})", "{pupil})"))
+        V.errors.clear()
+        self.assertIn("color_unit: one of", self.links("test-links.md", "color_unit: orange", "color_unit: red"))
+        V.errors.clear()
+        self.assertIn("(results)", self.links("test-links.md", "results: \"", "results: \"X"))
+        V.errors.clear()
+        self.assertIn("edit_link: unknown placeholders", self.links("test-links.md", "edit_link: \"", "edit_link: \"{link} "))
+        V.errors.clear()
+        self.assertIn("no artifact test_links", self.links("storage.md", "| test_links |", "| old_test_links |"))
+
     def test_family_description_placeholders(self):
         self.assertIn("unknown placeholders ['pupils']", self.family("{max_points}", "{pupils}"))
 
