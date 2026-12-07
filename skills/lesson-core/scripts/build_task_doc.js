@@ -158,6 +158,7 @@ function codeBlock(b, size) {
 const PALETTE = {
   blue: ["1E88E5", "E8F3FD"], green: ["2E9E5B", "E7F6EC"], orange: ["E67700", "FFF1DE"],
   pink: ["D63A75", "FDE8EF"], purple: ["6A4BC4", "F0EBFB"], yellow: ["B8860B", "FFF6D1"],
+  grey: ["607D8B", "ECEFF1"],
 };
 function palette(name) {
   if (!name) return null;
