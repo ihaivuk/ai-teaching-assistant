@@ -311,6 +311,31 @@ class StorageBackups(unittest.TestCase):
         self.assertTrue(self.check("backup_keep_days: 60", "backup_keep_days: 3"))
 
 
+class StorageListsCheck(unittest.TestCase):
+    EXAMPLE = L.DATA / "config/storage.md"
+
+    def check(self, line):
+        V.errors.clear()
+        text = self.EXAMPLE.read_text(encoding="utf-8")
+        old = next(l for l in text.splitlines() if l.startswith("lists_check_dir:"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "storage.md")
+            path.write_text(text.replace(old, line), encoding="utf-8")
+            V.check_storage(path)
+        return [e for e in V.errors if "lists_check" in e]
+
+    def test_semester_folder(self):
+        self.assertEqual(self.check('lists_check_dir: "mriia-lists-check/{semester}"'), [])
+
+    def test_unknown_placeholder_refused(self):
+        self.assertTrue(self.check('lists_check_dir: "mriia-lists-check/{date}"'))
+
+    def test_folder_is_on_the_map(self):
+        V.errors.clear()
+        V.check_storage_map(L.DATA / "config/storage-map.md", self.EXAMPLE)
+        self.assertEqual([e for e in V.errors if "lists_check" in e], [])
+
+
 class JournalSource(unittest.TestCase):
     EXAMPLE = L.DATA / "config/journal-source.md"
 

@@ -1,7 +1,7 @@
 ---
 name: "mriia-student-lists-check"
 description: "Звіряє списки учнів з таблиці `journal_{semester}` (Google Drive, колишня «ЖУРНАЛИ») з групами з інформатики в Мрії (school.mriia.gov.ua), оновлює на кожному аркуші таблиці блоки «Звірка з Мрією» (з висновком, чи можна вносити оцінки) і «Внесення в Мрію» (що внесено, що ні й чому), кладе в iCloud .docx-інструкцію для адміністратора Мрії з датою в імені й пише другий аркуш таблиці «Звірка з Мрією» — стан по всіх класах коротко. Українською."
-version: 1.8.0
+version: 1.8.1
 ---
 
 # Перевірка відповідності списків учнів: таблиця ↔ Мрія
@@ -129,14 +129,14 @@ python3 scripts/journal_blocks.py "$T/src_<class>.json" "$T/grades_<class>.json"
 
 ## 5. Перевірка документа
 
-Конвертуй у PDF (soffice; на Mac — `/Applications/LibreOffice.app/Contents/MacOS/soffice --headless --convert-to pdf`) і переглянь сторінки (pdftoppm). Переконайся: немає порожніх або майже порожніх сторінок і зайвих розривів; якщо паралель або рядок переносяться з великою порожнечею — зменш шрифт/відступи (списки 19–21 пт·2, менші поля клітинок), щоб документ був компактним. Збережи в iCloud-папку проєкту (корінь, `lists_check_file` у `data/config/storage.md`): `Звірка_груп_Мрія_<YYYY-MM-DD>.docx` — дата створення в імені; старі файли не перезаписуються. У Cowork — `$HOME/mnt/Teaching--ai-teaching-assistant-files/`. Повідом вчителю шлях.
+Конвертуй у PDF (soffice; на Mac — `/Applications/LibreOffice.app/Contents/MacOS/soffice --headless --convert-to pdf`) і переглянь сторінки (pdftoppm). Переконайся: немає порожніх або майже порожніх сторінок і зайвих розривів; якщо паралель або рядок переносяться з великою порожнечею — зменш шрифт/відступи (списки 19–21 пт·2, менші поля клітинок), щоб документ був компактним. Збережи в iCloud-папку проєкту, у підпапку семестру `mriia-lists-check/<semester>/` (`lists_check_dir` і `lists_check_file` у `data/config/storage.md`; немає — створи): `Звірка_груп_Мрія_<YYYY-MM-DD>.docx` — дата створення в імені; старі файли не перезаписуються. У Cowork — `$HOME/mnt/Teaching--ai-teaching-assistant-files/mriia-lists-check/<semester>/`. Повідом вчителю шлях.
 
 ## 6. Аркуш «Звірка з Мрією»
 
 Другий аркуш таблиці (`summary_sheet` у `journal-source.md`) — стан по всіх класах, рядок на клас, без ПІБ: склад групи, скільки позначок журналу вже в Мрії, скільки не внесено й чому. Оформлення й тексти — `data/config/journal-book.md`, розділ 1.2 і «Тексти аркуша «Звірка з Мрією»» (розділ 10). Пиши після документа (розділи 4–5) з тих самих `blk_<class>.json`:
 
 ```bash
-python3 scripts/journal_blocks.py summary "$T"/blk_*.json --today <YYYY-MM-DD> --doc "Звірка_груп_Мрія_<YYYY-MM-DD>.docx" --out "$T/summary.json" [--text]
+python3 scripts/journal_blocks.py summary "$T"/blk_*.json --today <YYYY-MM-DD> --doc "mriia-lists-check/<semester>/Звірка_груп_Мрія_<YYYY-MM-DD>.docx" --out "$T/summary.json" [--text]
 ```
 
 `rows` — рядки аркуша від рядка 1 (порожній рядок — `[]`), у кожному клітинки від колонки A: `text`, `bold`, `italic`, `color`, `fill` (фон), у клітинці класу `link` — назва аркуша класу; `header_row` — рядок шапки (закріпити рядки до нього). Звірка не всіх класів — у `summary` однаково всі `blk_<class>.json`, свіжі для звірених класів і попередні для інших (дата даних Мрії в рядку класу).

@@ -21,7 +21,8 @@ reports_dir: reports                # звіти .xlsx (mriia-journal-export)
 mriia_backup_dir: "backups/mriia/{semester}/{date}"   # копії журналів з Мрії (mriia-grades-backup): експорт .xlsx з ПІБ, оцінками й відвідуванням — лише тут, не в репозиторії й не на Google Drive; після кінця навчального року старі — в Кошик (`mriia_backup.py prune`)
 mriia_backup_file: "Журнал_{class}.xlsx"   # файл копії журналу класу в папці дня
 downloads_candidates: ["Downloads", "mnt/Downloads"]   # куди Chrome зберігає завантаження (шляхи від домашньої папки: Mac, Cowork); звідси скрипт забирає експорт
-lists_check_file: "Звірка_груп_Мрія_{date}.docx"   # інструкція адміністратору Мрії зі звірки списків (mriia-student-lists-check), у корені; {date} — день створення, YYYY-MM-DD
+lists_check_dir: "mriia-lists-check/{semester}"   # документи звірки списків груп з Мрією (mriia-student-lists-check), по семестрах; до 07.12.2026 лежали в корені
+lists_check_file: "Звірка_груп_Мрія_{date}.docx"   # інструкція адміністратору Мрії зі звірки списків у lists_check_dir; {date} — день створення, YYYY-MM-DD
 staff_dir: staff                  # списки людей школи з ПІБ (лише iCloud): співробітники й класні керівники
 staff_file: "staff_{date}.md"     # знімок списку співробітників на дату (поле as_of); поточний — найновіший
 teaching_load_file: "teaching-load_{date}.md"   # хто які предмети в яких класах викладає, за розкладом школи з {date} (class_supervisors.py teachers); поточний — найновіший
@@ -35,7 +36,7 @@ plan_template: materials/templates/mriia-plan-template.xlsx   # порожній
 plan_dir: "thematic-plan/{semester}"            # заповнені шаблони КТП для імпорту в Мрію
 track_plan_dir: "thematic-plan/{semester}/{track}"   # заповнені шаблони КТП напряму (ATA_TRACK), окремо від основних
 plan_file: "КТП_{grade}_клас.xlsx"
-updated: 2026-11-28
+updated: 2026-12-07
 ---
 
 # Де лежать матеріали
