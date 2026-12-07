@@ -87,6 +87,16 @@ def kinds():
     return {r[0]: dict(zip(keys, r[1:])) for r in L.table_rows(KINDS_CONFIG.read_text(encoding="utf-8")) if len(r) > 5}
 
 
+def kinds_config():
+    """Front matter of data/config/test-kinds.md, with the form description of every kind ("descriptions")."""
+    if not KINDS_CONFIG.exists():
+        return {"descriptions": {}}
+    text = KINDS_CONFIG.read_text(encoding="utf-8")
+    fm = L.frontmatter(text)
+    fm["descriptions"] = {k: section_text(text, fm.get(f"description_{k}", "")) for k in KINDS if fm.get(f"description_{k}")}
+    return fm
+
+
 def kind_name(kind):
     return kinds().get(kind, {}).get("name") or kind
 
@@ -132,12 +142,11 @@ def section_text(text, heading):
 
 
 def family_config():
-    """data/config/family-test.md: front matter, with the form description template from its section."""
+    """data/config/family-test.md: front matter (numbers of the family test; message templates by section)."""
     if not FAMILY_CONFIG.exists():
         sys.exit(f"No {FAMILY_CONFIG}: create it from docs/FORMAT.md")
     text = FAMILY_CONFIG.read_text(encoding="utf-8")
     fm = L.frontmatter(text)
-    fm["description"] = section_text(text, fm.get("description_section", ""))
     return fm
 
 
@@ -368,13 +377,15 @@ def check(test, b, settings):
     programs = PC.program_problems(pupil_text, classroom_fm, settings)
     if programs:
         errors.append("programs not in the classroom: " + ", ".join(programs))
+    # every kind: each question stands on its own and the order is shuffled (test-kinds.md reference_phrases)
+    refs = [ph for ph in kinds_config().get("reference_phrases", []) if ph and ph.casefold() in pupil_text.casefold()]
+    if refs:
+        errors.append("references to materials in the test (every question stands on its own): " + ", ".join(refs))
     if family:
         named = program_names(pupil_text, classroom_fm, settings)
         if named:
             errors.append("program names in a family test (no programs or environments): " + ", ".join(named))
-        refs = [ph for ph in family_config().get("reference_phrases", []) if ph and ph.casefold() in pupil_text.casefold()]
-        if refs:
-            errors.append("references to materials in the test (every question stands on its own): " + ", ".join(refs))
+
     return errors
 
 

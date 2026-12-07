@@ -108,7 +108,6 @@ def analyse(test, b, data, cfg=None):
     cache = {}
     people = []
     skip = set(data.get("excluded", []))  # questions the teacher decided not to count
-    family = b["kind"] == Q.FAMILY
     away = b["kind"] in Q.NO_LESSON   # family and individual tests are written outside the lessons of the schedule
     for s in data["students"]:
         t = when(s.get("submitted"), cfg["timezone"])
@@ -119,7 +118,9 @@ def analyse(test, b, data, cfg=None):
         session = None if away else session_of(t, b["classes"], cfg, cache)
         people.append({"response": s["response"], "name": s["name"], "time": t, "total": total, "answers": answers,
                        "confirmed": s.get("confirmed"), "session": session,
-                       "class": s.get("class") or None if family else (session["class"] if session else None),
+                       # family and individual tests: the class written in the form; lesson and unit tests: the
+                       # class of the lesson of the submission, else the written one (forms since 07.12.2026 ask it)
+                       "class": s.get("class") or None if away else (session["class"] if session else s.get("class") or None),
                        "repeated": s.get("repeated", False)})
 
     # open answer length against the median of the question

@@ -99,8 +99,25 @@ class Validation(unittest.TestCase):
         V.errors.clear()
         self.assertIn("no artifact test_links", self.links("storage.md", "| test_links |", "| old_test_links |"))
 
-    def test_family_description_placeholders(self):
-        self.assertIn("unknown placeholders ['pupils']", self.family("{max_points}", "{pupils}"))
+    def kinds(self, old, new):
+        p = self.tmp / "config/test-kinds.md"
+        p.write_text(p.read_text(encoding="utf-8").replace(old, new, 1), encoding="utf-8")
+        with mock.patch.object(V, "DATA", self.tmp):
+            V.check_test_kinds()
+        return " ".join(V.errors)
+
+    def test_form_descriptions_of_every_kind(self):
+        self.assertEqual(self.kinds("", ""), "")
+        self.assertIn("description_family: unknown placeholders ['pupils']", self.kinds("{sections} \u2014", "{pupils} \u2014"))
+        V.errors.clear()
+        self.assertIn("(description_unit)", self.kinds("description_unit: \"", "description_unit: \"X"))
+        V.errors.clear()
+        self.assertIn("reference_phrases must be a [list]", self.kinds("reference_phrases: [", "reference_phrases: x ["))
+
+    def test_family_description_moved(self):
+        V.warnings.clear()
+        self.assertEqual(self.family("---\n", "---\ndescription_section: \"X\"\n"), "")
+        self.assertIn("description_section is not used here", " ".join(V.warnings))
 
     def test_family_parents_messages(self):
         self.assertIn("unknown placeholders ['class']", self.family("{deadline}", "{class}"))

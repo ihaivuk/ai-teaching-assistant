@@ -252,6 +252,17 @@ class Analysis(Base):
         self.assertTrue(all(s["session"] is None and "outside" not in s["flags"] for s in st.values()))
         self.assertIn("trap", st["Dan"]["flags"])   # the other signals stay
 
+    def test_class_of_the_lesson_else_the_written_one(self):
+        # forms since 07.12.2026 ask the class: a lesson test keeps the class of the lesson of the submission
+        path = self.path.parent / TG.GRADING_FILE
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for st in data["students"]:
+            st["class"] = "9-y"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        st = self.by_name(TG.analyse(str(self.path)))
+        self.assertEqual(st["Ann"]["class"], "9-x")    # in the lesson of 9-x
+        self.assertEqual(st["Fay"]["class"], "9-y")    # outside every lesson: what the pupil wrote
+
     def test_trap_marks_ai(self):
         st = self.by_name(TG.analyse(str(self.path)))
         self.assertEqual(st["Dan"]["traps"], [self.choice[0]["n"]])

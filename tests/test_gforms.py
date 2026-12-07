@@ -47,30 +47,33 @@ class Requests(unittest.TestCase):
         self.assertEqual(reqs[0]["updateSettings"]["settings"]["quizSettings"]["isQuiz"], True)
         self.assertEqual(reqs[0]["updateSettings"]["settings"]["emailCollectionType"], "DO_NOT_COLLECT")
         self.assertEqual(reqs[0]["updateSettings"]["updateMask"], "quizSettings.isQuiz,emailCollectionType")
-        items = [r["createItem"]["item"] for r in reqs[1:]]
-        self.assertEqual(len(items), 17)                       # name field, section break, 15 questions
+        self.assertEqual(reqs[1]["updateFormInfo"]["updateMask"], "description")   # every kind has a description
+        items = [r["createItem"]["item"] for r in reqs[2:]]
+        self.assertEqual(len(items), 18)                       # class and name fields, section break, 15 questions
+        t = Q.labels()
+        self.assertEqual([i["title"] for i in items[:2]], [t["form_class_question"], t["form_name_question"]])
         self.assertTrue(items[0]["questionItem"]["question"]["required"])
-        self.assertNotIn("grading", items[0]["questionItem"]["question"])
-        self.assertIn("pageBreakItem", items[1])                # the name field alone: shuffling is within a section
-        self.assertEqual(items[1]["title"], make_test(b)["title"])   # the untitled section is named after the test
-        choice = items[2]["questionItem"]["question"]
+        self.assertNotIn("grading", items[1]["questionItem"]["question"])
+        self.assertIn("pageBreakItem", items[2])                # the fields alone: shuffling is within a section
+        self.assertEqual(items[2]["title"], make_test(b)["title"])   # the untitled section is named after the test
+        choice = items[3]["questionItem"]["question"]
         self.assertTrue(choice["choiceQuestion"]["shuffle"])
         self.assertEqual(choice["grading"]["correctAnswers"]["answers"], [{"value": "o1.2"}])
-        self.assertEqual(items[2]["title"], "Question 1")         # no numbers: the order may be shuffled
+        self.assertEqual(items[3]["title"], "Question 1")         # no numbers: the order may be shuffled
         open_q = items[-1]["questionItem"]["question"]
         self.assertEqual(open_q["textQuestion"], {"paragraph": True})
-        self.assertEqual(items[0]["questionItem"]["question"]["textQuestion"], {"paragraph": False})
+        self.assertEqual(items[1]["questionItem"]["question"]["textQuestion"], {"paragraph": False})
         self.assertEqual(open_q["grading"], {"pointValue": 2})
-        self.assertEqual([r["createItem"]["location"]["index"] for r in reqs[1:]], list(range(17)))
+        self.assertEqual([r["createItem"]["location"]["index"] for r in reqs[2:]], list(range(18)))
 
     def test_sections_become_page_breaks(self):
         b = Q.brief("9", "lesson", 15, SEM)
         t = make_test(b)
         qs = t["sections"][0]["questions"]
         t["sections"] = [{"title": "A", "questions": qs[:7]}, {"title": "B", "questions": qs[7:]}]
-        items = [r["createItem"]["item"] for r in G.form_requests(t, b)[1:]]
+        items = [r["createItem"]["item"] for r in G.form_requests(t, b) if "createItem" in r][1:]
         self.assertEqual([i["title"] for i in items if "pageBreakItem" in i], ["A", "B"])
-        self.assertIn("pageBreakItem", items[1])
+        self.assertIn("pageBreakItem", items[1])   # after the class and name fields
 
     def test_code_lines_go_to_the_description(self):
         # the Forms API refuses a title with line breaks: the first line is the title, the rest the description
@@ -79,7 +82,7 @@ class Requests(unittest.TestCase):
         qs = t["sections"][0]["questions"]
         qs[0]["text"] = "The function:\ndef area(a, b): return a * b\nWhat is area(2, 5)?"
         qs[1]["text"] = "The function:\ndef show(x): print(x)\nWhat is r = show(4)?"
-        items = [r["createItem"]["item"] for r in G.form_requests(t, b)[1:]]
+        items = [r["createItem"]["item"] for r in G.form_requests(t, b) if "createItem" in r][1:]
         self.assertEqual(items[2]["title"], "The function:")
         self.assertEqual(items[2]["description"], "def area(a, b): return a * b\nWhat is area(2, 5)?")
         self.assertNotIn("description", items[4])               # a one-line text keeps the title alone
@@ -94,7 +97,7 @@ class Requests(unittest.TestCase):
         b = Q.brief("9", "lesson", 15, SEM)
         t = make_test(b)
         t["sections"][0]["questions"][0]["text"] = "What is printed for t = 30?\nif t > 25:\n    print('hot')\nelse:\n    if t < 0:\n        print('frost')"
-        items = [r["createItem"]["item"] for r in G.form_requests(t, b)[1:]]
+        items = [r["createItem"]["item"] for r in G.form_requests(t, b) if "createItem" in r][1:]
         fig = G.FIGURE_SPACE
         self.assertEqual(fig, "\u2007")
         self.assertEqual(items[2]["description"],
@@ -145,11 +148,16 @@ class FamilyForm(unittest.TestCase):
         self.assertEqual(first[1:], ["\u2022 " + x for x in self.test["sections"][0]["topics"]])
         self.assertEqual(len(items), 2 + len(breaks) + len(Q.questions(self.test)))
 
-    def test_other_tests_keep_one_field_and_no_description(self):
+    def test_every_kind_asks_the_class_and_has_a_description(self):
         b = Q.brief("9", "lesson", 15, SEM)
-        reqs = G.form_requests(make_test(b), b)
-        self.assertFalse(any("updateFormInfo" in r for r in reqs))
-        self.assertEqual(G.field_titles(b), [self.t["form_name_question"]])
+        test = make_test(b)
+        self.assertEqual(G.field_titles(b), [self.t["form_class_question"], self.t["form_name_question"]])
+        text = G.form_description(test, b)
+        self.assertNotIn("{", text)
+        self.assertIn(self.t["form_class_question"].lower(), text)   # {fields}: what to fill in first
+        self.assertIn(test["title"], text)
+        old = G.form_description(test, b, roles=("name",))   # an older form: the name only
+        self.assertNotIn(self.t["form_class_question"].lower(), old)
 
     def test_field_ids_by_title(self):
         form = {"items": [{"title": self.t["form_class_question"], "questionItem": {"question": {"questionId": "c1"}}},

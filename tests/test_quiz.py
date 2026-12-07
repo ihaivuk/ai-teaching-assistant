@@ -280,7 +280,7 @@ class FamilyCheck(Base):
 
     def test_no_program_names_and_no_references(self):
         self.assertIn("program names in a family test", self.errors(lambda t: self.first(t).update(text="Open Scratch and look")))
-        phrase = Q.family_config()["reference_phrases"][0]
+        phrase = Q.kinds_config()["reference_phrases"][0]   # config/test-kinds.md: for tests of every kind
         self.assertIn("references to materials", self.errors(lambda t: self.first(t).update(text=f"Question {phrase} 2")))
         self.assertIn("references to materials", self.errors(lambda t: t["sections"][0]["topics"].append(phrase)))
 

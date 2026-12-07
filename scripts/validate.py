@@ -725,7 +725,8 @@ def check_code_ascii():
 TEST_NUMBERS = {"questions_lesson": (1, 60), "questions_per_lesson": (1, 20), "choice_share": (0, 100), "choice_options": (2, 6),
                 "hard_share": (0, 100), "points_choice": (0, 12), "points_open": (0, 12), "ai_salt_share": (0, 100),
                 "family_questions": (1, 100)}
-FAMILY_PLACEHOLDERS = {"sections", "options", "max_points", "scale_max"}
+DESCRIPTION_PLACEHOLDERS = {"fields", "kind", "title", "unit", "unit_title", "questions", "choice", "open", "max_points",
+                            "scale_max", "sections", "options"}   # form descriptions, config/test-kinds.md (gforms.py)
 PARENTS_FORMAT_PLACEHOLDERS = {"grade", "sections", "options", "scale_max"}   # message to parents: the form of the test
 PARENTS_START_PLACEHOLDERS = {"grade", "link", "deadline"}                     # message to parents: the test starts
 TEST_FLAGS = ("distractors", "noise", "cognitive_noise")
@@ -733,8 +734,8 @@ TEST_CHOICES = {"option_style": ("short", "plain", "verbose")}
 
 
 def check_family_test():
-    """config/family-test.md: the form description and message templates, numbers, the folder name
-    (the form title and file name: config/test-kinds.md)."""
+    """config/family-test.md: the message templates, numbers, the folder name
+    (the form title, file name and description: config/test-kinds.md)."""
     import string
     path = DATA / "config/family-test.md"
     if not path.exists():
@@ -744,12 +745,14 @@ def check_family_test():
     fm = L.frontmatter(text)
     if "title" in fm:
         warn(path, "title is not used: the form title of a family test is form_title of 'family' in config/test-kinds.md")
+    for key in ("description_section", "reference_phrases"):
+        if key in fm:
+            warn(path, f"{key} is not used here: it is in config/test-kinds.md")
     templates = []
-    for key, allowed, required in (("description_section", FAMILY_PLACEHOLDERS, True),
-                                   ("parents_format_section", PARENTS_FORMAT_PLACEHOLDERS, False),
-                                   ("parents_start_section", PARENTS_START_PLACEHOLDERS, False)):
+    for key, allowed in (("parents_format_section", PARENTS_FORMAT_PLACEHOLDERS),
+                         ("parents_start_section", PARENTS_START_PLACEHOLDERS)):
         heading = fm.get(key, "")
-        if not heading and not required:
+        if not heading:
             continue   # no message template: the skill family-parents-messages has nothing to fill
         m = re.search(rf"^##\s+{re.escape(heading)}\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S) if heading else None
         if not (m and m[1].strip()):
@@ -775,8 +778,6 @@ def check_family_test():
         err(drive, "no family_forms_dir: the Drive folder of the family test forms")
     elif dfm.get("family_forms_dir") and dfm["family_forms_dir"] == dfm.get("forms_dir"):
         err(drive, "family_forms_dir must differ from forms_dir: family forms are kept apart")
-    if not isinstance(fm.get("reference_phrases", []), list):
-        err(path, "reference_phrases must be a [list]")
 
 
 TEST_KINDS = ("lesson", "unit", "family", "individual")   # scripts/quiz.py KINDS
@@ -858,12 +859,35 @@ def check_test_links():
 
 def check_test_kinds():
     """config/test-kinds.md: every kind of test once, a name, a distinct form colour, a form id or nothing as template,
-    templates of the form title and file name with known placeholders."""
+    templates of the form title and file name with known placeholders; the form description of every kind and the
+    reference phrases (none in the texts for pupils of any test)."""
+    import string
     path = DATA / "config/test-kinds.md"
     if not path.exists():
         err(path, "missing: the kinds of tests (names, form colours, templates) for quiz.py and gforms.py")
         return
-    rows = L.table_rows(path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8")
+    fm = L.frontmatter(text)
+    if not isinstance(fm.get("reference_phrases", []), list):
+        err(path, "reference_phrases must be a [list]")
+    for kind in TEST_KINDS:
+        heading = fm.get(f"description_{kind}", "")
+        if not heading:
+            warn(path, f"no description_{kind}: forms of this kind get no description")
+            continue
+        m = re.search(rf"^##\s+{re.escape(heading)}\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S)
+        if not (m and m[1].strip()):
+            err(path, f"no text: section '## {heading}' is missing or empty (description_{kind})")
+            continue
+        try:
+            used = {f for _, f, _, _ in string.Formatter().parse(m[1]) if f is not None}
+        except ValueError as e:
+            err(path, f"description_{kind}: broken braces ({e})")
+            continue
+        if used - DESCRIPTION_PLACEHOLDERS:
+            err(path, f"description_{kind}: unknown placeholders {sorted(used - DESCRIPTION_PLACEHOLDERS)}; "
+                      f"allowed {sorted(DESCRIPTION_PLACEHOLDERS)}")
+    rows = L.table_rows(text)
     kinds = [r[0] for r in rows]
     if sorted(kinds) != sorted(TEST_KINDS):
         err(path, f"kinds must be {', '.join(TEST_KINDS)}, each once (got {', '.join(kinds)})")

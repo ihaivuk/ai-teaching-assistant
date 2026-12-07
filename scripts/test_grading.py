@@ -28,8 +28,10 @@ unchanged responses, so only new responses need scoring and confirming.
 Order: gforms.py responses -> prepare -> open / apply (Claude proposes, criteria from test.json) -> report
 -> the teacher checks -> confirm. Names of pupils stay in the test folder (iCloud), never in the repository.
 Grade: proportional, data/config/grading.md (scale_max, scale_min); no grade while open answers wait.
-A family test (quiz.py family) asks the class in the form: it is kept per pupil (form.json "fields") and shown
-instead of the lesson of the submission; family pupils write at home, so no lesson timing is analysed.
+Every form made since 07.12.2026 asks the class (form.json "fields"; older lesson forms: the name only): it is kept
+per pupil. Family and individual tests show it instead of the lesson of the submission (written outside the lessons,
+so no lesson timing is analysed); lesson and unit tests show the lesson, and the analysis takes its class, else the
+written one.
 No language-specific literals: labels from data/config/reports.md.
 """
 import json
@@ -285,7 +287,9 @@ def write_xlsx(test, data, out, analysis=None, summary=None):
         ws.title = lab("sheet_results")[:31]
     sheets.append(ws)
     skip = set(data.get("excluded", []))
-    by_field = any("class" in s for s in data["students"])   # a family test: the class the pupil wrote, no lesson
+    # family and individual tests are written outside the lessons: the class the pupil wrote; lesson and unit tests:
+    # the lesson of the submission (its class in the analysis; the written class when the time fits no lesson)
+    by_field = test.get("kind") in Q.NO_LESSON
     head = [lab("res_student"), lab("res_submitted"), lab("class") if by_field else lab("res_session"), lab("res_minutes")] + \
            [f"{n} ({lab('res_excluded')})" if n in skip else str(n) for n in sorted(qs)] + \
            [f"{lab('res_total')} / {data['max']}", lab("res_adjust"), lab("res_grade"), lab("res_ai"), lab("res_flags"),

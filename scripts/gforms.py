@@ -4,12 +4,12 @@
 Usage:
   python3 scripts/gforms.py login                 # once; again when Google asks (Testing apps: every 7 days)
   python3 scripts/gforms.py create <test.json> [--replace]
-      quiz form: name field (one line) alone in the first section, unnumbered questions, open answers in a multi-line field,
-      points, correct answers, shuffled options, sections; form settings through Apps Script (below); published;
-      form.json next to test.json (with the ids of the first-section fields); row in data/tests/<semester>.md.
-      Form title (for pupils) and file name on Google Drive: templates of the kind in data/config/test-kinds.md.
-      A family test (quiz.py brief <grade> family): description from data/config/family-test.md,
-      class and name fields in the first section, a section per plan unit with its topics as the section description.
+      quiz form: class and name fields (one line each) alone in the first section, unnumbered questions, open answers
+      in a multi-line field, points, correct answers, shuffled options, sections; form settings through Apps Script
+      (below); published; form.json next to test.json (with the ids of the first-section fields); row in
+      data/tests/<semester>.md. Form title (for pupils), file name on Google Drive and description: templates of the
+      kind in data/config/test-kinds.md. A family test (quiz.py brief <grade> family): a section per plan unit with
+      its topics as the section description.
       --replace: a new form for a test that already has one; form.json and the registry row are rewritten,
       the old form id is printed (trash it in Google Drive: the script has no Drive access)
       then the form is filed on Google Drive (as `file` below)
@@ -233,8 +233,9 @@ def form_requests(test, b):
     reqs = [{"updateSettings": {"settings": {"quizSettings": {"isQuiz": True}, "emailCollectionType": "DO_NOT_COLLECT"},
                                 "updateMask": "quizSettings.isQuiz,emailCollectionType"}}]
     family = b["kind"] == Q.FAMILY
-    if family:   # the form description: how to answer and how points become a grade
-        reqs.append({"updateFormInfo": {"info": {"description": family_description(test, b)}, "updateMask": "description"}})
+    description = form_description(test, b)   # how to answer and how points become a grade (test-kinds.md)
+    if description:
+        reqs.append({"updateFormInfo": {"info": {"description": description}, "updateMask": "description"}})
     items = [{"title": title, "questionItem": {"question": {"required": True, "textQuestion": {"paragraph": False}}}}
              for title in field_titles(b)]
     for i, s in enumerate(test["sections"]):
@@ -285,19 +286,31 @@ def item_text(item):
     return item.get("title", "") + ("\n" + desc if desc else "")
 
 
-def field_titles(b):
-    """Titles of the fields of the first section: the name; a family test asks the class first."""
+ROLES = ("class", "name")   # the fields of the first section, in this order (every kind since 07.12.2026)
+
+
+def field_titles(b=None, roles=ROLES):
+    """Titles of the fields of the first section: the class, then the name (forms made before 07.12.2026 that are
+    not family tests have only the name: roles from the "fields" of their form.json)."""
     t = Q.labels()
-    name = t.get("form_name_question", "Name")
-    return [t.get("form_class_question", "Class"), name] if b["kind"] == Q.FAMILY else [name]
+    title = {"class": t.get("form_class_question", "Class"), "name": t.get("form_name_question", "Name")}
+    return [title[r] for r in ROLES if r in roles]
 
 
-def family_description(test, b):
-    """Form description of a family test: the template of family-test.md with the numbers of this test."""
+def form_description(test, b, roles=ROLES):
+    """Form description shown to pupils: the template of the kind in test-kinds.md with the numbers of this test;
+    {fields}: what to fill in first (the first-section fields of this form). '' without a template."""
+    template = Q.kinds_config()["descriptions"].get(b["kind"], "")
+    if not template:
+        return ""
     qs = Q.questions(test)
-    return Q.family_config()["description"].format(
-        sections=len(test["sections"]), options=b["params"]["choice_options"],
-        max_points=sum(q["points"] for q in qs), scale_max=b["scale_max"])
+    unit = b.get("unit") or [None, ""]
+    fields = ", ".join(x[:1].lower() + x[1:] for x in field_titles(b, roles))
+    return template.format(fields=fields, kind=Q.kind_name(b["kind"]), title=test.get("title", ""),
+                           unit=unit[0] if unit[0] is not None else "", unit_title=unit[1] or "",
+                           questions=len(qs), choice=sum(q["type"] == "choice" for q in qs), open=sum(q["type"] == "open" for q in qs),
+                           max_points=sum(q["points"] for q in qs), scale_max=b.get("scale_max") or Q.scale_max(),
+                           sections=len(test["sections"]), options=b.get("params", {}).get("choice_options", ""))
 
 
 def form_names(test, b):
@@ -353,8 +366,8 @@ def set_registry_state(b, state_key):
 
 
 def field_ids(b, form):
-    """Ids of the first-section fields by role: {"name": id} and, in a family test, "class"."""
-    roles = dict(zip(field_titles(b), ["class", "name"] if b["kind"] == Q.FAMILY else ["name"]))
+    """Ids of the first-section fields by role: {"class": id, "name": id} (an older form: only those it has)."""
+    roles = dict(zip(field_titles(b), ROLES))
     out = {}
     for item in form.get("items", []):
         if "pageBreakItem" in item:
@@ -404,7 +417,7 @@ def create(test_path, replace=False):
         raise AuthError(f"{e}\nThe form {form_id} was created but not finished and is not saved for this test: "
                         f"trash it in Google Drive (https://docs.google.com/forms/d/{form_id}/edit), then run create again") from None
     info = {"formId": form_id, "responderUri": form.get("responderUri"), "editUri": f"https://docs.google.com/forms/d/{form_id}/edit",
-            "title": title, "file_name": file_name, "created": date.today().isoformat(), "items": len(form.get("items", [])),
+            "title": title, "file_name": file_name, "description": form_description(test, b), "created": date.today().isoformat(), "items": len(form.get("items", [])),
             "questions": question_ids(test, form), "fields": field_ids(b, form), "settings": form_settings, "color": color}
     if old:
         info["replaces"] = old
@@ -546,11 +559,13 @@ def ensure_name_section(form_id, b=None, title=""):
     """Older forms: put a section break right after the first-section fields (the name; a family test: class
     and name) so shuffling never moves them; title: its title (section_title of the first test section). True if added."""
     items = api("GET", f"{API}/{form_id}").get("items", [])
-    titles = field_titles(b) if b else [Q.labels().get("form_name_question", "Name")]
-    k = len(titles)
-    if len(items) <= k or "pageBreakItem" in items[k]:
-        return False
-    if [i.get("title") for i in items[:k]] != titles:
+    known = field_titles(b)
+    k = 0
+    while k < len(items) and items[k].get("title") in known and "pageBreakItem" not in items[k]:
+        k += 1   # the leading fields: the class and the name, or only the name in an older form
+    if len(items) <= max(k, 1) or "pageBreakItem" in items[max(k, 1)]:
+        return False   # already apart (a first item under another title: an older label, kept as it is)
+    if not k:
         raise AuthError("The first items of the form are not the name fields: set the settings by hand (Settings -> Presentation)")
     api("POST", f"{API}/{form_id}:batchUpdate",
         {"requests": [{"createItem": {"item": {"title": title, "pageBreakItem": {}}, "location": {"index": k}}}]})
