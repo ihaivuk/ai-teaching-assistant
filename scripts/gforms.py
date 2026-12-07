@@ -12,7 +12,9 @@ Usage:
       its topics as the section description.
       --replace: a new form for a test that already has one; form.json and the registry row are rewritten,
       the old form id is printed (trash it in Google Drive: the script has no Drive access)
-      then the form is filed on Google Drive (as `file` below)
+      then the form is filed on Google Drive (as `file` below) and the documents for the teacher are written
+      (scripts/test_links.py): a lesson or unit test in every day folder of its lesson, a family or individual test
+      the note in its folder (--replace: rewritten)
   python3 scripts/gforms.py file <test.json>     # move the form into forms_dir of data/config/drive-copy.md
       (forms/<semester>/grade-NN/ in the Drive root; a track: forms/<semester>/<track>/grade-NN/; a family test:
       family_forms_dir, forms/<semester>/family/grade-NN/). The Forms API has no folder parameter: every new form
@@ -22,6 +24,14 @@ Usage:
       standard names for forms made earlier: the form title and the file name on Google Drive from the templates
       of the kind (data/config/test-kinds.md); without test.json every form in the registry of the semester;
       without --yes only shows the current and the standard names; form.json follows
+  python3 scripts/gforms.py describe [<test.json>...] [--semester S] [--yes]
+      the form description of the kind (data/config/test-kinds.md) for forms made earlier; without test.json every
+      form of the semester (as status); without --yes only shows which differ; form.json follows
+  python3 scripts/gforms.py repair <test.json>     # form.json from the live form (GET only): the ids of the
+      first-section fields and of the questions, the number of items; for a form.json made by an older version
+  python3 scripts/gforms.py status [--semester S]  # every test of the semester (lesson folders, family tests and the
+      registry): form, registry row, standard names, description, settings, field and question ids, filed on Drive,
+      answer key file, the documents for the teacher; what to run for each problem. No Google sign-in needed.
   python3 scripts/gforms.py responses <test.json> # responses -> responses.json next to test.json (iCloud only);
                                                   # registry state -> collected; grading: scripts/test_grading.py
   python3 scripts/gforms.py settings <test.json>  # form settings for a form made earlier (or when create could not set them);
@@ -76,6 +86,7 @@ import drive_sync as DS
 import lessons as L
 import profiles as P
 import quiz as Q
+import test_links as TL
 
 CONFIG = Path.home() / ".config/ai-teaching-assistant/google"
 CREDENTIALS = CONFIG / "credentials.json"
@@ -753,6 +764,133 @@ def print_rename(plan):
         print(f"  {label}  {new}" if plan[key] == new else f"  {label}  {plan[key] or '?'}\n     -> {new}")
 
 
+# ---------- descriptions, repair and status of forms made earlier ----------
+def read_info(test_path):
+    path = Path(test_path).parent / FORM_FILE
+    if not path.exists():
+        sys.exit(f"No form for this test yet: {path}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write_info(test_path, info):
+    (Path(test_path).parent / FORM_FILE).write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def info_roles(info):
+    """Roles of the first-section fields of a form, from its form.json (none recorded: the name only)."""
+    return tuple(r for r in ROLES if r in (info.get("fields") or {})) or ("name",)
+
+
+def describe_plan(test_path):
+    """Current (live form) and standard description of the form of a test; its fields from the live form."""
+    info = read_info(test_path)
+    test, b = Q.load_loose(test_path)
+    form = api("GET", f"{API}/{info['formId']}")
+    roles = tuple(r for r in ROLES if r in field_ids(b, form)) or info_roles(info)
+    return {"test": str(test_path), "id": f"{b['grade']}/{b['id']}", "form_id": info["formId"],
+            "description": form.get("info", {}).get("description", ""), "new_description": form_description(test, b, roles)}
+
+
+def describe(plan):
+    """Give a form the description of its kind; form.json follows."""
+    api("POST", f"{API}/{plan['form_id']}:batchUpdate",
+        {"requests": [{"updateFormInfo": {"info": {"description": plan["new_description"]}, "updateMask": "description"}}]})
+    info = read_info(plan["test"])
+    info["description"] = plan["new_description"]
+    write_info(plan["test"], info)
+
+
+def repair(test_path):
+    """form.json from the live form (GET only): field ids, question ids, number of items. Returns (changed keys, problems)."""
+    info = read_info(test_path)
+    test, b = Q.load_loose(test_path)
+    form = api("GET", f"{API}/{info['formId']}")
+    new = {"fields": field_ids(b, form), "questions": question_ids(test, form), "items": len(form.get("items", []))}
+    changed = [k for k, v in new.items() if info.get(k) != v]
+    info.update(new)
+    write_info(test_path, info)
+    problems = []
+    if not new["fields"]:
+        problems.append("no class or name field found in the first section")
+    if len(new["questions"]) != len(Q.questions(test)):
+        problems.append(f"{len(new['questions'])} of {len(Q.questions(test))} questions matched: the form differs from test.json")
+    return changed, problems
+
+
+def all_tests(sem=None):
+    """test.json of every test of the semester: the lesson folders (lesson, unit and individual tests), the family
+    tests and the registry rows."""
+    sem = L.pick_semester(sem)
+    root = P.find_root()
+    fm, _ = P.storage()
+    found = set()
+    for key in ("tests_dir", "family_tests_dir"):
+        if fm.get(key):   # the part of the path up to the grade folder: lessons/<semester>/base, family-tests/<semester>
+            top = root / fm[key].split("/grade-")[0].format(semester=sem)
+            depth = "grade-*/lesson-*/*/test.json" if key == "tests_dir" else "grade-*/test.json"
+            found |= {str(p) for p in top.glob(depth)}
+    path = registry_path(sem)
+    if path.exists():
+        found |= {p for p in registry_tests(sem) if Path(p).exists()}
+    return sorted(found)
+
+
+def test_status(test_path, root=None):
+    """Problems of one test, each with the command that fixes it ([] when all is well); no Google sign-in."""
+    folder = Path(test_path).parent
+    quoted = f'"{test_path}"'
+    run = f"python3 scripts/gforms.py {{}} {quoted}"
+    if not (folder / FORM_FILE).exists():
+        return ["no form: " + run.format("create")]
+    info = read_info(test_path)
+    test, b = Q.load_loose(test_path)
+    out = []
+    path = registry_path(b["semester"])
+    rows = L.table_rows(path.read_text(encoding="utf-8")) if path.exists() else []
+    if not any(r and r[0] == f"{b['grade']}/{b['id']}" for r in rows):
+        out.append(f"no row in {path.name}" + ("" if b.get("classes") else " (no plan for this grade: classes unknown)"))
+    title, file_name = form_names(test, b)
+    if (info.get("title"), info.get("file_name")) != (title, file_name):
+        out.append("names not standard: " + run.format("rename") + " --yes")
+    if info.get("description") != form_description(test, b, info_roles(info)):
+        out.append("description not standard or not known: " + run.format("describe") + " --yes")
+    if (info.get("settings") or {}).get("state") != "applied":
+        out.append(f"settings {(info.get('settings') or {}).get('state', 'unknown')}: " + run.format("settings"))
+    if not info.get("fields") or len(info.get("questions") or {}) != len(Q.questions(test)):
+        out.append("field or question ids missing in form.json: " + run.format("repair"))
+    target = form_dir(b, root)
+    if target is not None and not find_stub(info["formId"], [target]):
+        out.append("not filed on Google Drive: " + run.format("file"))
+    fm, _ = P.storage()
+    if fm.get("test_key_file") and not (folder / fm["test_key_file"]).exists():
+        out.append(f"no {fm['test_key_file']}: python3 scripts/quiz.py key {quoted}")
+    if b["kind"] in TL.NOTE_KINDS:
+        st = TL.note_state(test_path)
+        if st != "current":
+            out.append(f"note {st}: python3 scripts/test_links.py test {quoted}" + (" --replace" if st == "outdated" else ""))
+    elif b["kind"] in TL.KINDS and not L.TRACK:
+        lesson = int(folder.parent.name.rsplit("-", 1)[-1])
+        for e in P.paths(str(b["grade"]), lesson, b["semester"])["days"]:
+            if e["date"] < date.today().isoformat():
+                continue   # a past lesson: its day folder is history
+            st = TL.state(e)
+            if st in ("missing", "outdated"):
+                out.append(f"{e['date']} {Path(e['dir']).name}: tests document {st}: python3 scripts/test_links.py lesson "
+                           f"{b['grade']} {lesson}" + (" --replace" if st == "outdated" else ""))
+    return out
+
+
+def status(sem=None):
+    """[(test.json, id, problems)] of every test of the semester; id: the test folder without the semester
+    (lessons/grade-05/lesson-10/test-unit-2, family-tests/grade-04)."""
+    out, root = [], P.find_root()
+    for path in all_tests(sem):
+        parts = Path(path).parent.relative_to(root).parts
+        tid = "/".join(x for i, x in enumerate(parts) if i != 1 and x != "base")
+        out.append((path, tid, test_status(path)))
+    return out
+
+
 def responses(test_path):
     folder = Path(test_path).parent
     if not (folder / FORM_FILE).exists():
@@ -803,6 +941,8 @@ def main():
             if info.get("replaces"):
                 print(f"Old form to trash in Google Drive: {info['replaces']}")
             print_filed(*file_form(args[1]), args[1])
+            for line in TL.after_create(args[1], replace=args[2:] == ["--replace"]):
+                print(f"Tests document: {line}")
         elif len(args) == 2 and args[0] == "file":
             print_filed(*file_form(args[1]), args[1])
         elif len(args) == 2 and args[0] == "settings":
@@ -835,13 +975,44 @@ def main():
                 print(f"{len(todo)} form(s) to rename; apply: the same command with --yes" if todo else "All names are standard")
             for pl in todo if "--yes" in args else []:
                 print(f"{pl['id']}: renamed {', '.join(rename(pl))}")
+        elif args and args[0] == "describe":
+            rest, sem = [a for a in args[1:] if a != "--yes"], None
+            if "--semester" in rest:
+                i = rest.index("--semester")
+                if i + 1 == len(rest):
+                    sys.exit(__doc__)
+                sem, rest = rest[i + 1], rest[:i] + rest[i + 2:]
+            paths = rest or [p for p in all_tests(sem) if (Path(p).parent / FORM_FILE).exists()]
+            plans = [describe_plan(p) for p in paths]
+            todo = [pl for pl in plans if pl["description"] != pl["new_description"]]
+            for pl in plans:
+                print(f"{pl['id']}: {'to describe' if pl in todo else 'standard'}")
+            if "--yes" not in args:
+                print(f"{len(todo)} form(s) to describe; apply: the same command with --yes" if todo else "All descriptions are standard")
+            for pl in todo if "--yes" in args else []:
+                describe(pl)
+                print(f"{pl['id']}: description set")
+        elif len(args) == 2 and args[0] == "repair":
+            changed, problems = repair(args[1])
+            print(f"form.json: {', '.join(changed) or 'nothing'} updated")
+            for p in problems:
+                print("  " + p)
+        elif args[:1] == ["status"] and len(args) in (1, 3) and args[1:2] in ([], ["--semester"]):
+            rows = status(args[2] if len(args) == 3 else None)
+            for _, tid, problems in rows:
+                print(f"{tid}: {'ok' if not problems else ''}")
+                for p in problems:
+                    print("  " + p)
+            bad = sum(bool(p) for _, _, p in rows)
+            print(f"{len(rows)} test(s), {bad} with problems" if rows else "No tests in this semester")
         elif len(args) == 2 and args[0] == "responses":
             out, n = responses(args[1])
             print(f"{n} response(s) -> {out}")
         else:
             sys.exit(__doc__)
     except NoSignIn as e:
-        sys.exit(f"{e}\n{no_sign_in_hint(args)}" if len(args) >= 2 and args[0] in ("create", "responses", "settings") else str(e))
+        sys.exit(f"{e}\n{no_sign_in_hint(args)}" if len(args) >= 2 and args[0] in ("create", "responses", "settings", "repair")
+                 else str(e))
     except NoScript as e:
         sys.exit(f"{e}: docs/SETUP.md, Google Forms (Apps Script step), then  python3 scripts/gforms.py apps-script <deployment id>")
     except AuthError as e:

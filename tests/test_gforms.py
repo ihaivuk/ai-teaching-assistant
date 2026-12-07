@@ -158,6 +158,8 @@ class FamilyForm(unittest.TestCase):
         self.assertIn(test["title"], text)
         old = G.form_description(test, b, roles=("name",))   # an older form: the name only
         self.assertNotIn(self.t["form_class_question"].lower(), old)
+        self.assertEqual(G.info_roles({}), ("name",))
+        self.assertEqual(G.info_roles({"fields": {"class": "c", "name": "n"}}), ("class", "name"))
 
     def test_field_ids_by_title(self):
         form = {"items": [{"title": self.t["form_class_question"], "questionItem": {"question": {"questionId": "c1"}}},
@@ -628,6 +630,58 @@ class Create(unittest.TestCase):
         with mock.patch.object(G, "api") as api, self.assertRaises(SystemExit):
             G.create(str(self.path))
         api.assert_not_called()
+
+    def live_form(self, description=""):
+        """The form of the test as the Forms API gives it: class and name fields, a section break, the questions."""
+        t = Q.labels()
+        fields = [{"title": t[k], "questionItem": {"question": {"questionId": i}}}
+                  for k, i in (("form_class_question", "c1"), ("form_name_question", "n1"))]
+        items = [{"title": f"Question {n}", "questionItem": {"question": {"questionId": f"q{n}"}}} for n in range(1, 11)]
+        return {"formId": self.form_id, "info": {"description": description}, "responderUri": "https://docs.google.com/forms/d/e/X/viewform",
+                "items": fields + [{"title": "T", "pageBreakItem": {}}] + items}
+
+    def test_repair_from_the_live_form(self):
+        self.calls = []
+        with mock.patch.object(G, "api", side_effect=self.fake_api):
+            G.create(str(self.path))
+        info = json.loads((self.path.parent / G.FORM_FILE).read_text())
+        info.pop("fields"), info.pop("questions")   # a form.json of an older version
+        (self.path.parent / G.FORM_FILE).write_text(json.dumps(info))
+        with mock.patch.object(G, "api", return_value=self.live_form()) as api:
+            changed, problems = G.repair(str(self.path))
+        self.assertEqual([c.args[0] for c in api.call_args_list], ["GET"])   # reads the form only
+        self.assertEqual((changed, problems), (["fields", "questions", "items"], []))
+        info = json.loads((self.path.parent / G.FORM_FILE).read_text())
+        self.assertEqual((info["fields"], info["questions"]["q3"], info["items"]), ({"class": "c1", "name": "n1"}, 3, 13))
+
+    def test_describe_and_status(self):
+        self.calls = []
+        with mock.patch.object(G, "api", side_effect=self.fake_api):
+            G.create(str(self.path))
+        with mock.patch.object(G, "api", return_value=self.live_form()):
+            G.repair(str(self.path))
+        info = json.loads((self.path.parent / G.FORM_FILE).read_text())
+        info.pop("description")   # a form made before the descriptions of every kind
+        (self.path.parent / G.FORM_FILE).write_text(json.dumps(info))
+        problems = " ".join(G.test_status(str(self.path)))
+        self.assertIn("describe", problems)
+        self.assertIn("settings manual", problems)
+        self.assertNotIn("repair", problems)
+        self.assertNotIn("no row", problems)
+        with mock.patch.object(G, "api", return_value=self.live_form("old")):
+            plan = G.describe_plan(str(self.path))
+        self.assertEqual(plan["description"], "old")
+        self.assertEqual(plan["new_description"], G.form_description(make_test(self.b), self.b))   # class and name in {fields}
+        with mock.patch.object(G, "api", return_value={}) as api:
+            G.describe(plan)
+        self.assertEqual(api.call_args.args[2]["requests"][0]["updateFormInfo"]["updateMask"], "description")
+        self.assertNotIn("describe", " ".join(G.test_status(str(self.path))))
+        self.assertEqual(G.all_tests(SEM), [str(self.path)])
+        self.assertEqual(G.status(SEM)[0][1], "lessons/grade-06/lesson-10/test")
+
+    def test_status_without_a_form(self):
+        self.assertEqual(len(G.test_status(str(self.path))), 1)
+        self.assertIn("no form", G.test_status(str(self.path))[0])
 
 
 if __name__ == "__main__":
