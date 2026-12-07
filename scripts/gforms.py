@@ -7,7 +7,8 @@ Usage:
       quiz form: name field (one line) alone in the first section, unnumbered questions, open answers in a multi-line field,
       points, correct answers, shuffled options, sections; form settings through Apps Script (below); published;
       form.json next to test.json (with the ids of the first-section fields); row in data/tests/<semester>.md.
-      A family test (quiz.py brief <grade> family): title and description from data/config/family-test.md,
+      Form title (for pupils) and file name on Google Drive: templates of the kind in data/config/test-kinds.md.
+      A family test (quiz.py brief <grade> family): description from data/config/family-test.md,
       class and name fields in the first section, a section per plan unit with its topics as the section description.
       --replace: a new form for a test that already has one; form.json and the registry row are rewritten,
       the old form id is printed (trash it in Google Drive: the script has no Drive access)
@@ -17,6 +18,10 @@ Usage:
       family_forms_dir, forms/<semester>/family/grade-NN/). The Forms API has no folder parameter: every new form
       lands in the My Drive root. The move goes through the Google Drive for Desktop folder: the script waits
       for the form's .gform file (matched by form id) next to the Drive root and moves it; nothing else is touched.
+  python3 scripts/gforms.py rename [<test.json>...] [--semester S] [--yes]
+      standard names for forms made earlier: the form title and the file name on Google Drive from the templates
+      of the kind (data/config/test-kinds.md); without test.json every form in the registry of the semester;
+      without --yes only shows the current and the standard names; form.json follows
   python3 scripts/gforms.py responses <test.json> # responses -> responses.json next to test.json (iCloud only);
                                                   # registry state -> collected; grading: scripts/test_grading.py
   python3 scripts/gforms.py settings <test.json>  # form settings for a form made earlier (or when create could not set them);
@@ -58,6 +63,7 @@ import re
 import secrets
 import sys
 import threading
+import unicodedata
 import time
 import urllib.error
 import urllib.parse
@@ -294,12 +300,13 @@ def family_description(test, b):
         max_points=sum(q["points"] for q in qs), scale_max=b["scale_max"])
 
 
+def form_names(test, b):
+    """(form title, Drive file name): the templates of the kind in data/config/test-kinds.md."""
+    return Q.form_names(b, test.get("title", ""))
+
+
 def form_title(test, b):
-    if b["kind"] == Q.FAMILY:
-        return b["title"]
-    t = Q.labels()
-    kind = Q.kind_name(b["kind"])
-    return f"{test['title']} ({b['grade']} {t.get('grade_word', '')}, {kind.lower()})".replace("  ", " ")
+    return form_names(test, b)[0]
 
 
 def registry_path(sem):
@@ -380,8 +387,8 @@ def create(test_path, replace=False):
         if not replace:
             sys.exit(f"A form already exists for this test: {folder / FORM_FILE} (a new one: --replace)")
         old = json.loads((folder / FORM_FILE).read_text(encoding="utf-8")).get("formId")
-    title = form_title(test, b)
-    form_id, color = new_form(title, b["kind"])
+    title, file_name = form_names(test, b)
+    form_id, color = new_form(title, file_name, b["kind"])
     try:
         reqs = form_requests(test, b)
         if color["template"]:   # a copy keeps the title of the template
@@ -397,7 +404,7 @@ def create(test_path, replace=False):
         raise AuthError(f"{e}\nThe form {form_id} was created but not finished and is not saved for this test: "
                         f"trash it in Google Drive (https://docs.google.com/forms/d/{form_id}/edit), then run create again") from None
     info = {"formId": form_id, "responderUri": form.get("responderUri"), "editUri": f"https://docs.google.com/forms/d/{form_id}/edit",
-            "title": title, "created": date.today().isoformat(), "items": len(form.get("items", [])),
+            "title": title, "file_name": file_name, "created": date.today().isoformat(), "items": len(form.get("items", [])),
             "questions": question_ids(test, form), "fields": field_ids(b, form), "settings": form_settings, "color": color}
     if old:
         info["replaces"] = old
@@ -415,20 +422,20 @@ def has_scope(scope):
         return False
 
 
-def new_form(title, kind):
-    """A new empty form: a copy of the template of the kind (its colour comes along), or a plain form.
-    Returns (form id, colour record for form.json)."""
+def new_form(title, file_name, kind):
+    """A new empty form named file_name on Google Drive: a copy of the template of the kind (its colour comes along),
+    or a plain form titled title (a copy gets its title in create). Returns (form id, colour record for form.json)."""
     k = Q.kinds().get(kind, {})
     template = k.get("template") or None
     color = {"kind": kind, "color": k.get("color"), "name": k.get("color_name"), "template": template,
              "state": "template" if template else "manual"}
     if not template:
-        return api("POST", API, {"info": {"title": title, "documentTitle": title}})["formId"], color
+        return api("POST", API, {"info": {"title": title, "documentTitle": file_name}})["formId"], color
     access_token()
     if not has_scope(DRIVE_SCOPE):
         raise AuthError("The saved sign-in has no permission to copy the form templates (form colour): "
                         "run  python3 scripts/gforms.py login")
-    return api("POST", f"{DRIVE_API}/{template}/copy?fields=id", {"name": title})["id"], color
+    return api("POST", f"{DRIVE_API}/{template}/copy?fields=id", {"name": file_name})["id"], color
 
 
 def print_color(color):
@@ -670,6 +677,71 @@ def print_filed(state, path, test_path):
         print(f"Google Drive: the form is not on this Mac yet; later: python3 scripts/gforms.py file {test_path}")
 
 
+# ---------- standard names of forms made earlier ----------
+def registry_tests(sem=None):
+    """test.json of every form in the registry data/tests/<semester>.md (last column: the test folder, from the iCloud root)."""
+    path = registry_path(L.pick_semester(sem))
+    if not path.exists():
+        sys.exit(f"No registry {path}")
+    root = P.find_root()
+    return [str(root / r[-1] / "test.json") for r in L.table_rows(path.read_text(encoding="utf-8")) if r and r[-1]]
+
+
+def rename_plan(test_path, root=None):
+    """Current and standard names of the form of a test: title (form.json) and file name on Google Drive
+    (its Drive for Desktop file in the form folder, else form.json)."""
+    folder = Path(test_path).parent
+    if not (folder / FORM_FILE).exists():
+        sys.exit(f"No form for this test yet: {folder / FORM_FILE}")
+    info = json.loads((folder / FORM_FILE).read_text(encoding="utf-8"))
+    test = json.loads(Path(test_path).read_text(encoding="utf-8"))
+    if test.get("kind") == Q.FAMILY:   # the names need only grade, kind and semester: no brief (the grade may have no plan now)
+        b = {"grade": int(test["grade"]), "kind": Q.FAMILY, "semester": test["semester"], "id": Q.FAMILY}
+    else:
+        test, b, _ = Q.load(test_path)
+    new_title, new_file = form_names(test, b)
+    target = form_dir(b, root)
+    stub = find_stub(info["formId"], [target]) if target else None
+    return {"test": str(test_path), "id": f"{b['grade']}/{b['id']}", "form_id": info["formId"],
+            "title": info.get("title", ""), "new_title": new_title,
+            # macOS gives file names decomposed (NFD): compare them composed, as the templates are
+            "file": unicodedata.normalize("NFC", stub.stem) if stub else info.get("file_name"), "new_file": new_file, "stub": stub}
+
+
+def rename(plan):
+    """Give a form its standard title (Forms API) and file name (Drive API; a sign-in without the Drive
+    permission, or a form it cannot rename: the Drive for Desktop file). form.json follows. Returns what changed."""
+    changed = []
+    if plan["title"] != plan["new_title"]:
+        api("POST", f"{API}/{plan['form_id']}:batchUpdate",
+            {"requests": [{"updateFormInfo": {"info": {"title": plan["new_title"]}, "updateMask": "title"}}]})
+        changed.append("title")
+    if plan["file"] != plan["new_file"]:
+        try:
+            if not has_scope(DRIVE_SCOPE):
+                raise AuthError("The saved sign-in has no Drive permission (python3 scripts/gforms.py login)")
+            api("PATCH", f"{DRIVE_API}/{plan['form_id']}?fields=name", {"name": plan["new_file"]})
+        except AuthError:
+            if not plan["stub"]:
+                raise
+            plan["stub"].rename(plan["stub"].with_name(plan["new_file"] + plan["stub"].suffix))
+        changed.append("file")
+    path = Path(plan["test"]).parent / FORM_FILE
+    info = json.loads(path.read_text(encoding="utf-8"))
+    if (info.get("title"), info.get("file_name")) != (plan["new_title"], plan["new_file"]):
+        info.update(title=plan["new_title"], file_name=plan["new_file"])
+        path.write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+    return changed
+
+
+def print_rename(plan):
+    same = plan["title"] == plan["new_title"] and plan["file"] == plan["new_file"]
+    print(f"{plan['id']}: {'standard' if same else 'to rename'}")
+    for key, label in (("title", "title"), ("file", "file ")):
+        new = plan["new_" + key]
+        print(f"  {label}  {new}" if plan[key] == new else f"  {label}  {plan[key] or '?'}\n     -> {new}")
+
+
 def responses(test_path):
     folder = Path(test_path).parent
     if not (folder / FORM_FILE).exists():
@@ -737,6 +809,21 @@ def main():
         elif args == ["templates"]:
             for t in templates():
                 print(f"{t['kind']:<11} {t['color']} {t['color_name']:<14} {t['template'] or '-':<46} {t['state']}")
+        elif args and args[0] == "rename":
+            rest, sem = [a for a in args[1:] if a != "--yes"], None
+            if "--semester" in rest:
+                i = rest.index("--semester")
+                if i + 1 == len(rest):
+                    sys.exit(__doc__)
+                sem, rest = rest[i + 1], rest[:i] + rest[i + 2:]
+            plans = [rename_plan(p) for p in (rest or registry_tests(sem))]
+            todo = [pl for pl in plans if (pl["title"], pl["file"]) != (pl["new_title"], pl["new_file"])]
+            for pl in plans:
+                print_rename(pl)
+            if "--yes" not in args:
+                print(f"{len(todo)} form(s) to rename; apply: the same command with --yes" if todo else "All names are standard")
+            for pl in todo if "--yes" in args else []:
+                print(f"{pl['id']}: renamed {', '.join(rename(pl))}")
         elif len(args) == 2 and args[0] == "responses":
             out, n = responses(args[1])
             print(f"{n} response(s) -> {out}")

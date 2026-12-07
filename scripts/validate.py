@@ -733,7 +733,8 @@ TEST_CHOICES = {"option_style": ("short", "plain", "verbose")}
 
 
 def check_family_test():
-    """config/family-test.md: the form title and description templates, numbers, the folder name."""
+    """config/family-test.md: the form description and message templates, numbers, the folder name
+    (the form title and file name: config/test-kinds.md)."""
     import string
     path = DATA / "config/family-test.md"
     if not path.exists():
@@ -741,10 +742,9 @@ def check_family_test():
         return
     text = path.read_text(encoding="utf-8")
     fm = L.frontmatter(text)
-    title = str(fm.get("title", ""))
-    if "{grade}" not in title:
-        err(path, "title must contain {grade}")
-    templates = [("title", title, {"grade"})]
+    if "title" in fm:
+        warn(path, "title is not used: the form title of a family test is form_title of 'family' in config/test-kinds.md")
+    templates = []
     for key, allowed, required in (("description_section", FAMILY_PLACEHOLDERS, True),
                                    ("parents_format_section", PARENTS_FORMAT_PLACEHOLDERS, False),
                                    ("parents_start_section", PARENTS_START_PLACEHOLDERS, False)):
@@ -784,8 +784,35 @@ HEX_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
 FORM_ID = re.compile(r"[A-Za-z0-9_-]{20,}")
 
 
+NAME_PLACEHOLDERS = {"grade", "kind", "title", "lesson", "unit", "unit_title", "date"}   # scripts/quiz.py NAME_FIELDS
+FAMILY_NAME_PLACEHOLDERS = {"grade", "kind", "date"}                                  # scripts/quiz.py FAMILY_NAME_FIELDS
+
+
+def check_name_templates(path, kind, form_title, file_name):
+    """Form title and file name templates of a kind: not empty, known placeholders, formats a sample."""
+    import string
+    allowed = FAMILY_NAME_PLACEHOLDERS if kind == "family" else NAME_PLACEHOLDERS
+    sample = {"grade": 5, "kind": "k", "title": "t", "lesson": 9, "unit": 2, "unit_title": "u", "date": dt.date(2026, 9, 1)}
+    for name, template in (("form title", form_title), ("file name", file_name)):
+        if not template:
+            err(path, f"{kind}: no {name} template")
+            continue
+        try:
+            used = {f for _, f, _, _ in string.Formatter().parse(template) if f is not None}
+            if used - allowed:
+                err(path, f"{kind}: {name}: unknown placeholders {sorted(used - allowed)}; allowed {sorted(allowed)}")
+                continue
+            template.format(**sample)
+        except (ValueError, KeyError, IndexError, TypeError) as e:
+            err(path, f"{kind}: {name}: broken template ({e})")
+            continue
+        if name == "file name" and "/" in template:
+            err(path, f"{kind}: file name: no '/' (a folder separator)")
+
+
 def check_test_kinds():
-    """config/test-kinds.md: every kind of test once, a name, a distinct form colour, a form id or nothing as template."""
+    """config/test-kinds.md: every kind of test once, a name, a distinct form colour, a form id or nothing as template,
+    templates of the form title and file name with known placeholders."""
     path = DATA / "config/test-kinds.md"
     if not path.exists():
         err(path, "missing: the kinds of tests (names, form colours, templates) for quiz.py and gforms.py")
@@ -796,10 +823,11 @@ def check_test_kinds():
         err(path, f"kinds must be {', '.join(TEST_KINDS)}, each once (got {', '.join(kinds)})")
     colors = []
     for r in rows:
-        if len(r) < 6:
-            err(path, f"{r[0]}: 6 columns (kind, name, colour, colour name, template, skill)")
+        if len(r) < 8:
+            err(path, f"{r[0]}: 8 columns (kind, name, colour, colour name, template, skill, form title, file name)")
             continue
-        kind, name, color, color_name, template, skill = r[:6]
+        kind, name, color, color_name, template, skill, form_title, file_name = r[:8]
+        check_name_templates(path, kind, form_title, file_name)
         if not name or not color_name:
             err(path, f"{kind}: no name or colour name")
         if not HEX_COLOR.fullmatch(color):

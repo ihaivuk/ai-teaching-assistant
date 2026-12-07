@@ -211,7 +211,7 @@ class FamilyBrief(Base):
         self.assertNotIn("/lessons/", b["files"]["test"])
         self.assertEqual(b["missing"], list(range(1, 16)))   # no lesson.md in the empty root
         self.assertEqual((b["params"]["choice_options"], b["params"]["noise"]), (4, True))
-        self.assertIn("5", b["title"])
+        self.assertEqual(b["title"], Q.kinds()["family"]["form_title"].replace("{grade}", "5"))   # test-kinds.md
         self.assertEqual(b["scale_max"], 11)
 
     def test_primary_profile_short_and_three_options(self):
@@ -305,6 +305,25 @@ class Kinds(Base):
     def test_unknown_kind(self):
         with self.assertRaises(SystemExit):
             Q.brief("6", "exam", 10, SEM)
+
+    def names(self, kinds, b, title="T"):
+        with mock.patch.object(Q, "kinds", return_value=kinds):
+            return Q.form_names(b, title)
+
+    def test_form_names_from_the_templates_of_the_kind(self):
+        tpl = {"form_title": "{kind}, {grade}: {title}", "file_name": "{grade}. L{lesson:02d}. {kind}. {unit}. {unit_title}"}
+        kinds = {k: dict(tpl, name=k.upper()) for k in Q.KINDS}
+        lesson = Q.brief("6", "lesson", 10, SEM)
+        self.assertEqual(self.names(kinds, lesson), ("LESSON, 6: T", f"6. L10. LESSON. {lesson['unit'][0]}. {lesson['unit'][1]}"))
+        unit = Q.brief("6", "unit", 3, SEM)   # the folder of a unit test: the last lesson of the unit
+        self.assertEqual(self.names(kinds, unit)[1], f"6. L{unit['sources'][-1]['lesson']:02d}. UNIT. 3. {unit['unit'][1]}")
+        kinds["individual"]["file_name"] = "{grade}. {kind} {date:%d.%m.%Y}/{title}"
+        ind = Q.brief("9", "individual", 15, SEM, base="lesson", day="2026-12-07")
+        self.assertEqual(self.names(kinds, ind, "A   b "), ("INDIVIDUAL, 9: A b", "9. INDIVIDUAL 07.12.2026-A b"))   # spaces, no '/'
+
+    def test_form_names_need_both_templates(self):
+        with self.assertRaises(SystemExit):
+            self.names({"lesson": {"name": "L", "form_title": "{title}", "file_name": ""}}, Q.brief("6", "lesson", 10, SEM))
 
 
 class Individual(Base):

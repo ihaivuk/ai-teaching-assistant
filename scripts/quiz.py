@@ -24,11 +24,13 @@ Tests live with the lesson material (storage.md tests_dir): test/ of the lesson,
 test-unit-N/ in the folder of the last lesson of the unit. Family tests live apart from the lessons:
 storage.md family_tests_dir (family-tests/<semester>/grade-NN/); their forms: drive-copy.md family_forms_dir.
 
-Kinds of tests (name, form colour, form template): data/config/test-kinds.md.
+Kinds of tests (name, form colour, form template, form title and file name templates): data/config/test-kinds.md.
 test.json: {"grade", "kind": "lesson"|"unit"|"individual", "number": N, "title", "sections": [{"title", "questions": [
   {"n", "lesson", "type": "choice"|"open", "level": "easy"|"medium"|"hard", "text",
    "options": [...], "answer": <option index> | "<expected short sentence>",
    "criteria": "<open: what must be in the answer>", "points", "salt": null|"<technique>"}]}]}
+"title": the short topic of the lesson (a unit test: the title of the unit), no number, class or kind of test:
+the form title and file name are made from the templates of the kind (form_names).
 An individual test also has "semester", "base" ("lesson"|"unit") and "date" (YYYY-MM-DD, the --date of its brief).
 A family test also has "semester" and "target" (the target it was written for; "number" is null),
 and every section has "unit" (plan unit number) and "topics" (short topic lines shown to pupils).
@@ -70,16 +72,46 @@ def labels():
     return {r[0]: r[1] for r in L.table_rows((L.DATA / "config/reports.md").read_text(encoding="utf-8")) if len(r) > 1}
 
 
+KIND_KEYS = ("name", "color", "color_name", "template", "skill", "form_title", "file_name")
+# placeholders of the form title and file name templates; a family test has no title, lesson or unit of its own
+NAME_FIELDS = ("grade", "kind", "title", "lesson", "unit", "unit_title", "date")
+FAMILY_NAME_FIELDS = ("grade", "kind", "date")
+
+
 def kinds():
-    """data/config/test-kinds.md: kind -> {name, color, color_name, template, skill} (table columns by position)."""
+    """data/config/test-kinds.md: kind -> {name, color, color_name, template, skill, form_title, file_name}
+    (table columns by position)."""
     if not KINDS_CONFIG.exists():
         return {}
-    keys = ("name", "color", "color_name", "template", "skill")
-    return {r[0]: dict(zip(keys, r[1:])) for r in L.table_rows(KINDS_CONFIG.read_text(encoding="utf-8")) if len(r) > len(keys)}
+    keys = KIND_KEYS
+    return {r[0]: dict(zip(keys, r[1:])) for r in L.table_rows(KINDS_CONFIG.read_text(encoding="utf-8")) if len(r) > 5}
 
 
 def kind_name(kind):
     return kinds().get(kind, {}).get("name") or kind
+
+
+def name_fields(b, title=""):
+    """Values of the placeholders of the form name templates for a brief; title: the title of test.json."""
+    unit = b.get("unit") or [None, ""]
+    lessons = [s["lesson"] for s in b.get("sources", [])]
+    return {"grade": b["grade"], "kind": kind_name(b["kind"]), "title": title, "lesson": lessons[-1] if lessons else 0,
+            "unit": unit[0] if unit[0] is not None else "", "unit_title": unit[1] or "",
+            "date": date.fromisoformat(b.get("date") or date.today().isoformat())}
+
+
+def form_names(b, title=""):
+    """(form title for the pupils, file name of the form on Google Drive): the form_title and file_name
+    templates of the kind in data/config/test-kinds.md, the one place for the names of all forms."""
+    k = kinds().get(b["kind"], {})
+    fields = name_fields(b, title)
+    out = []
+    for key in ("form_title", "file_name"):
+        if not k.get(key):
+            sys.exit(f"No {key} template for '{b['kind']}' in {KINDS_CONFIG}")
+        text = " ".join(k[key].format(**fields).split())
+        out.append(text.replace("/", "-") if key == "file_name" else text)
+    return tuple(out)
 
 
 def params(settings):
@@ -174,7 +206,7 @@ def family_brief(who, target=None, sem=None):
                        "hard": round(target * p["hard_share"] / 100)},
             "points": {"choice": int(cfg.get("points", 1)), "open": None},
             "salt_plan": [], "salt": salt, "scale_max": scale_max(), "min_per_lesson": least,
-            "title": cfg.get("title", "").format(grade=int(pfm["grade"])),
+            "title": form_names({"grade": int(pfm["grade"]), "kind": FAMILY})[0],
             "rules": settings["rules"].get("gforms_test", []) + settings["rules"].get("general", []),
             "dir": str(folder), "files": {"test": str(folder / "test.json"), "key": str(folder / fm.get("test_key_file", "key.docx"))}}
 

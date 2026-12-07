@@ -413,3 +413,23 @@ class StorageMap(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NameTemplates(unittest.TestCase):
+    """config/test-kinds.md: the form title and file name templates of every kind."""
+    def errors(self, kind, form_title, file_name):
+        V.errors.clear()
+        V.check_name_templates(Path("k.md"), kind, form_title, file_name)
+        return list(V.errors)
+
+    def test_valid(self):
+        self.assertEqual(self.errors("individual", "{kind}, {grade}: {title}", "{grade}. L{lesson:02d}. {kind} {date:%d.%m.%Y}"), [])
+        self.assertEqual(self.errors("family", "Test {grade}", "{grade}. {kind}"), [])
+
+    def test_caught(self):
+        self.assertEqual(len(self.errors("lesson", "", "{grade}")), 1)                   # no template
+        self.assertEqual(len(self.errors("lesson", "{class}", "{grade}")), 1)            # unknown placeholder
+        self.assertEqual(len(self.errors("family", "{title}", "{grade}")), 1)            # a family test has no title of its own
+        self.assertEqual(len(self.errors("lesson", "{grade", "{grade}")), 1)             # broken braces
+        self.assertEqual(len(self.errors("lesson", "{kind:02d}", "{grade}")), 1)         # bad format
+        self.assertEqual(len(self.errors("lesson", "{grade}", "{grade}/{kind}")), 1)     # no folders in a file name

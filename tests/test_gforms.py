@@ -16,6 +16,7 @@ import quiz as Q  # noqa: E402
 from test_quiz import make_family  # noqa: E402
 
 SEM = "2026-27-s1"
+NAMES = {"form_title": "{kind}, {grade}: {title}", "file_name": "{grade}. L{lesson:02d}. {kind}. {title}"}
 
 
 def make_test(b):
@@ -116,7 +117,10 @@ class FamilyForm(unittest.TestCase):
         self.env.stop()
 
     def test_title_from_config(self):
-        self.assertEqual(G.form_title(self.test, self.b), Q.family_config()["title"].format(grade=5))
+        k = Q.kinds()["family"]
+        self.assertEqual(G.form_names(self.test, self.b),
+                         (k["form_title"].replace("{grade}", "5"), k["file_name"].format(grade=5, kind=k["name"])))
+        self.assertEqual(self.b["title"], G.form_title(self.test, self.b))   # the brief gives the same title to test.json
 
     def test_description_with_numbers(self):
         reqs = G.form_requests(self.test, self.b)
@@ -444,14 +448,14 @@ class Create(unittest.TestCase):
     def test_no_template_colour_set_by_hand(self):
         self.calls = []
         with mock.patch.object(G, "api", side_effect=self.fake_api), mock.patch.object(G.Q, "kinds", return_value={
-                "lesson": {"name": "Current", "color": "#4285F4", "color_name": "blue", "template": "", "skill": "x"}}):
+                "lesson": {"name": "Current", "color": "#4285F4", "color_name": "blue", "template": "", "skill": "x", **NAMES}}):
             info = G.create(str(self.path))
         self.assertEqual(info["color"], {"kind": "lesson", "color": "#4285F4", "name": "blue", "template": None, "state": "manual"})
-        self.assertEqual(self.calls[0][:2], ("POST", "forms"))
+        self.assertEqual(self.calls[0], ("POST", "forms", {"info": {"title": "Current, 6: T", "documentTitle": "6. L10. Current. T"}}))
 
     def test_copy_of_the_template_keeps_its_colour(self):
         self.calls = []
-        kinds = {"lesson": {"name": "Current", "color": "#4285F4", "color_name": "blue", "template": "T" * 30, "skill": "x"}}
+        kinds = {"lesson": {"name": "Current", "color": "#4285F4", "color_name": "blue", "template": "T" * 30, "skill": "x", **NAMES}}
         token = self.root / "token.json"
         token.write_text(json.dumps({"access_token": "A", "expires_at": time.time() + 600, "scope": " ".join(G.SCOPES)}))
 
@@ -466,14 +470,15 @@ class Create(unittest.TestCase):
         with mock.patch.object(G, "api", side_effect=fake), mock.patch.object(G.Q, "kinds", return_value=kinds), \
                 mock.patch.object(G, "TOKEN", token):
             info = G.create(str(self.path))
-        self.assertEqual(self.calls[0], ("POST", "drive", {"name": info["title"]}))   # Drive name = form title
+        self.assertEqual(info["file_name"], "6. L10. Current. T")
+        self.assertEqual(self.calls[0], ("POST", "drive", {"name": "6. L10. Current. T"}))   # Drive name: the file name template
         first = self.calls[2][2]["requests"][0]
-        self.assertEqual(first["updateFormInfo"]["updateMask"], "title")
+        self.assertEqual(first["updateFormInfo"], {"info": {"title": "Current, 6: T"}, "updateMask": "title"})
         self.assertEqual(info["color"]["state"], "template")
         self.assertEqual(json.loads((self.path.parent / G.FORM_FILE).read_text())["color"]["template"], "T" * 30)
 
     def test_template_needs_the_drive_permission(self):
-        kinds = {"lesson": {"name": "Current", "color": "#4285F4", "color_name": "blue", "template": "T" * 30, "skill": "x"}}
+        kinds = {"lesson": {"name": "Current", "color": "#4285F4", "color_name": "blue", "template": "T" * 30, "skill": "x", **NAMES}}
         token = self.root / "token.json"
         token.write_text(json.dumps({"access_token": "A", "expires_at": time.time() + 600, "scope": G.SCOPES[0]}))
         with mock.patch.object(G, "api") as api, mock.patch.object(G.Q, "kinds", return_value=kinds), \
@@ -544,6 +549,69 @@ class Create(unittest.TestCase):
             self.assertEqual(G.file_form(str(self.path), wait=0, root=root, home=home)[0], "not-found")
         finally:
             (home.parent / f"{home.name}-outside.gform").unlink()
+
+    def rename_setup(self, title="Old title"):
+        home, my_drive, root = self.drive()
+        (self.path.parent / G.FORM_FILE).write_text(json.dumps({"formId": "F1", "title": title}), encoding="utf-8")
+        folder = root / "forms" / SEM / "grade-06"
+        folder.mkdir(parents=True)
+        self.stub(folder, name="Old file.gform")
+        return folder
+
+    def test_rename_plan_shows_current_and_standard(self):
+        folder = self.rename_setup()
+        with mock.patch.object(G.Q, "kinds", return_value={"lesson": dict(name="Current", **NAMES)}):
+            plan = G.rename_plan(str(self.path), root=folder.parents[2])
+        self.assertEqual((plan["title"], plan["new_title"]), ("Old title", "Current, 6: T"))
+        self.assertEqual((plan["file"], plan["new_file"]), ("Old file", "6. L10. Current. T"))
+        self.assertEqual(plan["id"], "6/lesson-10")
+
+    def test_rename_plan_decomposed_file_name_is_standard(self):
+        # macOS keeps file names decomposed (NFD): the same name as the composed template is not renamed again
+        folder = self.rename_setup(title="Current, 6: \u0439")
+        (folder / "Old file.gform").rename(folder / "6. L10. Current. \u0438\u0306.gform")
+        test = json.loads(self.path.read_text(encoding="utf-8"))
+        self.path.write_text(json.dumps(dict(test, title="\u0439")), encoding="utf-8")
+        with mock.patch.object(G.Q, "kinds", return_value={"lesson": dict(name="Current", **NAMES)}):
+            plan = G.rename_plan(str(self.path), root=folder.parents[2])
+        self.assertEqual((plan["file"], plan["title"]), (plan["new_file"], plan["new_title"]))
+
+    def test_rename_title_by_forms_api_file_by_drive_api(self):
+        folder = self.rename_setup()
+        token = self.root / "token.json"
+        token.write_text(json.dumps({"access_token": "A", "expires_at": time.time() + 600, "scope": " ".join(G.SCOPES)}))
+        calls = []
+        with mock.patch.object(G.Q, "kinds", return_value={"lesson": dict(name="Current", **NAMES)}), mock.patch.object(G, "TOKEN", token), \
+                mock.patch.object(G, "api", side_effect=lambda m, u, b=None: calls.append((m, u, b)) or {}):
+            plan = G.rename_plan(str(self.path), root=folder.parents[2])
+            self.assertEqual(G.rename(plan), ["title", "file"])
+        self.assertEqual(calls[0][2]["requests"][0]["updateFormInfo"], {"info": {"title": "Current, 6: T"}, "updateMask": "title"})
+        self.assertEqual((calls[1][0], calls[1][2]), ("PATCH", {"name": "6. L10. Current. T"}))
+        info = json.loads((self.path.parent / G.FORM_FILE).read_text(encoding="utf-8"))
+        self.assertEqual((info["title"], info["file_name"], info["formId"]), ("Current, 6: T", "6. L10. Current. T", "F1"))
+
+    def test_rename_plan_family_without_a_plan_of_the_grade(self):
+        # a family test of a grade with no profile or plan now: the names need only test.json
+        folder = Path(tempfile.mkdtemp()) / "grade-08"
+        folder.mkdir()
+        (folder / "test.json").write_text(json.dumps({"grade": 8, "kind": "family", "number": None, "semester": SEM,
+                                                      "title": "Old", "sections": []}), encoding="utf-8")
+        (folder / G.FORM_FILE).write_text(json.dumps({"formId": "F8", "title": "Old"}), encoding="utf-8")
+        kinds = {"family": {"name": "Family", "form_title": "Test {grade}", "file_name": "{grade}. {kind}"}}
+        with mock.patch.object(G.Q, "kinds", return_value=kinds), mock.patch.object(G.Q, "load", side_effect=SystemExit("no grade")):
+            plan = G.rename_plan(str(folder / "test.json"), root=Path(tempfile.mkdtemp()))
+        self.assertEqual((plan["id"], plan["new_title"], plan["new_file"]), ("8/family", "Test 8", "8. Family"))
+
+    def test_rename_file_through_drive_for_desktop_without_permission(self):
+        folder = self.rename_setup(title="Current, 6: T")   # the title is standard already
+        token = self.root / "token.json"
+        token.write_text(json.dumps({"access_token": "A", "expires_at": time.time() + 600, "scope": G.SCOPES[0]}))
+        with mock.patch.object(G.Q, "kinds", return_value={"lesson": dict(name="Current", **NAMES)}), mock.patch.object(G, "TOKEN", token), \
+                mock.patch.object(G, "api") as api:
+            plan = G.rename_plan(str(self.path), root=folder.parents[2])
+            self.assertEqual(G.rename(plan), ["file"])
+        api.assert_not_called()
+        self.assertEqual([p.name for p in folder.iterdir()], ["6. L10. Current. T.gform"])
 
     def test_invalid_test_refused(self):
         t = make_test(self.b)

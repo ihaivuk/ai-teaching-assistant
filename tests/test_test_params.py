@@ -75,7 +75,10 @@ class Validation(unittest.TestCase):
 
     def test_family_config(self):
         self.assertEqual(self.family("", ""), "")
-        self.assertIn("title must contain {grade}", self.family("{grade}", "N"))
+        # the form title moved to config/test-kinds.md: a title left here is only a warning
+        V.warnings.clear()
+        self.assertEqual(self.family("---\n", "---\ntitle: \"T {grade}\"\n"), "")
+        self.assertIn("title is not used", " ".join(V.warnings))
 
     def test_family_description_placeholders(self):
         self.assertIn("unknown placeholders ['pupils']", self.family("{max_points}", "{pupils}"))
