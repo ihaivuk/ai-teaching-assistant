@@ -14,7 +14,7 @@
 | --- | --- |
 | Дані (джерело правди): конфіг, календар, розклад, винятки з розкладу, КТП, покажчики | `data/` |
 | Напрями окремо від основних занять (напр. педагогічний патронаж): свої класи, розклад, винятки, КТП, профілі, тести; скрипти бачать їх лише з `ATA_TRACK=<track>` | `data/tracks/<track>/` (формат — `docs/FORMAT.md`) |
-| Налаштування підготовки: профілі класів, заголовки, середовище кабінету, структура папок | `data/profiles/`, `data/config/classroom.md`, `data/config/storage.md` |
+| Налаштування підготовки: профілі класів, заголовки, середовище кабінету, структура папок, види тестів (назва, колір форми, шаблон) | `data/profiles/`, `data/config/classroom.md`, `data/config/storage.md`, `data/config/test-kinds.md` |
 | Довідник інтерфейсу LibreOffice мовою кабінету: меню й діалогові вікна (згенерований, вручну не правиться) | `reference/libreoffice/`, налаштування — `data/config/libreoffice-ui.md` |
 | Таблиця оцінок і відвідування `journal_<semester>` на Google Drive (без ПІБ): як читати, як оформлена, як зробити на новий семестр | `data/config/journal-source.md`, `data/config/journal-book.md` |
 | Скрипти й тести до них | `scripts/` (`lessons.py`, `profiles.py`, `prepare_day.py`, `pack_check.py`, `publish_prep.py`, `print_day.py`, `quiz.py`, `gforms.py`, `test_grading.py`, `test_analysis.py`, `plan_export.py`, `journal_check.py`, `journal_fill.py`, `journal_blocks.py`, `mriia_backup.py`, `class_supervisors.py`, `online_lessons.py`, `lo_ui.py`, `backup_lessons.py`, `drive_sync.py`, `check_env.py`, `build_plugin.py`, `validate.py`, `pdf_to_md.py`, `textbook_index.py`, `textbook_import.py`, `presentations_index.py`); тести — `tests/` |
@@ -63,6 +63,7 @@ python3 scripts/pack_check.py 5-В 9 2026-11-05     # перевірка пап�
 python3 scripts/publish_prep.py 2026-11-12 [5-В]    # що можна публікувати в Мрію й що заважає
 python3 scripts/quiz.py brief|check|key ...          # тест для Google Forms (скіл lesson-gforms-test)
 python3 scripts/gforms.py login|create|file|responses ...  # форма Google Forms з test.json (і в forms/ на Google Drive), реєстр data/tests/, відповіді
+python3 scripts/gforms.py template <kind>|templates  # шаблони форм з кольором виду тесту (види — data/config/test-kinds.md)
 python3 scripts/test_grading.py prepare|open|apply|analyse|report|confirm ...  # бали, оцінки, ШІ, час, списування; .xlsx в iCloud
 python3 scripts/print_day.py 2026-11-20 [--dry-run]  # 00_Друк.pdf у папці кожного уроку: що друкувати, з копіями
 python3 scripts/plan_export.py 11 [--semester 2026-27-s2] [--dry-run]  # КТП у шаблоні Мрії для імпорту (скіл mriia-plan-builder)

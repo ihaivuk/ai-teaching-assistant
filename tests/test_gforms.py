@@ -441,6 +441,56 @@ class Create(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertIn("| F2 |", rows[0])
 
+    def test_no_template_colour_set_by_hand(self):
+        self.calls = []
+        with mock.patch.object(G, "api", side_effect=self.fake_api), mock.patch.object(G.Q, "kinds", return_value={
+                "lesson": {"name": "Current", "color": "#4285F4", "color_name": "blue", "template": "", "skill": "x"}}):
+            info = G.create(str(self.path))
+        self.assertEqual(info["color"], {"kind": "lesson", "color": "#4285F4", "name": "blue", "template": None, "state": "manual"})
+        self.assertEqual(self.calls[0][:2], ("POST", "forms"))
+
+    def test_copy_of_the_template_keeps_its_colour(self):
+        self.calls = []
+        kinds = {"lesson": {"name": "Current", "color": "#4285F4", "color_name": "blue", "template": "T" * 30, "skill": "x"}}
+        token = self.root / "token.json"
+        token.write_text(json.dumps({"access_token": "A", "expires_at": time.time() + 600, "scope": " ".join(G.SCOPES)}))
+
+        def fake(method, url, body=None):
+            if url.startswith(G.DRIVE_API):
+                self.calls.append((method, "drive", body))
+                return {"id": "F1"}
+            if method == "GET" and not any(c[1] == "F1:batchUpdate" for c in self.calls):
+                self.calls.append((method, "F1", body))
+                return {"formId": "F1", "items": []}   # the template is empty
+            return self.fake_api(method, url, body)
+        with mock.patch.object(G, "api", side_effect=fake), mock.patch.object(G.Q, "kinds", return_value=kinds), \
+                mock.patch.object(G, "TOKEN", token):
+            info = G.create(str(self.path))
+        self.assertEqual(self.calls[0], ("POST", "drive", {"name": info["title"]}))   # Drive name = form title
+        first = self.calls[2][2]["requests"][0]
+        self.assertEqual(first["updateFormInfo"]["updateMask"], "title")
+        self.assertEqual(info["color"]["state"], "template")
+        self.assertEqual(json.loads((self.path.parent / G.FORM_FILE).read_text())["color"]["template"], "T" * 30)
+
+    def test_template_needs_the_drive_permission(self):
+        kinds = {"lesson": {"name": "Current", "color": "#4285F4", "color_name": "blue", "template": "T" * 30, "skill": "x"}}
+        token = self.root / "token.json"
+        token.write_text(json.dumps({"access_token": "A", "expires_at": time.time() + 600, "scope": G.SCOPES[0]}))
+        with mock.patch.object(G, "api") as api, mock.patch.object(G.Q, "kinds", return_value=kinds), \
+                mock.patch.object(G, "TOKEN", token), self.assertRaises(G.AuthError) as cm:
+            G.create(str(self.path))
+        self.assertIn("gforms.py login", str(cm.exception))
+        api.assert_not_called()
+
+    def test_template_id_written_to_its_row(self):
+        path = self.root / "test-kinds.md"
+        path.write_text("| Kind | a | b | c | Template | d |\n| --- | --- | --- | --- | --- | --- |\n"
+                        "| lesson | L | #111111 | x |  | s |\n| unit | U | #222222 | y |  | s |\n", encoding="utf-8")
+        with mock.patch.object(G.Q, "KINDS_CONFIG", path):
+            G.set_template("unit", "U" * 30)
+            self.assertEqual(G.Q.kinds()["unit"]["template"], "U" * 30)
+            self.assertEqual(G.Q.kinds()["lesson"]["template"], "")
+
     def drive(self):
         """Fake Drive for Desktop: <home>/My Drive/Teaching/<root>; returns (home, my_drive, root)."""
         home = Path(tempfile.mkdtemp())

@@ -6,6 +6,7 @@ journal_dir: "journal/{semester}"           # таблиця `journal_<semester>
 forms_dir: "forms/{semester}/grade-{grade}"  # форми тестів Google Forms паралелі, від кореня
 family_forms_dir: "forms/{semester}/family/grade-{grade}"  # форми контрольних тестів сімейної форми, окремо від інших тестів (рішення вчителя 03.12.2026)
 track_forms_dir: "forms/{semester}/{track}/grade-{grade}"  # форми тестів напряму (ATA_TRACK), окремо від основних
+templates_forms_dir: "forms/templates"  # шаблони форм за видами тестів, з кольором (data/config/test-kinds.md, рішення вчителя 07.12.2026)
 skip: [".DS_Store", "~$*", ".~lock.*"]    # що не копіювати (шаблони назв файлів)
 updated: 2026-12-03
 ---

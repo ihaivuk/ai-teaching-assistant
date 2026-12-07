@@ -122,7 +122,7 @@ def state_of(entry):
 
 
 def tests_of(base_dir):
-    """Forms of the tests kept in the base folder of a lesson (test/, test-unit-N/)."""
+    """Forms of the tests kept in the base folder of a lesson (test/, test-unit-N/, test-individual-<date>/, ...)."""
     out = []
     for form in sorted(Path(base_dir).glob("*/form.json")):
         try:

@@ -4,7 +4,7 @@ root_candidates: ["Library/Mobile Documents/com~apple~CloudDocs/Teaching/ai-teac
 base_dir: "lessons/{semester}/base/grade-{grade}/lesson-{lesson}"   # матеріал уроку, один на паралель
 day_dir: "lessons/{semester}/days/{date}/slot{slots}_grade-{grade}"       # готовий комплект на день
 track_dir: "lessons/{semester}/{track}/grade-{grade}/lesson-{lesson}"   # напрям окремо від основних занять (data/tracks/<track>/, ATA_TRACK): одна папка на урок — матеріал уроку, тести, комплект і нотатка на день разом
-tests_dir: "lessons/{semester}/base/grade-{grade}/lesson-{lesson}/{test}"   # тест разом із матеріалом уроку: test/ — до уроку, test-unit-N/ — тематичний, у папці останнього уроку теми
+tests_dir: "lessons/{semester}/base/grade-{grade}/lesson-{lesson}/{test}"   # тест разом із матеріалом уроку: test/ — до уроку, test-unit-N/ — тематичний, у папці останнього уроку теми; індивідуальний — test-individual-<date>/, test-unit-N-individual-<date>/
 family_tests_dir: "family-tests/{semester}/grade-{grade}"   # контрольні тести сімейної форми за семестр — окремо від уроків (рішення вчителя 03.12.2026)
 test_key_file: "Відповіді_до_тесту.docx"   # файл відповідей у папці тесту
 test_results_file: "Результати_тесту.xlsx"  # бали й оцінки учнів у папці тесту (лише iCloud)

@@ -109,12 +109,14 @@ def analyse(test, b, data, cfg=None):
     people = []
     skip = set(data.get("excluded", []))  # questions the teacher decided not to count
     family = b["kind"] == Q.FAMILY
+    away = b["kind"] in Q.NO_LESSON   # family and individual tests are written outside the lessons of the schedule
     for s in data["students"]:
         t = when(s.get("submitted"), cfg["timezone"])
         answers = {a["n"]: a for a in s["answers"]}
         total = sum(a["score"] or 0 for a in s["answers"] if a["n"] not in skip)
         # a family test is written at home: no lesson of the schedule, the class is what the pupil wrote in the form
-        session = None if family else session_of(t, b["classes"], cfg, cache)
+        # an individual test is written at another time: no lesson either
+        session = None if away else session_of(t, b["classes"], cfg, cache)
         people.append({"response": s["response"], "name": s["name"], "time": t, "total": total, "answers": answers,
                        "confirmed": s.get("confirmed"), "session": session,
                        "class": s.get("class") or None if family else (session["class"] if session else None),
@@ -148,7 +150,7 @@ def analyse(test, b, data, cfg=None):
         marks = Counter(p["answers"][n].get("ai") for n in open_ns)
         if fast:
             flags.append("fast")
-        if p["time"] and not ses and not family:
+        if p["time"] and not ses and not away:
             flags.append("outside")
         if traps:
             flags.append("trap")

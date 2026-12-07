@@ -192,6 +192,15 @@ def check_forms(config=None):
         ok = G.SCRIPT_SCOPE in scopes
         add("forms", "form settings permission", "OK" if ok else "WARN", "in the sign-in" if ok else "the sign-in predates Apps Script",
             "" if ok else "python3 scripts/gforms.py login")
+    if token.is_file():
+        try:
+            scopes = json.loads(token.read_text(encoding="utf-8")).get("scope", "").split()
+        except ValueError:
+            scopes = []
+        ok = G.DRIVE_SCOPE in scopes
+        add("forms", "form colour permission", "OK" if ok else "WARN",
+            "in the sign-in" if ok else "the sign-in predates the form templates: forms get no colour of their kind",
+            "" if ok else "python3 scripts/gforms.py login (Drive API enabled in the Cloud project: docs/SETUP.md, Google Forms)")
 
 
 def check_repo():

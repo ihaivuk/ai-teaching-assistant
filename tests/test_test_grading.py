@@ -241,6 +241,17 @@ class Analysis(Base):
         self.assertIn("outside", st["Fay"]["flags"])
         self.assertIsNone(st["Fay"]["session"])
 
+    def test_individual_test_has_no_lesson_timing(self):
+        load = Q.load
+
+        def individual(path):
+            test, b, settings = load(path)
+            return test, dict(b, kind=Q.INDIVIDUAL), settings
+        with mock.patch.object(Q, "load", side_effect=individual):
+            st = self.by_name(TG.analyse(str(self.path)))
+        self.assertTrue(all(s["session"] is None and "outside" not in s["flags"] for s in st.values()))
+        self.assertIn("trap", st["Dan"]["flags"])   # the other signals stay
+
     def test_trap_marks_ai(self):
         st = self.by_name(TG.analyse(str(self.path)))
         self.assertEqual(st["Dan"]["traps"], [self.choice[0]["n"]])

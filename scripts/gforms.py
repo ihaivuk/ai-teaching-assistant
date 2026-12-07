@@ -22,6 +22,14 @@ Usage:
   python3 scripts/gforms.py settings <test.json>  # form settings for a form made earlier (or when create could not set them);
       an older form whose name field shares the first section with questions gets a section break after it first
   python3 scripts/gforms.py apps-script <deployment id>   # once per Mac: remember the Apps Script deployment
+  python3 scripts/gforms.py template <kind>       # once per kind: an empty form template, its id in data/config/test-kinds.md,
+      filed in templates_forms_dir of drive-copy.md; then set the colour of the kind in it by hand (Customize theme)
+  python3 scripts/gforms.py templates             # kinds, colours and templates; whether this sign-in can copy each template
+
+Form colour: neither the Forms API nor Apps Script sets the theme of a form. A copy of a form keeps it, so
+`create` copies the empty template of the test kind (Drive API files.copy, scope drive.file: only files this
+app made, so the template must come from `template`) and fills the copy. No template: a plain new form, and
+the colour to set by hand is printed. Kinds, colours and templates: data/config/test-kinds.md.
 
 Form settings the Forms API lacks (shuffle question order, no editing after submit, no link to answer again,
 no one-response limit) go through the Apps Script API, which also checks that no e-mail is collected, so pupils
@@ -35,7 +43,8 @@ Secrets live outside the repository and iCloud, readable only by the user:
   ~/.config/ai-teaching-assistant/google/credentials.json  (OAuth client, "Desktop app")
   ~/.config/ai-teaching-assistant/google/token.json        (refresh token)
   ~/.config/ai-teaching-assistant/google/apps_script.json  (Apps Script deployment id; not a secret, kept with the sign-in)
-Scopes: create/edit forms (Forms API and FormApp in Apps Script), read responses. Nothing else in the Google account is touched.
+Scopes: create/edit forms (Forms API and FormApp in Apps Script), read responses, copy the form templates this app made
+(drive.file). Nothing else in the Google account is touched.
 The sign-in exists only on the teacher's Mac. Without it (Cowork, another computer) `create` and `responses`
 print the same command for the Terminal on the Mac, with the test path relative to the iCloud root.
 No language-specific literals: labels from data/config/reports.md, states from the registry header.
@@ -67,8 +76,11 @@ CREDENTIALS = CONFIG / "credentials.json"
 TOKEN = CONFIG / "token.json"
 APPS_SCRIPT = CONFIG / "apps_script.json"
 SCRIPT_SCOPE = "https://www.googleapis.com/auth/forms"   # FormApp in Apps Script; the Forms API itself does not accept it
-SCOPES = ["https://www.googleapis.com/auth/forms.body", "https://www.googleapis.com/auth/forms.responses.readonly", SCRIPT_SCOPE]
+DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file"   # copy the form templates this app made; no other Drive file
+SCOPES = ["https://www.googleapis.com/auth/forms.body", "https://www.googleapis.com/auth/forms.responses.readonly", SCRIPT_SCOPE,
+          DRIVE_SCOPE]
 API = "https://forms.googleapis.com/v1/forms"
+DRIVE_API = "https://www.googleapis.com/drive/v3/files"
 SCRIPT_API = "https://script.googleapis.com/v1/scripts"
 SCRIPT_SOURCE = Path(__file__).resolve().parent / "apps_script" / "form_settings.gs"
 WANTED_SETTINGS = {"shuffleQuestions": True, "allowResponseEdits": False, "respondAgainLink": False,
@@ -203,7 +215,7 @@ def api(method, url, body=None):
             raw = r.read()
             return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as e:
-        name = "Apps Script API" if url.startswith(SCRIPT_API) else "Forms API"
+        name = "Apps Script API" if url.startswith(SCRIPT_API) else "Drive API" if url.startswith(DRIVE_API) else "Forms API"
         raise AuthError(f"{name} {method} {url.split('?')[0]} failed ({e.code}): {e.read().decode('utf-8', 'replace')[:400]}")
 
 
@@ -286,7 +298,7 @@ def form_title(test, b):
     if b["kind"] == Q.FAMILY:
         return b["title"]
     t = Q.labels()
-    kind = t.get(f"kind_{b['kind']}", b["kind"])
+    kind = Q.kind_name(b["kind"])
     return f"{test['title']} ({b['grade']} {t.get('grade_word', '')}, {kind.lower()})".replace("  ", " ")
 
 
@@ -369,10 +381,14 @@ def create(test_path, replace=False):
             sys.exit(f"A form already exists for this test: {folder / FORM_FILE} (a new one: --replace)")
         old = json.loads((folder / FORM_FILE).read_text(encoding="utf-8")).get("formId")
     title = form_title(test, b)
-    created = api("POST", API, {"info": {"title": title, "documentTitle": title}})
-    form_id = created["formId"]
+    form_id, color = new_form(title, b["kind"])
     try:
-        api("POST", f"{API}/{form_id}:batchUpdate", {"requests": form_requests(test, b)})
+        reqs = form_requests(test, b)
+        if color["template"]:   # a copy keeps the title of the template
+            if api("GET", f"{API}/{form_id}").get("items"):
+                raise AuthError(f"The template {color['template']} of '{b['kind']}' is not empty: leave only its colour")
+            reqs.insert(0, {"updateFormInfo": {"info": {"title": title}, "updateMask": "title"}})
+        api("POST", f"{API}/{form_id}:batchUpdate", {"requests": reqs})
         form_settings = apply_settings(form_id)   # before publishing: pupils never see the form without them
         api("POST", f"{API}/{form_id}:setPublishSettings",
             {"publishSettings": {"publishState": {"isPublished": True, "isAcceptingResponses": True}}, "updateMask": "publishState"})
@@ -382,12 +398,99 @@ def create(test_path, replace=False):
                         f"trash it in Google Drive (https://docs.google.com/forms/d/{form_id}/edit), then run create again") from None
     info = {"formId": form_id, "responderUri": form.get("responderUri"), "editUri": f"https://docs.google.com/forms/d/{form_id}/edit",
             "title": title, "created": date.today().isoformat(), "items": len(form.get("items", [])),
-            "questions": question_ids(test, form), "fields": field_ids(b, form), "settings": form_settings}
+            "questions": question_ids(test, form), "fields": field_ids(b, form), "settings": form_settings, "color": color}
     if old:
         info["replaces"] = old
     (folder / FORM_FILE).write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
     add_registry_row(b, test, info)
     return info
+
+
+# ---------- form colour: copies of templates ----------
+def has_scope(scope):
+    """The saved sign-in includes this permission (sign-ins made before it was added do not)."""
+    try:
+        return scope in json.loads(TOKEN.read_text(encoding="utf-8")).get("scope", "").split()
+    except (OSError, ValueError):
+        return False
+
+
+def new_form(title, kind):
+    """A new empty form: a copy of the template of the kind (its colour comes along), or a plain form.
+    Returns (form id, colour record for form.json)."""
+    k = Q.kinds().get(kind, {})
+    template = k.get("template") or None
+    color = {"kind": kind, "color": k.get("color"), "name": k.get("color_name"), "template": template,
+             "state": "template" if template else "manual"}
+    if not template:
+        return api("POST", API, {"info": {"title": title, "documentTitle": title}})["formId"], color
+    access_token()
+    if not has_scope(DRIVE_SCOPE):
+        raise AuthError("The saved sign-in has no permission to copy the form templates (form colour): "
+                        "run  python3 scripts/gforms.py login")
+    return api("POST", f"{DRIVE_API}/{template}/copy?fields=id", {"name": title})["id"], color
+
+
+def print_color(color):
+    if not color:
+        return
+    if color["state"] == "template":
+        print(f"Form colour: {color['name']} {color['color']} (template {color['template']})")
+    else:
+        print(f"Form colour NOT set (no template for '{color['kind']}' in data/config/test-kinds.md): set by hand, "
+              f"Customize theme -> {color['color']} ({color['name']}); for the next forms: python3 scripts/gforms.py template {color['kind']}")
+
+
+def set_template(kind, form_id):
+    """Write the template id into the row of the kind in data/config/test-kinds.md (column 5)."""
+    lines = Q.KINDS_CONFIG.read_text(encoding="utf-8").split("\n")
+    for i, line in enumerate(lines):
+        if line.startswith(f"| {kind} |"):
+            cells = line.split("|")
+            cells[5] = f" {form_id} "
+            lines[i] = "|".join(cells)
+            Q.KINDS_CONFIG.write_text("\n".join(lines), encoding="utf-8")
+            return
+    sys.exit(f"No row '{kind}' in {Q.KINDS_CONFIG}")
+
+
+def make_template(kind):
+    """An empty form for the kind: its id in test-kinds.md, filed in templates_forms_dir. The colour is set by hand."""
+    k = Q.kinds().get(kind)
+    if not k:
+        sys.exit(f"Unknown kind '{kind}': {', '.join(Q.kinds())} (data/config/test-kinds.md)")
+    if k.get("template"):
+        sys.exit(f"'{kind}' has a template already: https://docs.google.com/forms/d/{k['template']}/edit "
+                 f"(a new one: clear its cell in {Q.KINDS_CONFIG} first)")
+    access_token()
+    if not has_scope(DRIVE_SCOPE):
+        raise AuthError("The saved sign-in has no permission to copy the form templates: run  python3 scripts/gforms.py login")
+    title = f"{Q.labels().get('form_template', 'Template')}: {k['name']} ({k['color_name']})"
+    form_id = api("POST", API, {"info": {"title": title, "documentTitle": title}})["formId"]
+    set_template(kind, form_id)
+    fm, _ = DS.settings()
+    root = DS.find_drive(fm)
+    filed = ("no-drive", None) if root is None or not fm.get("templates_forms_dir") else \
+        move_form(form_id, root / fm["templates_forms_dir"], root)
+    return form_id, k, filed
+
+
+def templates():
+    """Every kind with its colour and template; whether this sign-in can open (and so copy) the template."""
+    out = []
+    scope = TOKEN.exists() and has_scope(DRIVE_SCOPE)
+    for kind, k in Q.kinds().items():
+        state = "none"
+        if k.get("template"):
+            state = "no-permission"
+            if scope:
+                try:
+                    meta = api("GET", f"{DRIVE_API}/{k['template']}?fields=id,trashed")
+                    state = "trashed" if meta.get("trashed") else "ok"
+                except AuthError:
+                    state = "no-access"
+        out.append(dict(k, kind=kind, state=state))
+    return out
 
 
 # ---------- form settings through Apps Script ----------
@@ -416,10 +519,7 @@ def remember_deployment(sid):
 
 def has_script_scope():
     """The saved sign-in includes the FormApp permission (sign-ins made before the Apps Script step do not)."""
-    try:
-        return SCRIPT_SCOPE in json.loads(TOKEN.read_text(encoding="utf-8")).get("scope", "").split()
-    except (OSError, ValueError):
-        return False
+    return has_scope(SCRIPT_SCOPE)
 
 
 def run_script(function, form_id):
@@ -534,12 +634,20 @@ def file_form(test_path, wait=DRIVE_WAIT, root=None, home=None):
     target = form_dir(b, root)
     if target is None:
         return "no-drive", None
+    return move_form(form_id, target, root or DS.find_drive(DS.settings()[0]), wait, home)
+
+
+def move_form(form_id, target, drive_root, wait=DRIVE_WAIT, home=None):
+    """Move the .gform file of a form into target; see file_form for the states."""
     if find_stub(form_id, [target]):
         return "in-place", target
     home = home or Path.home()
-    drive_root = root or DS.find_drive(DS.settings()[0])
-    # new forms land in the My Drive root, an ancestor of the Drive root; never look above the home folder
+    # new forms land in the My Drive root, an ancestor of the Drive root; never look above the home folder;
+    # a copy of a template lands next to the template
     places = [a for a in drive_root.parents if home in a.parents]
+    fm, _ = DS.settings()
+    if fm.get("templates_forms_dir"):
+        places.append(drive_root / fm["templates_forms_dir"])
     deadline = time.time() + wait
     while True:
         stub = find_stub(form_id, places)
@@ -608,6 +716,7 @@ def main():
             info = create(args[1], replace=args[2:] == ["--replace"])
             print(f"Form: {info['editUri']}\nFor pupils: {info['responderUri']}\nItems: {info['items']}")
             print_settings(info["settings"], args[1])
+            print_color(info["color"])
             if info.get("replaces"):
                 print(f"Old form to trash in Google Drive: {info['replaces']}")
             print_filed(*file_form(args[1]), args[1])
@@ -617,6 +726,17 @@ def main():
             print_settings(settings(args[1]), args[1])
         elif len(args) == 2 and args[0] == "apps-script":
             print(f"Saved to {remember_deployment(args[1])}; sign in again for the new permission: python3 scripts/gforms.py login")
+        elif len(args) == 2 and args[0] == "template":
+            form_id, k, filed = make_template(args[1])
+            print(f"Template of '{args[1]}': https://docs.google.com/forms/d/{form_id}/edit (id saved to data/config/test-kinds.md)\n"
+                  f"Set its colour by hand: Customize theme (palette) -> colour {k['color']} ({k['color_name']}), "
+                  f"background: the lightest shade; leave the form empty")
+            state, path = filed
+            print(f"Google Drive: {path}" if state in ("moved", "in-place") else
+                  "Google Drive: the template is not filed (templates_forms_dir of drive-copy.md); it stays in the My Drive root")
+        elif args == ["templates"]:
+            for t in templates():
+                print(f"{t['kind']:<11} {t['color']} {t['color_name']:<14} {t['template'] or '-':<46} {t['state']}")
         elif len(args) == 2 and args[0] == "responses":
             out, n = responses(args[1])
             print(f"{n} response(s) -> {out}")

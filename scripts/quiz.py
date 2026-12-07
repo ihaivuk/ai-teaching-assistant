@@ -7,6 +7,10 @@ Usage:
       what the test must be: sources (lesson.md of the lesson or of every lesson of the
       plan unit), counts from the profile (test_* fields), points, the AI salt plan
       (question numbers and techniques, random but reproducible), where to save it
+  python3 scripts/quiz.py brief <class|grade> individual lesson|unit <N> [--date YYYY-MM-DD] [--json]
+      a test for one pupil (or a few) who did not write the test with the class: the counts of the
+      lesson or unit test, its own salt plan, new questions (class_test: the class test to differ from),
+      its own folder next to the class test: test-individual-<date>/, test-unit-N-individual-<date>/
   python3 scripts/quiz.py brief <class|grade> family [--questions N] [--semester S] [--json]
       the end-of-semester test for pupils in family (home) education: every lesson of the semester,
       one form section per plan unit, choice questions only; the number of questions is a target
@@ -20,10 +24,12 @@ Tests live with the lesson material (storage.md tests_dir): test/ of the lesson,
 test-unit-N/ in the folder of the last lesson of the unit. Family tests live apart from the lessons:
 storage.md family_tests_dir (family-tests/<semester>/grade-NN/); their forms: drive-copy.md family_forms_dir.
 
-test.json: {"grade", "kind": "lesson"|"unit", "number": N, "title", "sections": [{"title", "questions": [
+Kinds of tests (name, form colour, form template): data/config/test-kinds.md.
+test.json: {"grade", "kind": "lesson"|"unit"|"individual", "number": N, "title", "sections": [{"title", "questions": [
   {"n", "lesson", "type": "choice"|"open", "level": "easy"|"medium"|"hard", "text",
    "options": [...], "answer": <option index> | "<expected short sentence>",
    "criteria": "<open: what must be in the answer>", "points", "salt": null|"<technique>"}]}]}
+An individual test also has "semester", "base" ("lesson"|"unit") and "date" (YYYY-MM-DD, the --date of its brief).
 A family test also has "semester" and "target" (the target it was written for; "number" is null),
 and every section has "unit" (plan unit number) and "topics" (short topic lines shown to pupils).
 No language-specific literals: labels come from data/config/reports.md, techniques
@@ -34,6 +40,7 @@ import random
 import re
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 import lessons as L
@@ -41,7 +48,11 @@ import pack_check as PC
 import profiles as P
 
 LEVELS = ("easy", "medium", "hard")
-FAMILY = "family"
+LESSON, UNIT, FAMILY, INDIVIDUAL = "lesson", "unit", "family", "individual"
+KINDS = (LESSON, UNIT, FAMILY, INDIVIDUAL)
+NO_LESSON = (FAMILY, INDIVIDUAL)   # written outside the lessons of the schedule: no lesson timing
+KINDS_CONFIG = L.DATA / "config/test-kinds.md"
+DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 FAMILY_CONFIG = L.DATA / "config/family-test.md"
 GRADING_CONFIG = L.DATA / "config/grading.md"
 VERBOSE_MIN_WORDS = 6   # test_option_style verbose: every option a full statement, read with attention
@@ -57,6 +68,18 @@ CODE_STRINGS = re.compile(r"'[^']*'|\"[^\"]*\"|\u00ab[^\u00bb]*\u00bb|#.*$")
 
 def labels():
     return {r[0]: r[1] for r in L.table_rows((L.DATA / "config/reports.md").read_text(encoding="utf-8")) if len(r) > 1}
+
+
+def kinds():
+    """data/config/test-kinds.md: kind -> {name, color, color_name, template, skill} (table columns by position)."""
+    if not KINDS_CONFIG.exists():
+        return {}
+    keys = ("name", "color", "color_name", "template", "skill")
+    return {r[0]: dict(zip(keys, r[1:])) for r in L.table_rows(KINDS_CONFIG.read_text(encoding="utf-8")) if len(r) > len(keys)}
+
+
+def kind_name(kind):
+    return kinds().get(kind, {}).get("name") or kind
 
 
 def params(settings):
@@ -156,10 +179,37 @@ def family_brief(who, target=None, sem=None):
             "dir": str(folder), "files": {"test": str(folder / "test.json"), "key": str(folder / fm.get("test_key_file", "key.docx"))}}
 
 
-def brief(who, kind, number, sem=None, target=None):
+def brief(who, kind, number, sem=None, target=None, base=None, day=None):
     """Everything the writer of a test needs to know."""
     if kind == FAMILY:
         return family_brief(who, target, sem)
+    if kind == INDIVIDUAL:
+        return individual_brief(who, base, number, sem, day)
+    if kind not in (LESSON, UNIT):
+        sys.exit(f"Unknown kind of test '{kind}': {', '.join(KINDS)} (data/config/test-kinds.md)")
+    return class_brief(who, kind, number, sem)
+
+
+def individual_brief(who, base, number, sem=None, day=None):
+    """A test for one pupil who missed the class test: the lesson or unit test with its own id, folder and salt."""
+    if base not in (LESSON, UNIT):
+        sys.exit("An individual test is for a lesson or a unit: individual lesson|unit <N>")
+    day = day or date.today().isoformat()
+    if not DAY.fullmatch(str(day)):
+        sys.exit(f"--date needs YYYY-MM-DD (got {day})")
+    b = class_brief(who, base, number, sem, suffix=f"{INDIVIDUAL}-{day}")
+    class_test = Path(b["dir"]).parent / test_name_of(base, number) / "test.json"
+    b.update(kind=INDIVIDUAL, base=base, date=day, class_test=str(class_test) if class_test.exists() else None)
+    return b
+
+
+def test_name_of(kind, number):
+    """Folder of a class test: test/ of the lesson, test-unit-N/ of the last lesson of the unit."""
+    return "test" if kind == LESSON else f"test-unit-{number}"
+
+
+def class_brief(who, kind, number, sem=None, suffix=""):
+    """Brief of a lesson or unit test; suffix: an individual test of the same lesson or unit (id and folder)."""
     sem = L.pick_semester(sem)
     pfm, topics = P.locate(who, sem)
     settings = P.resolve(who)
@@ -176,7 +226,9 @@ def brief(who, kind, number, sem=None, target=None):
         sys.exit(f"No {kind} {number} in the plan of grade {pfm['grade']} ({sem})")
     test_id = f"{kind}-{number:02d}" if kind == "lesson" else f"{kind}-{number}"
     # next to the lesson material: test/ of the lesson, or test-unit-N/ of the last lesson of the unit
-    test_name = "test" if kind == "lesson" else f"test-unit-{number}"
+    test_name = test_name_of(kind, number)
+    if suffix:   # an individual test: individual-lesson-09-<date>, test-individual-<date>/
+        test_id, test_name = f"{INDIVIDUAL}-{test_id}-{suffix.split('-', 1)[1]}", f"{test_name}-{suffix}"
     layout, fm, folder = test_folder(sem, pfm, lessons[-1], test_name)
     sources = []
     for k in lessons:
@@ -219,7 +271,7 @@ def check(test, b, settings):
         hard = sum(q.get("level") == "hard" for q in qs)
         if abs(hard - c["hard"]) > 1:
             errors.append(f"{hard} hard questions, the brief asks for about {c['hard']}")
-    if b["kind"] == "unit":
+    if b.get("base", b["kind"]) == UNIT:
         for src in b["sources"]:
             got = sum(q.get("lesson") == src["lesson"] for q in qs)
             if got != src["questions"]:
@@ -270,6 +322,8 @@ def check(test, b, settings):
             errors.append(f"{where}: salt must be {plan.get(n)} (got {q.get('salt')})")
         if q.get("salt") == "marked_trap" and not TRAP_MARK.search(str(q.get("text", ""))):
             errors.append(f"{where}: marked_trap needs a [bracketed] insert in the text")
+    if b.get("class_test"):
+        errors += repeated_problems(qs, b["class_test"])
     pupil_text = " ".join([test.get("title", "")] + [s.get("title", "") for s in test.get("sections", [])]
                           + [str(t) for s in test.get("sections", []) for t in s.get("topics") or []]
                           + [str(q.get("text", "")) for q in qs] + [str(o) for q in qs for o in q.get("options") or []])
@@ -290,6 +344,20 @@ def check(test, b, settings):
         if refs:
             errors.append("references to materials in the test (every question stands on its own): " + ", ".join(refs))
     return errors
+
+
+def plain(text):
+    return re.sub(r"\s+", " ", str(text)).strip().casefold()
+
+
+def repeated_problems(qs, class_test):
+    """An individual test asks new questions: none with the text of a question of the class test."""
+    try:
+        seen = {plain(q.get("text", "")) for q in questions(json.loads(Path(class_test).read_text(encoding="utf-8")))}
+    except (OSError, ValueError):
+        return []
+    same = [str(q.get("n")) for q in qs if plain(q.get("text", "")) in seen]
+    return [f"questions of the class test repeated (an individual test asks new ones): {', '.join(same)}"] if same else []
 
 
 def indent_problem(text):
@@ -396,7 +464,7 @@ def key_document(test, b):
     total = sum(q["points"] for q in questions(test))
     blocks.append({"heading": t.get("key_summary", "summary"), "text": f"{t.get('key_total', 'total')}: {total}",
                    "table": summary, "widths": [600, 4438, 900, 1500, 2200]})
-    kind = t.get(f"kind_{b['kind']}", b["kind"])
+    kind = kind_name(b["kind"])
     return {"header_lines": [f"{b['grade']} {t.get('grade_word', '')}".strip(), kind], "title": f"{t.get('key_title', 'key')}: {test['title']}", "blocks": blocks}
 
 
@@ -419,7 +487,8 @@ def load(path):
     test = json.loads(Path(path).read_text(encoding="utf-8"))
     who = str(test["grade"])
     number = None if test.get("number") is None else int(test["number"])
-    return test, brief(who, test["kind"], number, test.get("semester"), test.get("target")), P.resolve(who)
+    return (test, brief(who, test["kind"], number, test.get("semester"), test.get("target"), test.get("base"), test.get("date")),
+            P.resolve(who))
 
 
 def print_family(b):
@@ -444,6 +513,7 @@ def main():
     args = [a for a in argv if a != "--json"]
     sem, args = L.take_option(args, "--semester")
     questions_n, args = L.take_option(args, "--questions")
+    day, args = L.take_option(args, "--date")
     if questions_n is not None and not questions_n.isdigit():
         sys.exit("--questions needs a number")
     if len(args) == 3 and args[0] == "brief" and args[2] == FAMILY:
@@ -452,8 +522,9 @@ def main():
             print(json.dumps(b, ensure_ascii=False, indent=1))
         else:
             print_family(b)
-    elif len(args) == 4 and args[0] == "brief" and args[2] in ("lesson", "unit") and args[3].isdigit():
-        b = brief(args[1], args[2], int(args[3]), sem)
+    elif (len(args) == 4 and args[0] == "brief" and args[2] in (LESSON, UNIT) and args[3].isdigit()) or \
+            (len(args) == 5 and args[0] == "brief" and args[2] == INDIVIDUAL and args[3] in (LESSON, UNIT) and args[4].isdigit()):
+        b = brief(args[1], args[2], int(args[-1]), sem, base=args[3] if args[2] == INDIVIDUAL else None, day=day)
         if as_json:
             print(json.dumps(b, ensure_ascii=False, indent=1))
             return
@@ -463,6 +534,8 @@ def main():
         for s in b["sources"]:
             print(f"  lesson {s['lesson']}: {s['questions']} q, {'ok' if s['exists'] else 'NO lesson.md'}  {s['topic'][:60]}")
         print("  salt: " + (", ".join(f"{s['n']}:{s['salt']}" for s in b["salt_plan"]) or "none"))
+        if b["kind"] == INDIVIDUAL:
+            print("  class test (ask other questions): " + (b["class_test"] or "none"))
         print("  save to " + b["files"]["test"])
     elif len(args) == 2 and args[0] == "check":
         test, b, settings = load(args[1])

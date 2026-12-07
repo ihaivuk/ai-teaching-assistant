@@ -96,7 +96,7 @@ def plan_file(src, dst):
     return [{"state": compare(src, dst), "src": src, "dst": dst}]
 
 
-TEST_DIRS = ("test", "test-unit-*")   # test folders next to the lesson material (scripts/quiz.py)
+TEST_DIRS = ("test", "test-unit-*", "test-individual-*")   # test folders next to the lesson material (scripts/quiz.py)
 
 
 def base_patterns():

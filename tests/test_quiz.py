@@ -1,5 +1,6 @@
 """Tests for scripts/quiz.py: brief, check of a written test, answer key."""
 import copy
+import json
 import os
 import sys
 import tempfile
@@ -291,7 +292,60 @@ class FamilyCheck(Base):
     def test_key_of_a_family_test(self):
         doc = Q.key_document(self.test, self.b)
         self.assertEqual(len(doc["blocks"][-1]["table"]), sum(len(s["questions"]) for s in self.test["sections"]) + 1)
-        self.assertEqual(Q.labels()["kind_family"], doc["header_lines"][1])
+        self.assertEqual(Q.kind_name(Q.FAMILY), doc["header_lines"][1])
+
+
+class Kinds(Base):
+    def test_every_kind_once_with_a_colour(self):
+        kinds = Q.kinds()
+        self.assertEqual(sorted(kinds), sorted(Q.KINDS))
+        self.assertEqual(len({k["color"] for k in kinds.values()}), len(Q.KINDS))
+        self.assertTrue(all(k["color"].startswith("#") and k["name"] for k in kinds.values()))
+
+    def test_unknown_kind(self):
+        with self.assertRaises(SystemExit):
+            Q.brief("6", "exam", 10, SEM)
+
+
+class Individual(Base):
+    def test_lesson_counts_folder_and_own_salt(self):
+        cls = Q.brief("9", "lesson", 15, SEM)
+        b = Q.brief("9", "individual", 15, SEM, base="lesson", day="2026-12-07")
+        self.assertEqual((b["kind"], b["base"], b["date"], b["number"]), ("individual", "lesson", "2026-12-07", 15))
+        self.assertEqual(b["id"], "individual-lesson-15-2026-12-07")
+        self.assertEqual(b["counts"], cls["counts"])
+        self.assertTrue(b["files"]["test"].endswith("base/grade-09/lesson-15/test-individual-2026-12-07/test.json"))
+        self.assertEqual(len(b["salt_plan"]), len(cls["salt_plan"]))
+        self.assertIsNone(b["class_test"])   # no class test written here
+
+    def test_unit_folder_next_to_the_class_test(self):
+        b = Q.brief("6", "individual", 3, SEM, base="unit", day="2026-12-07")
+        self.assertTrue(b["files"]["test"].endswith("base/grade-06/lesson-14/test-unit-3-individual-2026-12-07/test.json"))
+        self.assertEqual(b["counts"]["total"], 20)
+
+    def test_needs_a_base_and_a_date(self):
+        with self.assertRaises(SystemExit):
+            Q.brief("9", "individual", 15, SEM, base="family")
+        with self.assertRaises(SystemExit):
+            Q.brief("9", "individual", 15, SEM, base="lesson", day="07.12.2026")
+
+    def test_new_questions_and_load(self):
+        cls = Q.brief("9", "lesson", 15, SEM)
+        Path(cls["dir"]).mkdir(parents=True)
+        Path(cls["files"]["test"]).write_text(json.dumps(self.make(cls)), encoding="utf-8")
+        b = Q.brief("9", "individual", 15, SEM, base="lesson", day="2026-12-07")
+        self.assertEqual(b["class_test"], cls["files"]["test"])
+        test = self.make(b)
+        test.update(base="lesson", date="2026-12-07", semester=SEM)
+        errors = " | ".join(Q.check(test, b, P.resolve("9")))
+        self.assertIn("questions of the class test repeated", errors)   # make() writes the same texts
+        for q in test["sections"][0]["questions"]:
+            q["text"] = q["text"].replace("Question", "Task")
+        self.assertEqual(Q.check(test, b, P.resolve("9")), [])
+        Path(b["dir"]).mkdir(parents=True)
+        Path(b["files"]["test"]).write_text(json.dumps(test), encoding="utf-8")
+        _, loaded, _ = Q.load(b["files"]["test"])
+        self.assertEqual(loaded["id"], b["id"])
 
 
 if __name__ == "__main__":

@@ -32,9 +32,6 @@ updated: 2026-11-28
 | completed | Виконали |
 | total | Учнів |
 | files | Файлів |
-| kind_lesson | Тест до уроку |
-| kind_unit | Тематичний тест |
-| kind_family | Контрольний тест, сімейна форма |
 | grade_word | клас |
 | key_title | Відповіді до тесту |
 | key_correct | Правильна відповідь |
@@ -51,6 +48,7 @@ updated: 2026-11-28
 | form_name_question | Прізвище та ім'я |
 | form_unit_word | Тема |
 | form_class_question | Клас |
+| form_template | Шаблон форми |
 | form_section_topics | Запитання з тем: |
 | sheet_results | Оцінки |
 | sheet_open | Відкриті відповіді |

@@ -79,6 +79,12 @@ data/
    5. `python3 scripts/gforms.py apps-script <Deployment ID>`, потім `python3 scripts/gforms.py login` (новий дозвіл — редагування форм через Apps Script).
    6. Перевірка: `python3 scripts/gforms.py settings <test.json>` для вже створеної форми.
 
+   **Колір форми за видом тесту** (один раз на акаунт; без цього форма створюється без кольору виду):
+   1. Google Cloud Console, той самий проєкт: APIs & Services → Library → «Google Drive API» → Enable. OAuth consent screen → Data access: додати дозвіл `.../auth/drive.file`.
+   2. `python3 scripts/gforms.py login` (новий дозвіл — копіювати шаблони форм, лише файли, створені цим застосунком).
+   3. Для кожного виду з `data/config/test-kinds.md`: `python3 scripts/gforms.py template <kind>` — порожня форма-шаблон у `forms/templates/`; у ній «Налаштувати тему» → колір із таблиці, фон — найсвітліший відтінок. На іншому Mac шаблони вже є (ID — у `test-kinds.md`), лише крок 2.
+   4. Перевірка: `python3 scripts/gforms.py templates` — у кожного виду `ok`.
+
    Перемикач «Google Apps Script API» у [script.google.com/home/usersettings](https://script.google.com/home/usersettings) не потрібен (він дає стороннім програмам змінювати проєкти Apps Script; запуск працює без нього) — лишати вимкненим. Після зміни `form_settings.gs` у репозиторії — вставити його в проєкт ще раз і зберегти (нове розгортання не потрібне); `gforms.py` підкаже, якщо версія в проєкті старіша.
 7. **Мрія.** Розширення Claude in Chrome; у Мрію вчитель входить сам (ID.GOV.UA).
 8. **Cowork.** Завантажити `dist/ai-teaching-assistant.plugin` в акаунт (Settings → Customize → Plugins) і підключити дві папки: репозиторій і iCloud `Teaching/ai-teaching-assistant-files` (у сесії — `$HOME/mnt/Projects--ai-teaching-assistant` і `$HOME/mnt/Teaching--ai-teaching-assistant-files`). Google Drive у Cowork не потрібен: копії робляться на комп'ютері.

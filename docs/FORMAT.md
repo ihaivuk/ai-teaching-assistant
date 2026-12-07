@@ -140,6 +140,10 @@
 
 Шкала для `scripts/test_grading.py`: `scale_max` — оцінка за повний бал тесту, `scale_min` — найнижча. Переведення пропорційне.
 
+## config/test-kinds.md — види тестів
+
+Єдиний перелік видів тестів у Google Forms (`scripts/quiz.py`, `scripts/gforms.py`, скіли `lesson-gforms-test`, `family-gforms-test`). Шапка: `columns`. Таблиця за позицією колонок: `Вид` (машинна назва, `kind` у `test.json`: `lesson`, `unit`, `family`, `individual` — кожен рівно раз) | `Назва` (у назві форми, файлі відповідей і звіті) | `Колір форми` (`#RRGGBB`, у кожного виду свій) | `Назва кольору` | `Шаблон форми` (ID порожньої форми-шаблону з цим кольором; пише `gforms.py template <kind>`; порожньо — форма без кольору виду) | `Скіл`. Розділи `##` — що робити для кожного виду. Перевіряє `validate.py`.
+
 ## config/family-test.md — контрольний тест сімейної форми навчання
 
 Тест за семестр для учнів сімейної форми (скіл `family-gforms-test`, `scripts/quiz.py brief <grade> family`). Шапка:

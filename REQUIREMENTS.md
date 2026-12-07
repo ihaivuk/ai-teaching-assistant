@@ -41,6 +41,13 @@ Required for: the form settings of `gforms.py` (`create`, `settings`); without i
 - **Why:** the Forms API cannot shuffle the question order, forbid editing after submit or hide the link to answer again; FormApp in Apps Script can. The code (`scripts/apps_script/`) runs in the teacher's own Apps Script project, linked to the same Google Cloud project as the OAuth client and deployed as an API executable for the teacher only; the Apps Script API is enabled in that Cloud project (the «Google Apps Script API» switch in the Apps Script user settings stays off: running a function does not need it). One more permission in the sign-in: FormApp access to forms.
 - **Used for:** `gforms.py` calls `applyFormSettings` for each new form before publishing it, and for older forms with `gforms.py settings`.
 
+### Google Drive API
+
+Required for: the form colour of `gforms.py create` (copies of the form templates); without it the form is still made and its colour is set by hand. Check: `forms`.
+
+- **Why:** neither the Forms API nor Apps Script sets the theme (colour) of a form, but a copy of a form keeps it. `gforms.py` copies the empty template of the test kind (`data/config/test-kinds.md`) with `files.copy`. Enabled in the same Google Cloud project as the OAuth client. One more permission in the sign-in: `drive.file` — only the files this app made (the templates and their copies), nothing else in the Drive.
+- **Used for:** `gforms.py template <kind>` (the template is made with the Forms API; the Drive API checks it), `templates` (whether each template can be copied) and `create`.
+
 ### Mriia, `school.mriia.gov.ua`
 
 Required for: all `mriia-*` skills. Check: by hand.

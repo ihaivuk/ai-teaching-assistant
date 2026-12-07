@@ -779,6 +779,43 @@ def check_family_test():
         err(path, "reference_phrases must be a [list]")
 
 
+TEST_KINDS = ("lesson", "unit", "family", "individual")   # scripts/quiz.py KINDS
+HEX_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
+FORM_ID = re.compile(r"[A-Za-z0-9_-]{20,}")
+
+
+def check_test_kinds():
+    """config/test-kinds.md: every kind of test once, a name, a distinct form colour, a form id or nothing as template."""
+    path = DATA / "config/test-kinds.md"
+    if not path.exists():
+        err(path, "missing: the kinds of tests (names, form colours, templates) for quiz.py and gforms.py")
+        return
+    rows = L.table_rows(path.read_text(encoding="utf-8"))
+    kinds = [r[0] for r in rows]
+    if sorted(kinds) != sorted(TEST_KINDS):
+        err(path, f"kinds must be {', '.join(TEST_KINDS)}, each once (got {', '.join(kinds)})")
+    colors = []
+    for r in rows:
+        if len(r) < 6:
+            err(path, f"{r[0]}: 6 columns (kind, name, colour, colour name, template, skill)")
+            continue
+        kind, name, color, color_name, template, skill = r[:6]
+        if not name or not color_name:
+            err(path, f"{kind}: no name or colour name")
+        if not HEX_COLOR.fullmatch(color):
+            err(path, f"{kind}: colour must be #RRGGBB (got '{color}')")
+        colors.append(color.upper())
+        if template and not FORM_ID.fullmatch(template):
+            err(path, f"{kind}: template must be a form id or empty (got '{template}')")
+        if not (L.REPO / "skills" / skill / "SKILL.md").exists():
+            err(path, f"{kind}: no skill '{skill}'")
+    if len(set(colors)) != len(colors):
+        err(path, "every kind needs its own form colour")
+    drive = DATA / "config/drive-copy.md"
+    if drive.exists() and not L.frontmatter(drive.read_text(encoding="utf-8")).get("templates_forms_dir"):
+        err(drive, "no templates_forms_dir: the Drive folder of the form templates (test-kinds.md)")
+
+
 def check_test_params():
     """test_* fields of the profile layers: known names, numbers in range, true/false, listed values, salt kinds from config/test-salt.md."""
     salt_path = DATA / "config/test-salt.md"
@@ -892,6 +929,7 @@ def check_preparation(parallels):
     check_libreoffice_ui()
     check_test_params()
     check_family_test()
+    check_test_kinds()
     check_journal_source()
     check_drive_copy()
     check_storage_map()
