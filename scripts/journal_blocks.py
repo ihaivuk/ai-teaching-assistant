@@ -17,6 +17,13 @@ Usage:
   "active": [{"pupil_id", "name"}]}; add and remove are sorted by the Ukrainian alphabet, active - to find a pupil in
   two groups at once.
 
+  python3 scripts/journal_blocks.py summary <block.json>... [--today YYYY-MM-DD] [--doc NAME] [--out summary.json] [--text]
+      The summary sheet of the table (journal-source.md: summary_sheet, the second sheet): one row per class from the
+      results above (any number of classes): the group lists, marks already in Mriia, marks not entered and why.
+      --doc - the file name of the document to the Mriia administrator, shown under the title.
+  A block result also has "status": {"date", "blocked", "done": {"grades", "absences", "thematic"} or null, "waiting"
+  (pupils), "waiting_marks", "missing" (marks not entered), "reasons": {reason key: marks}} - the data of its summary row.
+
 Texts and formats: data/config/journal-book.md, section "Texts of the blocks" (key | text | format: b, i, #RRGGBB for the
 text, bg#RRGGBB for the fill).
 Marks of the matched pupils may be entered into Mriia (journal_fill.roster "ok"); marks of table pupils missing
@@ -125,6 +132,8 @@ def lists_block(b, source, grades, rep, date_shown):
         b.add("lists_remove", n=len(remove)) if remove else b.add("lists_remove_none")
         for i, name in enumerate(remove, 1):
             b.add("lists_item", i=i, name=name)
+    verdict = ("same" if rep["exact"] else "ambiguous" if not rep["ok"] else "typo" if rep["unconfirmed"]
+               else "missing" if rep["only_in_table"] else "subset")
     if rep["exact"]:
         b.add("verdict_same")
     elif not rep["ok"]:
@@ -141,7 +150,8 @@ def lists_block(b, source, grades, rep, date_shown):
         b.add("verdict_missing", n=len(rep["only_in_table"]))
     active = [{"pupil_id": p["pupil_id"], "name": short_name(p["mriia"])} for p in rep["pairs"]]
     active += [{"pupil_id": p["pupil_id"], "name": short_name(p["name"])} for p in rep["only_in_mriia"]]
-    return {"group": grades.get("group", ""), "expected": expected, "current": current,
+    return {"group": grades.get("group", ""), "verdict": verdict, "pairs": len(rep["unconfirmed"]) + len(rep["ambiguous"]),
+            "expected": expected, "current": current,
             "match": expected - len(rep["only_in_table"]), "add": add, "remove": remove,
             "family": sorted(family, key=sort_key),
             "family_in_mriia": sorted((p["sheet"] for p in rep["pairs"] if p["family"]), key=sort_key),
@@ -166,45 +176,46 @@ def fill_block(b, source, grades, rep, date_shown, today, denied, fmt):
     if not rep["ok"]:
         n = table_values(source, today)
         b.add("fill_blocked", grades=n["grade"], absences=n["absent"])
-        return
+        return {"blocked": True, "done": None, "waiting": 0, "waiting_marks": 0,
+                "missing": n["grade"] + n["absent"], "reasons": {}}
     pl = J.plan(source, grades, None, None, None, today, fmt)
     thematic_dates = {x["date"] for x in source["dates"] if x.get("thematic")}
     tpl = J.plan(source, grades, None, None, None, today, fmt, thematic=J.thematic_config()) if thematic_dates else None
     b.add("fill_done", grades=pl["same_kinds"]["grade"], absences=pl["same_kinds"]["absent"],
           thematic=tpl["same"] if tpl else 0)
-    items = []  # (date, name, text)
+    items = []  # (date, name, text, reason key, marks)
     pending = [a for a in pl["add"] if [a["pupil_id"], a["lesson"]] not in denied]
     for a in pl["add"]:
         if [a["pupil_id"], a["lesson"]] in denied:
-            items.append((a["date"], a["sheet"], b.text("fill_item", date=ddmm(a["date"]), name=a["sheet"], value=a["value"], reason=reason(b, "access_denied"))))
+            items.append((a["date"], a["sheet"], b.text("fill_item", date=ddmm(a["date"]), name=a["sheet"], value=a["value"], reason=reason(b, "access_denied")), "access_denied", 1))
     if len(pending) > PENDING_ROWS:  # a class not entered yet: one row per date
         for d in sorted({a["date"] for a in pending}):
             day = [a for a in pending if a["date"] == d]
             items.append((d, "", b.text("fill_date_pending", date=ddmm(d), n=len(day), grades=sum(a["kind"] == "grade" for a in day),
-                                        absences=sum(a["kind"] == "absent" for a in day), reason=reason(b, "pending"))))
+                                        absences=sum(a["kind"] == "absent" for a in day), reason=reason(b, "pending")), "pending", len(day)))
     else:
         for a in pending:
-            items.append((a["date"], a["sheet"], b.text("fill_item", date=ddmm(a["date"]), name=a["sheet"], value=a["value"], reason=reason(b, "pending"))))
+            items.append((a["date"], a["sheet"], b.text("fill_item", date=ddmm(a["date"]), name=a["sheet"], value=a["value"], reason=reason(b, "pending")), "pending", 1))
     for p in [pl] + ([tpl] if tpl else []):
         for c in p["conflicts"]:
             items.append((c["date"], c["sheet"], b.text("fill_item", date=ddmm(c["date"]), name=c["sheet"], value=c["table"],
-                                                         reason=reason(b, c["reason"], mriia=c.get("mriia")))))
+                                                         reason=reason(b, c["reason"], mriia=c.get("mriia"))), c["reason"], 1))
         for s in p["skipped"]:
             if "sheet" in s:
                 key = "thematic" if p is tpl else "values"
                 v = next((x.get(key, {}).get(s["date"], {}).get("value") for x in source["students"] if x["name"] == s["sheet"]), "")
-                items.append((s["date"], s["sheet"], b.text("fill_item", date=ddmm(s["date"]), name=s["sheet"], value=v, reason=reason(b, s["reason"]))))
+                items.append((s["date"], s["sheet"], b.text("fill_item", date=ddmm(s["date"]), name=s["sheet"], value=v, reason=reason(b, s["reason"])), s["reason"], 1))
                 continue
             if s["reason"] == "no_new_grades":
                 continue
             grades_only = s["reason"].startswith("grade_column") or p is tpl
             n = table_values(source, today, ("grade",) if grades_only else ("grade", "absent"), {s["date"]})
             if sum(n.values()):
-                items.append((s["date"], "", b.text("fill_date_item", date=ddmm(s["date"]), n=sum(n.values()), reason=reason(b, s["reason"]))))
+                items.append((s["date"], "", b.text("fill_date_item", date=ddmm(s["date"]), n=sum(n.values()), reason=reason(b, s["reason"])), s["reason"], sum(n.values())))
     if tpl:
         for a in tpl["add"]:
-            items.append((a["date"], a["sheet"], b.text("fill_item", date=ddmm(a["date"]), name=a["sheet"], value=a["value"], reason=reason(b, "thematic_pending"))))
-    waiting = []  # rows for table pupils missing in the Mriia group
+            items.append((a["date"], a["sheet"], b.text("fill_item", date=ddmm(a["date"]), name=a["sheet"], value=a["value"], reason=reason(b, "thematic_pending")), "thematic_pending", 1))
+    waiting, waiting_marks = [], 0  # rows for table pupils missing in the Mriia group
     them_missing = {m["sheet"]: m["marks"] for m in tpl["missing_pupils"]} if tpl else {}
     for m in sorted(pl["missing_pupils"], key=lambda m: sort_key(m["sheet"])):
         marks = m["marks"]
@@ -214,9 +225,10 @@ def fill_block(b, source, grades, rep, date_shown, today, denied, fmt):
         if n_grades + n_abs + n_them:
             why = reason(b, "wait_pair", mriia=short_name(m["mriia"] or "")) if m.get("reason") == "pair" else reason(b, "wait_missing")
             waiting.append(b.text("fill_wait_item", i=len(waiting) + 1, name=m["sheet"], grades=n_grades, absences=n_abs, thematic=n_them, reason=why))
+            waiting_marks += n_grades + n_abs + n_them
     for x in pl["invalid"]:
         if x.get("date") and x["date"] <= today:
-            items.append((x["date"], x.get("name", ""), b.text("fill_item", date=ddmm(x["date"]), name=x.get("name", ""), value=x.get("raw", ""), reason=reason(b, "value"))))
+            items.append((x["date"], x.get("name", ""), b.text("fill_item", date=ddmm(x["date"]), name=x.get("name", ""), value=x.get("raw", ""), reason=reason(b, "value")), "value", 1))
     # a mark on a thematic date may come from both plans (e.g. "not listed"): show it once
     items = sorted(set(items), key=lambda x: (x[0], sort_key(x[1]), x[2]))
     if waiting:
@@ -225,7 +237,7 @@ def fill_block(b, source, grades, rep, date_shown, today, denied, fmt):
             b.rows.append({"text": text, **style("")})
     if items:
         b.add("fill_missing", n=len(items))
-        for _, _, text in items:
+        for _, _, text, _, _ in items:
             b.rows.append({"text": text, **style("")})
     else:
         b.add("fill_all_other" if waiting else "fill_all")
@@ -239,6 +251,12 @@ def fill_block(b, source, grades, rep, date_shown, today, denied, fmt):
         b.add("fill_notes", n=len(notes))
     if pl["family_values"]:
         b.add("fill_family", n=pl["family_values"])
+    reasons = {}
+    for _, _, _, key, n in items:
+        reasons[key] = reasons.get(key, 0) + n
+    done = {"grades": pl["same_kinds"]["grade"], "absences": pl["same_kinds"]["absent"], "thematic": tpl["same"] if tpl else 0}
+    return {"blocked": False, "done": done, "waiting": len(waiting), "waiting_marks": waiting_marks,
+            "missing": sum(reasons.values()), "reasons": reasons}
 
 
 def blocks(source, grades, date_shown, today, denied=(), fmt=None, book=None):
@@ -247,18 +265,94 @@ def blocks(source, grades, date_shown, today, denied=(), fmt=None, book=None):
     b = Block(texts(book))
     lists = lists_block(b, source, grades, rep, date_shown)
     b.blank()
-    fill_block(b, source, grades, rep, date_shown, today, [list(x) for x in denied], fmt)
+    status = fill_block(b, source, grades, rep, date_shown, today, [list(x) for x in denied], fmt)
+    status["date"] = date_shown
     last = max((s["row"] for s in source["students"]), default=fmt["first_row"] - 1)
     marker = None
     if rep["exact"]:  # the same lists as the "lists_same" and "verdict_same" rows
         text, mfmt = b.t["marker_same"]
         marker = {"text": text.format(date=ddmm(date_shown)), **style(mfmt)}
     return {"class": source["class"], "sheet": source["sheet"], "start_row": last + 2, "can_publish": rep["ok"],
-            "exact": rep["exact"], "rows": b.rows, "marker": marker, "lists": lists}
+            "exact": rep["exact"], "rows": b.rows, "marker": marker, "lists": lists, "status": status}
+
+
+def class_key(cls):
+    m = re.match(r"^(\d+)-?(.*)$", cls)
+    return (int(m[1]), sort_key(m[2])) if m else (100, sort_key(cls))
+
+
+def cell(b, key, link=None, **kw):
+    text, fmt = b.t[key]
+    out = {"text": text.format(**kw), **style(fmt)}
+    if link:
+        out["link"] = link
+    return out
+
+
+def short_reason(b, key):
+    """A reason without the per-mark details, for the summary sheet."""
+    for k in ("sum_reason_" + key, "reason_" + key):
+        if k in b.t and "{" not in b.t[k][0]:
+            return b.t[k][0]
+    return key
+
+
+def summary(results, today, doc=None, book=None):
+    """The summary sheet of the table: one row per class from the results of blocks() (the blk_<class>.json files).
+    Returns {"rows": [[cell, ...], ...], "header_row", "first_class_row"}: a cell is {"text", "bold", "italic", "color"}
+    (+ "fill"; + "link" - the sheet title, for a link to the class sheet); rows are 1-based from row 1, an empty row is []."""
+    b = Block(texts(book))
+    rows = [[cell(b, "sum_title")], [cell(b, "sum_note", date=ddmmyyyy(today))]]
+    if doc:
+        rows.append([cell(b, "sum_doc", doc=doc)])
+    rows.append([])
+    rows.append([cell(b, k) for k in ("sum_col_class", "sum_col_group", "sum_col_date", "sum_col_lists", "sum_col_done",
+                                       "sum_col_left", "sum_col_next")])
+    header = len(rows)
+    for r in sorted(results, key=lambda r: class_key(r["class"])):
+        lists, st = r["lists"], r["status"]
+        lists_cell = cell(b, "sum_lists_" + lists["verdict"], add=len(lists["add"]), remove=len(lists["remove"]),
+                          n=lists.get("pairs", 0))
+        done = (cell(b, "sum_done_blocked") if st["blocked"] else
+                cell(b, "sum_done", grades=st["done"]["grades"], absences=st["done"]["absences"], thematic=st["done"]["thematic"]))
+        left = st["missing"] + st["waiting_marks"]
+        notes = []
+        if st["blocked"]:
+            notes.append(b.text("sum_blocked"))
+        if st["waiting"]:
+            notes.append(b.text("sum_wait", n=st["waiting"], marks=st["waiting_marks"]))
+        for key, n in sorted(st["reasons"].items(), key=lambda x: (-x[1], x[0])):
+            notes.append(b.text("sum_reason_item", reason=short_reason(b, key), n=n))
+        nxt = {"text": "; ".join(notes), **style("")} if notes else cell(b, "sum_next_none")
+        rows.append([cell(b, "sum_class", link=r["sheet"], name=r["class"]), cell(b, "sum_group", group=lists["group"]),
+                     cell(b, "sum_date", date=ddmm(st["date"])), lists_cell, done,
+                     cell(b, "sum_left", n=left) if left else cell(b, "sum_left_none"), nxt])
+    return {"rows": rows, "header_row": header, "first_class_row": header + 1}
+
+
+def main_summary(argv):
+    as_text = "--text" in argv
+    argv = [a for a in argv if a != "--text"]
+    out_path, argv = L.take_option(argv, "--out")
+    today, argv = L.take_option(argv, "--today")
+    doc, argv = L.take_option(argv, "--doc")
+    today = J.iso_day(today, "--today") or date.today().isoformat()
+    if not argv:
+        print(__doc__)
+        return 1
+    res = summary([J.load_json(a) for a in argv], today, doc)
+    if out_path:
+        Path(out_path).write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    if as_text or not out_path:
+        print("\n".join(" | ".join(c["text"] for c in row) for row in res["rows"]) if as_text
+              else json.dumps(res, ensure_ascii=False, indent=1))
+    return 0
 
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["summary"]:
+        return main_summary(argv[1:])
     as_text = "--text" in argv
     argv = [a for a in argv if a != "--text"]
     out_path, argv = L.take_option(argv, "--out")

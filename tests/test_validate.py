@@ -331,6 +331,22 @@ class JournalSource(unittest.TestCase):
         self.assertTrue(self.check("6-" + B))
         self.assertTrue(self.check("11" + A))
 
+    def check_summary(self, value):
+        V.errors.clear()
+        text = self.EXAMPLE.read_text(encoding="utf-8")
+        line = next(l for l in text.splitlines() if l.startswith("summary_sheet:"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "journal-source.md")
+            path.write_text(text.replace(line, f"summary_sheet: {value}"), encoding="utf-8")
+            V.check_journal_source(path, L.DATA / "config/mriia.md")
+        return [e for e in V.errors if "summary_sheet" in e]
+
+    def test_summary_sheet(self):
+        self.assertEqual(self.check_summary("Summary"), [])
+        self.assertTrue(self.check_summary("9-" + A))
+        title = next(l for l in self.EXAMPLE.read_text(encoding="utf-8").splitlines() if l.startswith("title_sheet:"))
+        self.assertTrue(self.check_summary(title.split(":", 1)[1].split("#")[0].strip()))
+
 
 class StorageMap(unittest.TestCase):
     STORAGE = ('---\nbase_dir: "lessons/{semester}/base"\nbackup_dir: Backups/app\n'

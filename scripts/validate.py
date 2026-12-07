@@ -844,8 +844,11 @@ def check_journal_source(path=None, mriia=None):
             err(path, f"{key} must be an ARGB colour like FFFFFF00 (got '{fm[key]}')")
     if not fm.get("thematic_fill") and not fm.get("thematic_note"):
         warn(path, "neither thematic_fill nor thematic_note: no column of the table counts as thematic")
-    if re.match(r"^\s*\d+\s*-?\s*\S+\s*$", str(fm.get("title_sheet", ""))):
-        err(path, f"title_sheet '{fm['title_sheet']}' looks like a class sheet name")
+    for key in ("title_sheet", "summary_sheet"):
+        if re.match(r"^\s*\d+\s*-?\s*\S+\s*$", str(fm.get(key, ""))):
+            err(path, f"{key} '{fm[key]}' looks like a class sheet name")
+    if fm.get("title_sheet") and fm.get("title_sheet") == fm.get("summary_sheet"):
+        err(path, "title_sheet and summary_sheet must be different sheets")
     off = fm.get("grades_off_parallels", [])
     for x in off if isinstance(off, list) else [off]:
         if not str(x).isdigit() or not 1 <= int(x) <= 11:

@@ -154,5 +154,59 @@ class Marker(Base):
         self.assertTrue(buf.getvalue().startswith("[A1:B1] "))
 
 
+class Summary(Base):
+    def test_status_counts(self):
+        res = self.run_blocks([(P1, [10, ABS, None]), (P2, [9, ABS, None])], [(1, M1, [[0, "10", ""]])])
+        st = res["status"]
+        self.assertEqual(st["date"], "2026-09-20")
+        self.assertEqual(st["done"], {"grades": 1, "absences": 0, "thematic": 0})
+        self.assertEqual((st["waiting"], st["waiting_marks"]), (1, 2))
+        self.assertEqual(st["reasons"], {"pending": 1})  # the absence of P1 on 11.09
+        self.assertEqual(st["missing"], 1)
+        self.assertEqual(res["lists"]["verdict"], "missing")
+
+    def test_rows(self):
+        same = self.run_blocks([(P1, [10, None, None])], [(1, M1, [[0, "10", ""]])])
+        left = self.run_blocks([(P1, [10, ABS, None]), (P2, [9, ABS, None])], [(1, M1, [[0, "10", ""]])])
+        left = dict(left, **{"class": "10-" + chr(0x410), "sheet": "10" + chr(0x410)})  # sorted after 9-th and 5-th classes
+        tx = B.texts()
+        res = B.summary([left, same], "2026-09-21", doc="doc.docx")
+        texts = [[c["text"] for c in row] for row in res["rows"]]
+        self.assertEqual(texts[0], [tx["sum_title"][0]])
+        self.assertEqual(texts[1], [tx["sum_note"][0].format(date="21.09.2026")])
+        self.assertEqual(texts[2], [tx["sum_doc"][0].format(doc="doc.docx")])
+        self.assertEqual(texts[3], [])
+        h = res["header_row"]
+        self.assertEqual(texts[h - 1][0], tx["sum_col_class"][0])
+        self.assertTrue(res["rows"][h - 1][0]["fill"])
+        first, second = res["rows"][h], res["rows"][h + 1]
+        self.assertEqual(first[0]["text"], CLS)
+        self.assertEqual(first[0]["link"], same["sheet"])
+        self.assertEqual(first[3]["text"], tx["sum_lists_same"][0])
+        self.assertEqual(first[5]["text"], tx["sum_left_none"][0])
+        self.assertEqual(first[6]["text"], tx["sum_next_none"][0])
+        self.assertEqual(second[0]["link"], "10" + chr(0x410))
+        self.assertEqual(second[3]["text"], tx["sum_lists_missing"][0].format(add=1, remove=0))
+        self.assertEqual(second[5]["text"], tx["sum_left"][0].format(n=3))
+        wait = tx["sum_wait"][0].format(n=1, marks=2)
+        item = tx["sum_reason_item"][0].format(reason=tx["reason_pending"][0], n=1)
+        self.assertEqual(second[6]["text"], wait + "; " + item)
+
+    def test_reason_with_details_has_a_short_text(self):
+        b = B.Block(B.texts())
+        for key in ("other_score", "absent_in_mriia", "score_in_mriia", "several_lessons", "not_listed"):
+            self.assertNotIn("{", B.short_reason(b, key))
+
+    def test_summary_command_text(self):
+        import contextlib, io, json
+        res = self.run_blocks([(P1, [10, None, None])], [(1, M1, [[0, "10", ""]])])
+        f = Path(self.tmp.name) / "blk.json"
+        f.write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(B.main(["summary", str(f), "--today", TODAY, "--text"]), 0)
+        self.assertIn(CLS + " | ", buf.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
