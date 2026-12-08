@@ -8,9 +8,9 @@ Usage:
 Students: the lists of the teacher's subgroups (scripts/students.py, storage.md students_dir / students_file).
 Files: storage.md evacuation_dir / evacuation_file. Texts, columns, fonts and sizes: data/config/evacuation-lists.md.
 A page: the title with the class, the subtitle (subject, subgroup - not the whole class), a short instruction in
-small print, the table of the subgroup (about half of the page), empty rows for students of the other subgroup
-(at least as many as the students, the subgroups being about halves of the class;
-one row height for both tables, as many empty rows as fit), the teacher's full name and fields for the signature, date and time, the date it was made.
+small print, one table: the students of the subgroup, then empty rows for students of the other subgroup,
+numbered on, after a note in small print that they are for the other subgroup (at least as many as the students, the subgroups being about halves of the class; one row height,
+as many empty rows as fit), the teacher's full name, fields for the signature, date and time, the date it was made.
 
 States: missing, current, outdated (students, subgroup, teacher or texts changed), extra (a PDF of a class that
 is not in the lists: only reported, never removed). The file of all classes (storage.md evacuation_all_file): the
@@ -45,16 +45,16 @@ import students as S
 CONFIG = L.DATA / "config/evacuation-lists.md"
 DEFAULTS = {"evacuation_dir": "students/evacuation/{semester}", "evacuation_file": "evacuation_{class}.pdf",
             "evacuation_all_file": "evacuation_all.pdf"}
-REQUIRED = ("title", "subtitle", "instruction", "own_heading", "other_heading", "columns", "column_mm",
+REQUIRED = ("title", "subtitle", "instruction", "own_heading", "other_note", "columns", "column_mm",
             "teacher_label", "sign_labels", "made_line", "font", "page_margin_mm", "row_mm", "blank_rows_min")
-LAYOUT = 2          # raise when the page layout in this script changes: every file becomes outdated
+LAYOUT = 3          # raise when the page layout in this script changes: every file becomes outdated
 MARK = "ata-evacuation-"
 PAGE_MM = (210, 297)
 PT_MM = 25.4 / 72
 SOFFICE_MAC = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
 # font sizes, pt
 TITLE_PT, SUB_PT, NOTE_PT, HEAD_PT, NAME_PT, NUM_PT, FOOT_PT, MADE_PT = 15, 10, 8, 11, 11, 10, 11, 7.5
-HEADER_ROW_MM, SIGN_ROW_MM = 5.5, 9
+HEADER_ROW_MM, SIGN_ROW_MM, NOTE_ROW_MM = 5.5, 9, 4.5
 TRY_TALLER = 1.05  # rows a bit taller than the estimate first; lower (then fewer empty ones) while the page overflows
 STEP_MM = 0.2
 BOLD, ITALIC, BG = ' fo:font-weight="bold"', ' fo:font-style="italic"', ' fo:background-color="{}"'
@@ -217,7 +217,7 @@ def clamp_row(cfg, h):
 def texts(cls, info, cfg, subject, today):
     values = {"class": cls, "group": info["group"], "count": info["count"], "subject": subject,
               "date": today.strftime("%d.%m.%Y")}
-    return {k: fill(cfg[k], **values) for k in ("title", "subtitle", "instruction", "own_heading", "other_heading",
+    return {k: fill(cfg[k], **values) for k in ("title", "subtitle", "instruction", "own_heading", "other_note",
                                                  "made_line")}
 
 
@@ -229,7 +229,7 @@ def layout(cls, info, cfg, subject, today):
     used = (lines_of(t["title"], TITLE_PT, width) * line_mm(TITLE_PT) + 1.5
             + lines_of(t["subtitle"], SUB_PT, width) * line_mm(SUB_PT) + 2
             + lines_of(t["instruction"], NOTE_PT, width) * line_mm(NOTE_PT) + 3
-            + 2 * (line_mm(HEAD_PT) + 2 + 1) + 2 * HEADER_ROW_MM
+            + line_mm(HEAD_PT) + 2 + 1 + HEADER_ROW_MM + NOTE_ROW_MM
             + line_mm(FOOT_PT) + 3 + SIGN_ROW_MM + line_mm(MADE_PT) + 2)
     free = PAGE_MM[1] - 2 * cfg["page_margin_mm"][0] - used
     n = info["count"]
@@ -245,16 +245,23 @@ def para(style, text):
     return f'<text:p text:style-name="{style}">{x(text)}</text:p>'
 
 
-def table(name, cfg, rows, row_style):
-    """A table of the four columns: a header row, then rows of [number, name] (name may be empty)."""
+def table(name, cfg, rows):
+    """A table of the four columns: a header row, then rows of (number, name, row style); the name may be empty.
+    A row with the number None is a note across the table (its text in the name), in small print."""
     out = [f'<table:table table:name="{name}" table:style-name="T">']
     out += [f'<table:table-column table:style-name="C{i}"/>' for i in range(4)]
     out.append('<table:table-header-rows><table:table-row table:style-name="RH">')
     out += [f'<table:table-cell table:style-name="CH" office:value-type="string">{para("PH", c)}</table:table-cell>'
             for c in cfg["columns"]]
     out.append("</table:table-row></table:table-header-rows>")
-    for num, name_ in rows:
+    for num, name_, row_style in rows:
         out.append(f'<table:table-row table:style-name="{row_style}">')
+        if num is None:
+            out.append(f'<table:table-cell table:style-name="CB" table:number-columns-spanned="4" office:value-type="string">'
+                       f'{para("PO", name_)}</table:table-cell>')
+            out += ["<table:covered-table-cell/>"] * 3
+            out.append("</table:table-row>")
+            continue
         out.append(f'<table:table-cell table:style-name="CB" office:value-type="string">{para("PN", num)}</table:table-cell>')
         out.append(f'<table:table-cell table:style-name="CB" office:value-type="string">{para("PC", name_)}</table:table-cell>')
         out += ['<table:table-cell table:style-name="CB" office:value-type="string"><text:p text:style-name="PC"/></table:table-cell>'] * 2
@@ -301,6 +308,7 @@ def page(cls, info, cfg, teacher, subject, today, blank, fp, row_h):
         pstyle("PT", TITLE_PT, bold=True, align="center", after=1.5),
         pstyle("PS", SUB_PT, align="center", color="#333333", after=2),
         pstyle("PI", NOTE_PT, color="#444444", italic=True, after=3),
+        pstyle("PO", NOTE_PT, color="#555555", italic=True),
         pstyle("PH2", HEAD_PT, bold=True, before=2, after=1),
         pstyle("PH", NUM_PT, bold=True, align="center"),
         pstyle("PN", NUM_PT, align="center"),
@@ -311,7 +319,7 @@ def page(cls, info, cfg, teacher, subject, today, blank, fp, row_h):
         f'<style:style style:name="T" style:family="table"><style:table-properties style:width="{width}mm" '
         f'table:align="left"/></style:style>',
         cols, sign_cols,
-        row("RH", HEADER_ROW_MM), row("RO", row_h), row("RB", row_h), row("RS", SIGN_ROW_MM),
+        row("RH", HEADER_ROW_MM), row("RO", row_h), row("RB", row_h), row("RN", NOTE_ROW_MM), row("RS", SIGN_ROW_MM),
         cell("CH", ("top", "bottom", "left", "right"), bg="#E6E6E6"),
         cell("CB", ("top", "bottom", "left", "right")),
         cell("SL", (), valign="bottom"),
@@ -326,9 +334,10 @@ def page(cls, info, cfg, teacher, subject, today, blank, fp, row_h):
     body = "".join([
         para("PT", t["title"]), para("PS", t["subtitle"]), para("PI", t["instruction"]),
         para("PH2", t["own_heading"]),
-        table("own", cfg, [(i, n) for i, n in enumerate(info["students"], 1)], "RO"),
-        para("PH2", t["other_heading"]),
-        table("other", cfg, [(i, "") for i in range(1, blank + 1)], "RB"),
+        # one table: the subgroup, then empty rows for the other subgroup, numbered on
+        table("list", cfg, [(i, n, "RO") for i, n in enumerate(info["students"], 1)]
+              + [(None, t["other_note"], "RN")]
+              + [(i, "", "RB") for i in range(info["count"] + 1, info["count"] + blank + 1)]),
         f'<text:p text:style-name="PF">{x(cfg["teacher_label"])} <text:span text:style-name="B">{x(teacher)}</text:span></text:p>',
         '<table:table table:name="sign" table:style-name="TS">',
         "".join(f'<table:table-column table:style-name="SC{i}"/>' for i in range(6)),

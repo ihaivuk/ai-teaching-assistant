@@ -98,7 +98,11 @@ class Page(Root):
         ns = {"table": "urn:oasis:names:tc:opendocument:xmlns:table:1.0"}
         tables = {t.get("{%s}name" % ns["table"]): t for t in tree.iter("{%s}table" % ns["table"])}
         rows = lambda name: len(tables[name].findall("table:table-row", ns))   # noqa: E731 (header rows apart)
-        self.assertEqual((rows("own"), rows("other"), rows("sign")), (2, 7, 1))
+        self.assertEqual((rows("list"), rows("sign")), (2 + 1 + 7, 1))   # the students, the note, the empty rows
+        nums = [r.findall(".//{urn:oasis:names:tc:opendocument:xmlns:text:1.0}p")[0].text
+                for r in tables["list"].findall("table:table-row", ns)]
+        self.assertEqual(nums, ["1", "2", self.cfg["other_note"]] + [str(i) for i in range(3, 10)])   # numbered on
+        self.assertEqual(doc.count("<table:table-header-rows>"), 1)           # one header row, no heading over the empty rows
         self.assertIn("Bondar &amp; Co", doc)
         self.assertIn("Teacher Name", doc)
         self.assertIn(E.MARK + "0123456789abcdef", doc)
