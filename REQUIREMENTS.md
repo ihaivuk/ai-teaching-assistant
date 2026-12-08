@@ -115,10 +115,10 @@ Required for: all `mriia-*` skills that read or write Mriia. Check: by hand.
 
 ### LibreOffice (`soffice`)
 
-Required for: `pack_check.py`, `print_day.py`, `lesson-*` skills. Check: `render`.
+Required for: `pack_check.py`, `print_day.py`, `evacuation_lists.py`, `student_card.py`, `lesson-*` skills. Check: `render`.
 
 - **Why:** generated documents and presentations must be checked as they will look on paper and on screen; LibreOffice converts them to PDF without opening a window. The classroom computers use LibreOffice too, so this is what students will see.
-- **Used for:** real rendering and page counts (`pack_check.py`), print files (`print_day.py`), evacuation lists (`evacuation_lists.py`), previews of slides and documents in the `lesson-*` skills.
+- **Used for:** real rendering and page counts (`pack_check.py`), print files (`print_day.py`), evacuation lists (`evacuation_lists.py`), student cards in `.docx` (`student_card.py`), previews of slides and documents in the `lesson-*` skills.
 
 ### LibreOffice with the classroom language pack on Ubuntu (for `lo_ui.py dump` only)
 

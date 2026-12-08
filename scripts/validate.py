@@ -410,7 +410,8 @@ def check_storage(path=None):
                "staff_file": {"date"}, "class_supervisors_file": {"school_year"},
                "teaching_load_file": {"date"}, "students_file": {"semester"},
                "evacuation_dir": {"semester"}, "evacuation_file": {"class"},
-               "evacuation_all_file": set()}
+               "evacuation_all_file": set(), "annual_grades_file": {"school_year"},
+               "student_cards_dir": {"school_year"}, "student_card_file": {"class", "name"}}
     for key, names in allowed.items():
         for name in sorted(set(re.findall(r"\{(\w+)\}", fm.get(key, ""))) - names):
             err(path, f"{key}: unknown placeholder {{{name}}}")

@@ -32,6 +32,10 @@ students_file: "students_{semester}.md"   # один файл на семест�
 evacuation_dir: "students/evacuation/{semester}"   # списки учнів, евакуйованих в укриття під час повітряної тривоги, PDF на клас (evacuation_lists.py); перезапуск оновлює змінені
 evacuation_file: "Список_евакуйованих_в_укриття_{class}.pdf"   # файл класу в evacuation_dir
 evacuation_all_file: "Списки_евакуйованих_в_укриття_усі_класи.pdf"   # усі класи одним файлом для друку, по сторінці на клас (evacuation_dir)
+grades_dir: grades                # оцінки учнів з ПІБ (лише iCloud), по файлу на навчальний рік
+annual_grades_file: "annual-grades_{school_year}.md"   # річні оцінки учнів за предметами за навчальний рік: рядок на учня (annual_grades.py)
+student_cards_dir: "grades/cards/{school_year}"   # картки учнів з річними оцінками, .docx (student_card.py)
+student_card_file: "Картка_{class}_{name}.docx"   # картка учня в student_cards_dir; {name} — ПІБ через «_»; перезаписується
 class_supervisors_file: "class-supervisors_{school_year}.md"   # класні керівники на навчальний рік (class_supervisors.py)
 backup_keep_all_days: 7             # резервні копії: усі копії за стільки останніх днів
 backup_keep_days: 60                # і ще по одній (найновішій) на день за стільки днів; старіші видаляються, найновіша копія лишається завжди

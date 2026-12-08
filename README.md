@@ -167,12 +167,17 @@ flowchart TB
         S15["family-parents-messages<br/>повідомлення батькам про контрольну"]
         S16["class-supervisors<br/>класний керівник класу й навпаки,<br/>хто що викладає в класі"]
         S17["evacuation-lists<br/>списки учнів, евакуйованих в укриття, PDF"]
+        S18["student-annual-grades<br/>річні оцінки учня чи класу"]
+        S19["my-students-annual<br/>мої підгрупи з торішніми річними"]
+        S20["annual-grades-stats<br/>статистика річних: рівні, якість"]
+        S21["students-attention<br/>учні, що потребують уваги"]
+        S22["student-card<br/>картка учня з річними, .docx"]
     end
     S14 -.->|форма| S15
     G1 & G2 & G3 --> C["mriia-core<br/>дані · уроки дня · ID журналів · превʼю → так → запис → перевірка · журнал дій"]
     C --> D1[("Репозиторій даних<br/>data/")]
-    C --> D2[("Основне сховище файлів<br/>materials/, lessons/, logs/, staff/, students/")]
-    S16 & S17 --> D2
+    C --> D2[("Основне сховище файлів<br/>materials/, lessons/, logs/, staff/, students/, grades/")]
+    S16 & S17 & S18 & S19 & S20 & S21 & S22 --> D2
     S15 --> D1
     C --> M1["Мрія · читання<br/>GET /api/v2"]
     C --> M2["Мрія · запис<br/>лише веб-інтерфейс, після «так»"]
