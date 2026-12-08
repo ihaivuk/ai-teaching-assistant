@@ -164,4 +164,4 @@ Required for: `lesson-slides`, `lesson-practice`, `lesson-notes`, `lesson-materi
 Required for: `pack_check.py`, `print_day.py`, visual checks in `lesson-core`, `lesson-content`, `mriia-student-lists-check`; `pdftotext` — `pdf_to_md.py`. Check: `render` (`pdftotext` by hand).
 
 - **Why:** quick work with PDF files without opening them: page counts, page images, joining files, text.
-- **Used for:** `pdfinfo` — page counts (`pack_check.py`, `evacuation_lists.py`, which also reads the PDF keywords); `pdftoppm` — page images for visual checks; `pdfunite` — joining files to print (`print_day.py`); `pdftotext` — text of a PDF for `pdf_to_md.py`.
+- **Used for:** `pdfinfo` — page counts (`pack_check.py`, `evacuation_lists.py`, which also reads the PDF keywords); `pdftoppm` — page images for visual checks; `pdfunite` — joining files to print (`print_day.py`, the file of all classes of `evacuation_lists.py`); `pdftotext` — text of a PDF for `pdf_to_md.py`.

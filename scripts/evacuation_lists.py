@@ -13,7 +13,9 @@ small print, the table of the subgroup (about half of the page), empty rows for 
 one row height for both tables, as many empty rows as fit), the teacher's full name and fields for the signature, date and time, the date it was made.
 
 States: missing, current, outdated (students, subgroup, teacher or texts changed), extra (a PDF of a class that
-is not in the lists: only reported, never removed). build writes the missing and outdated files of the classes
+is not in the lists: only reported, never removed). The file of all classes (storage.md evacuation_all_file): the
+pages of every class in the order of the lists, to print them at once; made with pdfunite after the classes,
+outdated when a class file is newer or the number of classes changed; incomplete while a class file is missing. build writes the missing and outdated files of the classes
 asked (all by default; --force: also the current ones). Each page is made by LibreOffice from a flat ODF text
 document and checked to be one page before it replaces the file. What a file was made from is kept as a
 fingerprint in the PDF keywords (read with pdfinfo). Main lessons only. No language-specific literals.
@@ -41,7 +43,8 @@ import profiles as P
 import students as S
 
 CONFIG = L.DATA / "config/evacuation-lists.md"
-DEFAULTS = {"evacuation_dir": "students/evacuation/{semester}", "evacuation_file": "evacuation_{class}.pdf"}
+DEFAULTS = {"evacuation_dir": "students/evacuation/{semester}", "evacuation_file": "evacuation_{class}.pdf",
+            "evacuation_all_file": "evacuation_all.pdf"}
 REQUIRED = ("title", "subtitle", "instruction", "own_heading", "other_heading", "columns", "column_mm",
             "teacher_label", "sign_labels", "made_line", "font", "page_margin_mm", "row_mm", "blank_rows_min")
 LAYOUT = 2          # raise when the page layout in this script changes: every file becomes outdated
@@ -83,7 +86,7 @@ def places(sem, root):
     cfg = {k: fm.get(k) or v for k, v in DEFAULTS.items()}
     folder = root / cfg["evacuation_dir"].format(semester=sem)
     pattern = re.compile("^" + re.escape(cfg["evacuation_file"]).replace(re.escape("{class}"), "(.+)") + "$")
-    return folder, cfg["evacuation_file"], pattern
+    return folder, cfg["evacuation_file"], pattern, cfg["evacuation_all_file"]
 
 
 def fingerprint(cls, info, cfg, teacher, subject):
@@ -114,6 +117,33 @@ def made_from(path):
     return m[1] if m else None
 
 
+def all_state(path, class_paths):
+    """State of the file of all classes: incomplete (a class file is missing), missing, outdated, current."""
+    path, files = Path(path), [Path(p) for p in class_paths]
+    if not files or not all(f.exists() for f in files):
+        return "incomplete"
+    if not path.exists():
+        return "missing"
+    if path.stat().st_mtime < max(f.stat().st_mtime for f in files) or pdf_info(path)["pages"] != len(files):
+        return "outdated"
+    return "current"
+
+
+def build_all(sv):
+    """Join the class files into the file of all classes (pdfunite); its path."""
+    pdfunite = tool("pdfunite")
+    if not pdfunite:
+        sys.exit("pdfunite is needed (brew install poppler)")
+    out = Path(sv["all"]["path"])
+    with tempfile.TemporaryDirectory() as tmp:
+        joined = Path(tmp) / "all.pdf"
+        r = subprocess.run([pdfunite, *[c["path"] for c in sv["classes"]], str(joined)], capture_output=True, text=True)
+        if r.returncode != 0 or pdf_info(joined)["pages"] != len(sv["classes"]):
+            sys.exit("pdfunite failed: " + r.stderr.strip())
+        shutil.copy(joined, out)
+    return out
+
+
 def survey(sem=None, root=None):
     """The lists, the teacher and every class with its file, state and fingerprint."""
     root = root or S.root_folder()
@@ -121,7 +151,7 @@ def survey(sem=None, root=None):
     cfg = config()
     fields = L.read_teacher()["fields"]
     teacher, subject = fields.get("teacher", ""), fields.get("subject", "")
-    folder, name, pattern = places(data["semester"], root)
+    folder, name, pattern, all_name = places(data["semester"], root)
     items = []
     for cls, info in data["classes"].items():
         path = folder / name.format(**{"class": cls})
@@ -132,10 +162,12 @@ def survey(sem=None, root=None):
     extra = []
     for p in sorted(folder.glob("*.pdf")) if folder.is_dir() else []:
         m = pattern.match(p.name)
-        if m and S.norm_class(m[1]) not in data["classes"]:
+        if m and p.name != all_name and S.norm_class(m[1]) not in data["classes"]:
             extra.append(str(p))
+    every = {"path": str(folder / all_name)}
+    every["state"] = all_state(every["path"], [c["path"] for c in items])
     return {"semester": data["semester"], "lists": data["path"], "root": str(root), "folder": str(folder), "classes": items,
-            "extra": extra, "errors": data["errors"], "warnings": data["warnings"],
+            "all": every, "extra": extra, "errors": data["errors"], "warnings": data["warnings"],
             "data": data, "cfg": cfg, "teacher": teacher, "subject": subject}
 
 
@@ -408,6 +440,7 @@ def main(argv=None):
             print(f"{sv['folder']}")
             for c in sv["classes"]:
                 print(f"  {c['class']:5} subgroup {c['group']}  {c['count']:2} students  {c['state']}")
+            print(f"  all classes  {sv['all']['state']}  {Path(sv['all']['path']).name}")
             for p in sv["extra"]:
                 print(f"  extra (not in the lists, not removed): {Path(p).name}")
             drive_report(*drive_plan(sv), dry_run=True)
@@ -421,6 +454,9 @@ def main(argv=None):
         for c in todo:
             act = "write" if "--force" in flags or c["state"] != "current" else "keep"
             print(f"  {c['class']:5} {c['state']:8} -> {act}  {Path(c['path']).name}")
+        act = "keep" if sv["all"]["state"] == "current" and "--force" not in flags and \
+            not any(c["state"] != "current" for c in todo) else "write"
+        print(f"  all classes {sv['all']['state']} -> {act}  {Path(sv['all']['path']).name}")
         drive_report(*drive_plan(sv), dry_run=True)
         return 0
     done = build(sv, wanted, "--force" in flags)
@@ -433,6 +469,15 @@ def main(argv=None):
                   f"{blank} empty rows, rows {h} mm  {Path(c['path']).name}")
         else:
             print(f"  {c['class']:5} unchanged  {Path(c['path']).name}")
+    state = all_state(sv["all"]["path"], [c["path"] for c in sv["classes"]])
+    if state == "incomplete":
+        print("  all classes: not made, a class file is missing (build without classes)")
+    elif state != "current" or written or "--force" in flags:
+        build_all(sv)
+        print(f"  all classes {'new' if state == 'missing' else 'updated'}: {len(sv['classes'])} pages  "
+              f"{Path(sv['all']['path']).name}")
+    else:
+        print(f"  all classes unchanged  {Path(sv['all']['path']).name}")
     for p in sv["extra"]:
         print(f"  extra (not in the lists, not removed): {Path(p).name}")
     drive_report(*drive_plan(sv))

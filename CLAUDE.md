@@ -29,7 +29,7 @@
 | Класні керівники на навчальний рік (`verified: false` — перенесено з попереднього року, може бути не актуалізовано) | iCloud: `…/Teaching/ai-teaching-assistant-files/staff/class-supervisors_<school-year>.md` |
 | Хто які предмети в яких класах викладає — за розкладом школи, що діє з дати з назви файлу | iCloud: `…/Teaching/ai-teaching-assistant-files/staff/teaching-load_<date>.md` |
 | Списки учнів по класах — лише підгрупа вчителя з інформатики (номер підгрупи), без сімейної форми; первинне джерело списків для скілів | iCloud: `…/Teaching/ai-teaching-assistant-files/students/students_<semester>.md` |
-| Списки учнів на евакуацію під час повітряної тривоги, PDF на клас (тексти — `data/config/evacuation-lists.md`) | iCloud: `…/Teaching/ai-teaching-assistant-files/students/evacuation/<semester>/` (робить `scripts/evacuation_lists.py`, скіл `evacuation-lists`); копія — той самий шлях на Google Drive (`evacuation_lists.py build`, `drive_sync.py`) |
+| Списки учнів, евакуйованих в укриття під час повітряної тривоги, PDF на клас і всі класи одним файлом (тексти — `data/config/evacuation-lists.md`) | iCloud: `…/Teaching/ai-teaching-assistant-files/students/evacuation/<semester>/` (робить `scripts/evacuation_lists.py`, скіл `evacuation-lists`); копія — той самий шлях на Google Drive (`evacuation_lists.py build`, `drive_sync.py`) |
 | Резервні копії журналів з Мрії (експорт .xlsx з ПІБ і оцінками) | iCloud: `…/Teaching/ai-teaching-assistant-files/backups/mriia/<semester>/<date>/` (робить `scripts/mriia_backup.py`, скіл `mriia-grades-backup`) |
 
 Скіли в `skills/` написані для Cowork і згадують шляхи `$HOME/mnt/Projects--ai-teaching-assistant` та `$HOME/mnt/Teaching--ai-teaching-assistant-files`. У Claude Code це відповідно корінь репозиторію та iCloud-папка вище.
@@ -80,11 +80,11 @@ python3 scripts/mriia_backup.py plan|take|status|list|prune ...  # копії ж
 python3 scripts/class_supervisors.py class 9-В|person <name>|list [--year 2026-27]  # класний керівник класу й навпаки, зі списків в iCloud staff/ (скіл class-supervisors)
 python3 scripts/class_supervisors.py teachers 5-Г [англійську]  # хто що викладає в класі, за розкладом школи (staff/teaching-load_<date>.md)
 python3 scripts/students.py list | class 5-В          # списки підгруп учителя (iCloud students/), первинне джерело списків учнів
-python3 scripts/evacuation_lists.py status | build [5-В ...] [--force] [--dry-run]  # списки на евакуацію, PDF на клас; перезапуск оновлює змінені й копіює на Google Drive (скіл evacuation-lists)
+python3 scripts/evacuation_lists.py status | build [5-В ...] [--force] [--dry-run]  # списки евакуйованих в укриття, PDF на клас; перезапуск оновлює змінені й копіює на Google Drive (скіл evacuation-lists)
 python3 scripts/online_lessons.py expect|plan 2026-12-01 [2026-12-05] [--mriia state.json]  # дистанційні уроки: дані й що змінити в Мрії (скіл mriia-online-lessons)
 python3 scripts/validate.py                        # перевірка даних (основні заняття й усі напрями)
 ATA_TRACK=patronage python3 scripts/prepare_day.py status 2026-12-02  # будь-яка команда для напряму data/tracks/<track>/: лише його заняття
-python3 scripts/drive_sync.py 2026-11-23 [2026-11-27] [--dry-run]  # копії готових комплектів дня й списків на евакуацію семестру на Google Drive (iCloud -> Drive)
+python3 scripts/drive_sync.py 2026-11-23 [2026-11-27] [--dry-run]  # копії готових комплектів дня й списків евакуйованих в укриття семестру на Google Drive (iCloud -> Drive)
 python3 scripts/check_env.py                       # чи готовий цей комп'ютер: інструменти, пакети, iCloud, hook, копії, плагін
 python3 scripts/backup_lessons.py [--list]          # резервна копія lessons/ і logs/ поза iCloud (якщо щось змінилося)
 python3 scripts/build_plugin.py                    # перевірити скіли й зібрати dist/ai-teaching-assistant.plugin

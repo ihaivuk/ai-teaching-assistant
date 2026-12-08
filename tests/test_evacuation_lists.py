@@ -127,13 +127,40 @@ class States(Root):
         fps = {c["class"]: c["fingerprint"] for c in sv["classes"]}
         for c in sv["classes"]:
             Path(c["path"]).write_bytes(b"%PDF")
-        _, name, _ = E.places(SEM, self.root)
+        _, name, _, _ = E.places(SEM, self.root)
         (folder / name.format(**{"class": "9-" + A})).write_bytes(b"%PDF")
         made = {str(Path(c["path"])): fps[c["class"]] if c["class"] == C5A else "0" * 16 for c in sv["classes"]}
         with mock.patch.object(E, "made_from", lambda p: made.get(str(p))):
             sv = E.survey(SEM)
         self.assertEqual({c["class"]: c["state"] for c in sv["classes"]}, {C5A: "current", C5B: "outdated"})
         self.assertEqual([Path(p).name for p in sv["extra"]], [name.format(**{"class": "9-" + A})])
+
+
+class AllClasses(Root):
+    def test_states(self):
+        folder = self.root / "lists"
+        folder.mkdir()
+        a, b, every = folder / "a.pdf", folder / "b.pdf", folder / "all.pdf"
+        a.write_bytes(b"%PDF")
+        self.assertEqual(E.all_state(every, [a, b]), "incomplete")      # a class file is missing
+        b.write_bytes(b"%PDF")
+        self.assertEqual(E.all_state(every, [a, b]), "missing")
+        every.write_bytes(b"%PDF")
+        os.utime(every, (a.stat().st_atime, a.stat().st_mtime + 10))
+        with mock.patch.object(E, "pdf_info", lambda p: {"pages": 2, "keywords": ""}):
+            self.assertEqual(E.all_state(every, [a, b]), "current")
+            os.utime(b, (b.stat().st_atime, every.stat().st_mtime + 10))   # a class was rewritten after it
+            self.assertEqual(E.all_state(every, [a, b]), "outdated")
+        os.utime(every, (a.stat().st_atime, b.stat().st_mtime + 10))
+        with mock.patch.object(E, "pdf_info", lambda p: {"pages": 3, "keywords": ""}):
+            self.assertEqual(E.all_state(every, [a, b]), "outdated")       # another number of classes
+
+    def test_not_an_extra_class(self):
+        self.write({C5A: ("1", ["Petrenko Ivan"])})
+        sv = E.survey(SEM)
+        Path(sv["folder"]).mkdir(parents=True)
+        Path(sv["all"]["path"]).write_bytes(b"%PDF")
+        self.assertEqual(E.survey(SEM)["extra"], [])
 
 
 class Drive(Root):
@@ -190,6 +217,22 @@ class Build(Root):
         sv = E.survey(SEM)
         self.assertEqual([c["state"] for c in sv["classes"]], ["current", "outdated"])
         self.assertEqual([d[0] for d in E.build(sv, today=TODAY)], [C5B])
+
+    def test_main_makes_the_file_of_all_classes(self):
+        self.write({C5A: ("1", ["Petrenko Ivan"]), C5B: ("2", ["Koval Oleh"])})
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(E.main(["build", "--semester", SEM]), 0)
+        sv = E.survey(SEM)
+        self.assertIn("all classes new: 2 pages", out.getvalue())
+        self.assertEqual(E.pdf_info(sv["all"]["path"])["pages"], 2)
+        self.assertEqual(sv["all"]["state"], "current")
+        with redirect_stdout(io.StringIO()) as out:
+            E.main(["build", "--semester", SEM])
+        self.assertIn("all classes unchanged", out.getvalue())
+        self.write({C5A: ("1", ["Petrenko Ivan", "Melnyk Iryna"]), C5B: ("2", ["Koval Oleh"])})
+        with redirect_stdout(io.StringIO()) as out:
+            E.main(["build", "--semester", SEM])
+        self.assertIn("all classes updated", out.getvalue())
 
 
 if __name__ == "__main__":
