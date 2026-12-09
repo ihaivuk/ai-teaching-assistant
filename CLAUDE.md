@@ -74,6 +74,7 @@ python3 scripts/print_day.py 2026-11-20 [--dry-run]  # 00_Друк.pdf у пап
 python3 scripts/test_links.py day 2026-12-08 | lesson 9 20 | test <test.json> [--replace] [--dry-run]  # test/Тести_до_уроку.docx у папці уроку з поточним чи тематичним тестом; Нотатка_до_тесту.docx у папці сімейного чи індивідуального: посилання, коментар, результати, відповіді
 python3 scripts/plan_export.py 11 [--semester 2026-27-s2] [--dry-run]  # КТП у шаблоні Мрії для імпорту (скіл mriia-plan-builder)
 python3 scripts/journal_check.py expect|report ...  # звірка журналів Мрії (скіл mriia-journal-export)
+python3 scripts/journal_check.py timetable ids|report ... [--today D]  # чи стоять уроки поточного тижня в Мрії на своїх місцях (скіл mriia-student-lists-check)
 python3 scripts/journal_fill.py source|roster|plan|verify ...  # оцінки й «н» з таблиці journal_<semester> в Мрію (скіл mriia-journal-fill; файли з ПІБ — лише scratchpad)
 python3 scripts/journal_fill.py pull|pull-verify ...  # навпаки: позначки, що є лише в Мрії, — у порожні клітинки таблиці (той самий скіл)
 python3 scripts/journal_fill.py plan ... --thematic       # тематичні: колонки, яких бракує, і оцінки в них (скіл mriia-thematic-fill)

@@ -10,6 +10,15 @@ Usage:
       rows, topics that differ from the plan, lessons without topic / study notes /
       homework, homework counters
 
+  python3 scripts/journal_check.py timetable ids [<class> ...] [--today YYYY-MM-DD]
+      one line of JSON for skills/mriia-student-lists-check/scripts/timetable.js: the week
+      of today (Monday..Sunday) and the Mriia journal id of every class
+  python3 scripts/journal_check.py timetable report mriia.json [--today YYYY-MM-DD] [--json]
+      the Mriia timetable of the week of today against the school timetable: the grid with the
+      timetable changes of the schedule file (second table) and the exceptions; groups of
+      lessons that differ: kind 'time' (same date, other lesson number), 'extra' (only in
+      Mriia), 'missing' (not in Mriia), with day, lesson numbers and times, dates
+
 Result rows of collect.js: [class, date, start, kind, plan lesson, Mriia topic, notes, homeworks]
   kind: ok, topic (Mriia topic differs from the plan), empty (no topic in Mriia),
         missing (expected, not in Mriia), extra (in Mriia, not expected)
@@ -17,6 +26,7 @@ Result rows of collect.js: [class, date, start, kind, plan lesson, Mriia topic, 
 No language-specific literals: exception words come from data/exceptions/<semester>.md,
 xlsx column titles from data/config/reports.md.
 """
+import datetime as dt
 import json
 import re
 import sys
@@ -56,6 +66,109 @@ def expect(start, end, only=()):
                 rows.append([day.isoformat(), s["time"][:5], k, norm(topic)])
         out["classes"].append([cls, int(ids["mriia_epy_id"]), rows])
     return out
+
+
+def timetable_week(today=None, sem=None):
+    """(front matter, slots, days off, Monday, Sunday) of the week of today.
+
+    The timetable check answers one question: are this week's lessons in their places in Mriia.
+    """
+    today = today or dt.date.today()
+    start = today - dt.timedelta(days=today.weekday())
+    end = start + dt.timedelta(days=6)
+    sem = sem or L.semester_for(start)
+    fm, slots = L.load_schedule(L.schedule_path(sem))
+    off = L.load_calendar(fm["school_year"])
+    return fm, slots, off, start, end
+
+
+def timetable_ids(only=(), today=None, sem=None):
+    """Week and Mriia journal ids for timetable.js."""
+    fm, slots, _, start, end = timetable_week(today, sem)
+    classes, _ = publish_prep.teacher_config()
+    taught = {s["class"] for s in slots}
+    ids = [[c, int(v["mriia_epy_id"])] for c, v in classes.items()
+           if v.get("mriia_epy_id") and c in taught and (not only or c in only)]
+    return {"from": start.isoformat(), "to": end.isoformat(), "classes": ids}
+
+
+def timetable(mriia, today=None, sem=None):
+    """Groups of lessons of the week of today where the Mriia timetable differs from the school one.
+
+    mriia: {"classes": {class: [[date, start], ...]}, "errors": [...]} from timetable.js.
+    A cancelled lesson (exceptions) may be in Mriia or not. Same date, one lesson only in
+    Mriia and one only expected - kind 'time'. Groups: same class, kind, weekday, lesson
+    numbers and times; 'change' - the timetable change row behind the expected lesson (or
+    behind the Mriia lesson being out of date), 'past' - dates before today, 'holiday' -
+    every date in a period without lessons.
+    """
+    today = today or dt.date.today()
+    fm, slots, off, start, end = timetable_week(today, sem)
+    classes, _ = publish_prep.teacher_config()
+    n_of = {t[:5]: n for n, t in fm["_times"].items()}
+    days = fm["_days"]
+    groups, checked = {}, []
+
+    def slot(t):
+        return [n_of.get(t), t] if t else None
+
+    def old_change(cls, day, t):
+        return next((c for c in reversed(fm["_changes"]) if c["class"] == cls and c["wd"] == day.weekday()
+                     and n_of.get(t) == c["n"] and day >= c["from"]), None)
+
+    for cls, cfg in classes.items():
+        if cls not in mriia.get("classes", {}):
+            continue
+        checked.append(cls)
+        want, skip = {}, set()
+        for day, s in L.school_lessons(cls, fm, slots, off):
+            if start <= day <= end:
+                (skip.add((day, s["time"][:5])) if s.get("cancelled") else want.__setitem__((day, s["time"][:5]), s))
+        have = {(L.date(d), t[:5]) for d, t in mriia["classes"][cls] if start.isoformat() <= d <= end.isoformat()}
+        missing = sorted(set(want) - have)
+        extra = sorted(have - set(want) - skip)
+        found = []
+        for day in sorted({d for d, _ in missing} & {d for d, _ in extra}):
+            m = [x for x in missing if x[0] == day]
+            e = [x for x in extra if x[0] == day]
+            for a, b in zip(e, m):
+                found.append(("time", day, a[1], b[1], want[b].get("change") or old_change(cls, day, a[1])))
+                missing.remove(b)
+                extra.remove(a)
+        found += [("extra", d, t, None, old_change(cls, d, t)) for d, t in extra]
+        found += [("missing", d, None, t, want[(d, t)].get("change")) for d, t in missing]
+        for kind, day, t_m, t_e, change in sorted(found, key=lambda x: x[1]):
+            wd = day.weekday()
+            key = (cls, kind, wd, t_m, t_e)
+            g = groups.setdefault(key, {
+                "class": cls, "group": cfg.get("group"), "kind": kind,
+                "day": days[wd] if wd < len(days) else L.WEEKDAY[wd] if wd < 5 else str(wd),
+                "mriia": slot(t_m), "expected": slot(t_e), "dates": [], "past": 0, "holiday": True,
+                "change": {"from": change["from"].isoformat(), "day": days[change["wd"]], "n": change["n"],
+                           "to_day": days[change["to_wd"]], "to_n": change["to_n"], "note": change["note"]} if change else None})
+            g["dates"].append(day.isoformat())
+            g["past"] += day < today
+            g["holiday"] = g["holiday"] and any(a <= day <= b for a, b in off)
+    order = {c: i for i, c in enumerate(classes)}
+    out = sorted(groups.values(), key=lambda g: (order.get(g["class"], 99), g["dates"][0]))
+    return {"from": start.isoformat(), "to": end.isoformat(), "today": today.isoformat(), "checked": checked,
+            "same": [c for c in checked if not any(g["class"] == c for g in out)],
+            "groups": out, "errors": mriia.get("errors", [])}
+
+
+def show_timetable(report):
+    print(f"Mriia timetable {report['from']}..{report['to']} (today {report['today']}): "
+          f"{len(report['checked'])} classes checked, same as the school timetable: {', '.join(report['same']) or '-'}")
+    for g in report["groups"]:
+        m = f"lesson {g['mriia'][0]} ({g['mriia'][1]})" if g["mriia"] else "no lesson"
+        e = f"lesson {g['expected'][0]} ({g['expected'][1]})" if g["expected"] else "no lesson"
+        extra = [f"{g['past']} past"] if g["past"] else []
+        extra += ["holidays"] if g["holiday"] else []
+        extra += [f"timetable change from {g['change']['from']}"] if g["change"] else []
+        print(f"  {g['class']} group {g['group']} {g['kind']}: {g['day']} Mriia {m}, expected {e}; "
+              f"{len(g['dates'])} dates {', '.join(d[5:] for d in g['dates'])}" + (f" [{'; '.join(extra)}]" if extra else ""))
+    for e in report["errors"]:
+        print(f"  ERROR {e}")
 
 
 def exception_words():
@@ -158,8 +271,14 @@ def main():
     argv = sys.argv[1:]
     xlsx, argv = L.take_option(argv, "--xlsx")
     as_json = "--json" in argv
+    today, argv = L.take_option(argv, "--today")
     args = [a for a in argv if a != "--json"]
-    if len(args) >= 3 and args[0] == "expect":
+    if len(args) >= 2 and args[:2] == ["timetable", "ids"]:
+        print(json.dumps(timetable_ids(args[2:], L.date(today) if today else None), ensure_ascii=False, separators=(",", ":")))
+    elif len(args) == 3 and args[:2] == ["timetable", "report"]:
+        report = timetable(json.loads(Path(args[2]).read_text(encoding="utf-8")), L.date(today) if today else None)
+        print(json.dumps(report, ensure_ascii=False, indent=1)) if as_json else show_timetable(report)
+    elif len(args) >= 3 and args[0] == "expect":
         print(json.dumps(expect(args[1], args[2], args[3:]), ensure_ascii=False, separators=(",", ":")))
     elif len(args) == 2 and args[0] == "report":
         report = analyse(json.loads(Path(args[1]).read_text(encoding="utf-8")))

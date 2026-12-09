@@ -151,7 +151,10 @@ def check_schedule(path, config_classes, semesters):
     fm = check_common(path, text, ("school_year", "semester", "valid_from", "valid_to", "week_count_from", "mark_even", "mark_odd"))
     marks = {fm.get("mark_even", "").rstrip("."), fm.get("mark_odd", "").rstrip(".")}
     classes, prev_end, prev_n = set(), None, 0
-    for header, rows in tables(text):
+    found = tables(text)
+    if len(found) > 2:
+        err(path, f"expected the grid and at most one table of timetable changes, found {len(found)} tables")
+    for header, rows in found[:1]:
         for no, c in rows:
             if len(c) < 7:
                 continue
@@ -177,6 +180,8 @@ def check_schedule(path, config_classes, semesters):
                     if em[2] and em[2] not in marks:
                         err(path, f"line {no}: unknown parity mark in '{entry}'")
                     classes.add(em[1])
+    if len(found) > 1:
+        check_school_changes(path, fm, found[0], found[1])
     for c in sorted(classes - set(config_classes)):
         err(path, f"class {c} is not in config/teacher.yaml")
     for c in sorted(set(config_classes) - classes):
@@ -186,6 +191,38 @@ def check_schedule(path, config_classes, semesters):
         if not any(s <= vf and vt <= e for s, e, _ in semesters):
             err(path, "valid_from..valid_to is not inside one semester of the calendar")
     return fm
+
+
+def check_school_changes(path, fm, grid, changes):
+    """Second table of a schedule file: changes of the school timetable during the term.
+
+    Columns: from date, day, slot, class, new day, new slot, note. The class must have a
+    lesson in the grid on that day and slot; the new day and slot must be in the grid.
+    """
+    header, rows = changes
+    if len(header) != 7:
+        err(path, f"timetable changes: table must have 7 columns, has {len(header)}")
+        return
+    days, slots = grid[0][2:7], {c[0] for _, c in grid[1]}
+    term = (fm.get("valid_from", ""), fm.get("valid_to", ""))
+    for no, c in rows:
+        if len(c) != 7:
+            err(path, f"line {no}: timetable change must have 7 cells")
+            continue
+        day, wd, n, cls, to_wd, to_n, _ = c
+        if not is_date(day) or not term[0] <= day <= term[1]:
+            err(path, f"line {no}: '{day}' is not a date of the term {term[0]}..{term[1]}")
+        if wd not in days or (to_wd and to_wd not in days):
+            err(path, f"line {no}: day must be one of {', '.join(days)}")
+            continue
+        if n not in slots or (to_n and to_n not in slots):
+            err(path, f"line {no}: lesson number must be one of the grid rows")
+            continue
+        if not to_wd and not to_n:
+            err(path, f"line {no}: give a new day or a new lesson number")
+        cell = next(c2[2 + days.index(wd)] for _, c2 in grid[1] if c2[0] == n)
+        if cls not in [re.split(r"\s*\(", e.strip())[0] for e in cell.split(",") if e.strip()]:
+            err(path, f"line {no}: {cls} has no lesson on {wd}, lesson {n} in the grid")
 
 
 # ---------- exceptions ----------

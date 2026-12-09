@@ -218,6 +218,22 @@ def table_rows(text):
     return rows
 
 
+def md_tables(text):
+    """Markdown tables of a text in order: [(header cells, data rows)]."""
+    out, cur = [], None
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            cur = None
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if cur is None:
+            cur = (cells, [])
+            out.append(cur)
+        elif not re.match(r"^\|\s*:?-", line):
+            cur[1].append(cells)
+    return out
+
+
 def date(s):
     return dt.date.fromisoformat(s)
 
@@ -250,14 +266,22 @@ def why_no_lessons(fm, day):
 
 
 def load_schedule(path):
-    """Grid: lesson no, time, then one column per weekday Mon..Fri."""
+    """Grid (the first table): lesson no, time, then one column per weekday Mon..Fri.
+
+    The second table, if any, lists changes of the school timetable during the term
+    (fm['_changes'], see school_changes); the lesson lists of the scripts do not use it.
+    """
     text = path.read_text(encoding="utf-8")
     fm = frontmatter(text)
     marks = {fm["mark_even"].rstrip("."): "even", fm["mark_odd"].rstrip("."): "odd"}
     slots = []
-    fm["_times"] = {int(row[0]): row[1] for row in table_rows(text)}
+    found = md_tables(text)
+    header, grid = found[0] if found else ([], [])
+    fm["_times"] = {int(row[0]): row[1] for row in grid}
+    fm["_days"] = header[2:7]
+    fm["_changes"] = school_changes(found[1][1] if len(found) > 1 else [], fm["_days"], path)
     fm["_exceptions"] = load_exceptions(EXCEPTIONS / path.name)
-    for row in table_rows(text):
+    for row in grid:
         n, time, cells = int(row[0]), row[1], row[2:7]
         for wd, cell in enumerate(cells):
             for entry in filter(None, (e.strip() for e in cell.split(","))):
@@ -265,6 +289,27 @@ def load_schedule(path):
                 slots.append({"wd": wd, "n": n, "time": time, "class": m[1],
                               "weeks": marks.get(m[2], "all") if m[2] else "all"})
     return fm, slots
+
+
+def school_changes(rows, days, path):
+    """Changes of the school timetable during the term (second table of the schedule file).
+
+    Columns: from date, day, slot, class, new day, new slot, note. From the date on, the
+    lesson of the class on that day and slot is on the new day (empty - the same day) and
+    slot (empty - the same slot). Days are written as in the grid header. Lesson lists,
+    day folders and plan numbering keep the grid; school_lessons applies the changes
+    (comparing the timetable with Mriia).
+    """
+    out = []
+    for r in rows:
+        r = r + [""] * (7 - len(r))
+        try:
+            out.append({"from": date(r[0]), "wd": days.index(r[1]), "n": int(r[2]), "class": r[3],
+                        "to_wd": days.index(r[4]) if r[4] else days.index(r[1]),
+                        "to_n": int(r[5]) if r[5] else int(r[2]), "note": r[6]})
+        except ValueError:
+            sys.exit(f"{path}: cannot read timetable change '{' | '.join(r)}'; run scripts/validate.py")
+    return out
 
 
 def load_exceptions(path):
@@ -540,6 +585,27 @@ def class_lessons(cls, fm, slots, off, first=1):
         k += 1
         yield k, day, s
         k += s.get("covers", 1) - 1
+
+
+def school_lessons(cls, fm, slots, off):
+    """Yield (date, slot) of every lesson of a class by the school timetable.
+
+    The lessons of class_lessons (exceptions applied, cancelled ones with 'cancelled')
+    with the timetable changes of the schedule file applied: a lesson on a changed day
+    and slot from the change date on, not moved by an exception, goes to the new day of
+    the same week and the new slot; its slot gets 'change' (the change row).
+    """
+    times = fm.get("_times", {})
+    out = []
+    for _, day, s in class_lessons(cls, fm, slots, off):
+        c = None if s.get("moved_from") else next(
+            (c for c in reversed(fm.get("_changes", [])) if c["class"] == cls and c["wd"] == day.weekday()
+             and c["n"] == s["n"] and day >= c["from"]), None)
+        if c:
+            day = day + dt.timedelta(days=c["to_wd"] - c["wd"])
+            s = dict(s, wd=c["to_wd"], n=c["to_n"], time=times.get(c["to_n"], s["time"]), change=c)
+        out.append((day, s))
+    yield from sorted(out, key=lambda x: (x[0], x[1]["n"]))
 
 
 def lesson_record(cls, k, day, s, plan):
