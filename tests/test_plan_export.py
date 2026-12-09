@@ -76,6 +76,11 @@ class Export(unittest.TestCase):
         self.assertIn("xl/media/image1.png", zipfile.ZipFile(r["file"]).namelist())
         self.assertTrue(ws.cell(2, 2).alignment.wrap_text)             # cell style kept
 
+    def test_file_named_for_mriia_import_with_two_digit_grade(self):
+        f = Path(K.export("5", SEM, write=False)["file"])
+        self.assertEqual((f.parent.parent.name, f.parent.name, f.name),
+                         ("mriia-plan-import", SEM, "mriia-plan-import_grade-05.xlsx"))
+
     def test_first_lesson_without_suffix_others_with(self):
         rows = K.export("11", SEM, write=False)["rows"]
         self.assertFalse(rows[0]["topic"].endswith(self.cfg["suffix"]))   # lesson 1 is about safety rules

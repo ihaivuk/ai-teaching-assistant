@@ -403,6 +403,7 @@ def check_storage(path=None):
     fm = check_common(path, text, ("root_marker", "root_candidates", "base_dir", "day_dir", "materials_dir", "logs_dir", "lesson_plan_template"))
     allowed = {"base_dir": {"semester", "grade", "lesson"}, "day_dir": {"semester", "grade", "lesson", "date", "slots"},
                "track_dir": {"semester", "track", "grade", "lesson"}, "track_plan_dir": {"semester", "track"},
+               "plan_dir": {"semester"}, "plan_file": {"grade", "semester"},
                "textbooks_md_dir": {"grade"}, "textbook_name": {"grade", "authors", "publisher", "year"},
                "tests_dir": {"semester", "grade", "lesson", "test"}, "family_tests_dir": {"semester", "grade"},
                "mriia_backup_dir": {"semester", "date"}, "mriia_backup_file": {"class"},

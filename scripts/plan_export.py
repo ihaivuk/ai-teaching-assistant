@@ -136,7 +136,7 @@ def export(who, sem=None, write=True):
         sys.exit("Materials folder not found (storage.md root_candidates)")
     template = root / fm["plan_template"]
     folder = fm["track_plan_dir"].format(semester=sem, track=L.TRACK) if L.TRACK else fm["plan_dir"].format(semester=sem)
-    out = root / folder / fm["plan_file"].format(grade=pfm["grade"], semester=sem)
+    out = root / folder / fm["plan_file"].format(grade=f"{int(pfm['grade']):02d}", semester=sem)
     if not template.exists():
         sys.exit(f"No Mriia template at {template}: download it in Mriia (data/config/mriia.md)")
     problems += check_template(template, cfg)

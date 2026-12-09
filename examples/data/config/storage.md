@@ -43,10 +43,10 @@ print_per_computer: "кабінет"      # колонка «Друк»: по к
 print_per_student: "учень"         # колонка «Друк»: по копії на кожного учня класів уроку (teacher.yaml students)
 lesson_plan_template: materials/templates/lesson-notes-template.docx
 plan_template: materials/templates/mriia-plan-template.xlsx   # порожній шаблон КТП з Мрії (data/config/mriia.md)
-plan_dir: "thematic-plan/{semester}"            # заповнені шаблони КТП для імпорту в Мрію
-track_plan_dir: "thematic-plan/{semester}/{track}"   # заповнені шаблони КТП напряму (ATA_TRACK), окремо від основних
-plan_file: "КТП_{grade}_клас.xlsx"
-updated: 2026-12-07
+plan_dir: "mriia-plan-import/{semester}"        # заповнені шаблони КТП для імпорту в Мрію (до 09.12.2026 — thematic-plan/)
+track_plan_dir: "mriia-plan-import/{semester}/{track}"   # заповнені шаблони КТП напряму (ATA_TRACK), окремо від основних
+plan_file: "mriia-plan-import_grade-{grade}.xlsx"   # {grade} — дві цифри; до 09.12.2026 — КТП_<grade>_клас.xlsx
+updated: 2026-12-09
 ---
 
 # Де лежать матеріали

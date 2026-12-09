@@ -3,7 +3,7 @@ main_storage: iCloud Drive         # основне сховище: корінь
 helper_storage: Google Drive       # допоміжне сховище: корінь — папка ai-teaching-assistant-classroom
 share_root: false                  # корінь Google Drive цілком не поширюється; лише окремі папки чи файли за потреби (рішення вчителя 28.11.2026)
 verified: 2026-11-28               # коли карту звірено з папками на Mac
-updated: 2026-12-07
+updated: 2026-12-09
 ---
 
 # Сховища проєкту
@@ -36,8 +36,8 @@ updated: 2026-12-07
 | Що | Формат | Приклад | Де вже так |
 | --- | --- | --- | --- |
 | Навчальний рік | `YYYY-YY` — рік початку й дві останні цифри року кінця | `2026-27` | `data/calendar/2026-27.md` |
-| Семестр | `YYYY-YY-sN` — навчальний рік і номер семестру | `2026-27-s1`, `2026-27-s2` | `data/schedule/`, `data/exceptions/`, `data/thematic-plan/`, `data/tests/`, iCloud `lessons/`, `family-tests/`, `thematic-plan/`, `backups/mriia/`, Google Drive `lessons/`, `journal/`, `forms/` |
-| Паралель | `grade-NN` — дві цифри | `grade-05`, `grade-11` | `data/thematic-plan/<semester>/`, iCloud `lessons/<semester>/base/`, `family-tests/<semester>/`, Google Drive `forms/<semester>/`, `forms/<semester>/family/` |
+| Семестр | `YYYY-YY-sN` — навчальний рік і номер семестру | `2026-27-s1`, `2026-27-s2` | `data/schedule/`, `data/exceptions/`, `data/thematic-plan/`, `data/tests/`, iCloud `lessons/`, `family-tests/`, `mriia-plan-import/`, `backups/mriia/`, Google Drive `lessons/`, `journal/`, `forms/` |
+| Паралель | `grade-NN` — дві цифри | `grade-05`, `grade-11` | `data/thematic-plan/<semester>/`, iCloud `lessons/<semester>/base/`, `family-tests/<semester>/`, `mriia-plan-import/<semester>/`, Google Drive `forms/<semester>/`, `forms/<semester>/family/` |
 
 Папки по навчальних роках і семестрах мають назву семестру: вона вже містить рік, тож окремої папки року немає. Інших написань («2026-2027», «26-27», «I семестр») у назвах і полях не буває; у тексті для людей рік і семестр пишуть словами.
 
@@ -79,8 +79,8 @@ updated: 2026-12-07
 | `lessons/<semester>/days/<date>/slot<slots>_grade-<grade>/test/` | Для вчителя, коли до уроку є поточний чи тематичний тест із формою: `Тести_до_уроку.docx` — посилання для учнів і для вчителя, коментар до тесту, як подивитися результати й відповіді до тесту (рішення вчителя 07.12.2026). Тексти — `data/config/test-links.md`. Сам тест і відповіді учнів лишаються в папці тесту в `base/` | `test_links.py` | ні | так; учням не давати |
 | `lessons/<semester>/<track>/grade-<grade>/lesson-<lesson>/` | Напрям окремо від основних занять (`data/tracks/<track>/`, скрипти з `ATA_TRACK=<track>`; напр. `patronage` — педагогічний патронаж): одна папка на урок — `sources.md`, `lesson.md`, `pack.md`, тести, `00_teacher_note.docx`, `00_day_note.docx`, `00_Друк.pdf` і папки `class/`, `teacher/`, `mriia/` | `lesson-*`, `lesson-gforms-test`, `print_day.py` | так (лише в папках тестів) | так, у стані `ready`, без `sources.md`, `lesson.md`, `pack.md` і тестів |
 | `family-tests/<semester>/grade-<grade>/` | Контрольний тест сімейної форми навчання за семестр, окремо від уроків (рішення вчителя 03.12.2026): `test.json`, `Відповіді_до_тесту.docx`, `form.json`, `Нотатка_до_тесту.docx` (посилання, коментар, результати, відповіді; `test_links.py`); після тесту — `responses.json`, `grading.json`, `Результати_тесту.xlsx` | `family-gforms-test`, `gforms.py`, `test_grading.py` | так (відповіді й результати) | ніколи |
-| `thematic-plan/<semester>/` | Заповнені шаблони КТП `КТП_<grade>_клас.xlsx` для імпорту в Мрію | `plan_export.py` (`mriia-plan-builder`) | ні | ні |
-| `thematic-plan/<semester>/<track>/` | Заповнені шаблони КТП напряму (`ATA_TRACK`), окремо від основних | `plan_export.py` (`mriia-plan-builder`) | ні | ні |
+| `mriia-plan-import/<semester>/` | Заповнені шаблони КТП `mriia-plan-import_grade-<grade>.xlsx` для імпорту в Мрію (Конструктор КТП); самі КТП — `data/thematic-plan/`. До 09.12.2026 — `thematic-plan/<semester>/КТП_<grade>_клас.xlsx` | `plan_export.py` (`mriia-plan-builder`) | ні | ні |
+| `mriia-plan-import/<semester>/<track>/` | Заповнені шаблони КТП напряму (`ATA_TRACK`), окремо від основних | `plan_export.py` (`mriia-plan-builder`) | ні | ні |
 | `logs/` | Журнал дій у Мрії `mriia-actions-YYYY-MM.md`, лише дописувати | `mriia-*` | ні | ні |
 | `reports/` | Звіти `.xlsx` звірки журналів Мрії; папка з'являється з першим звітом | `mriia-journal-export` | ні | ні |
 | `backups/mriia/<semester>/<date>/` | Копії журналів з Мрії: `Журнал_<class>.xlsx` і `backup.json`; після кінця навчального року — в Кошик | `mriia_backup.py` (`mriia-grades-backup`) | так | ніколи |
