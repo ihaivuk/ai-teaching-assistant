@@ -94,7 +94,7 @@ updated: 2026-12-09
 | `grades/` | Оцінки учнів з ПІБ, по файлу на навчальний рік (`grades_dir`, `annual_grades_file` у `storage.md`), і картки учнів `cards/`; читає `annual_grades.py` | вчитель; Claude на прохання вчителя | так | ніколи |
 | `grades/annual-grades_<school-year>.md` | Річні оцінки учнів за предметами за навчальний рік: рядок на учня; у клітинці — оцінка, вчитель і підгрупа; пропуски й зауваження за семестр — окремою таблицею | вчитель; Claude на прохання вчителя | так | ніколи |
 | `grades/cards/<school_year>/` | Картки учнів з річними оцінками: `Картка_<class>_<name>.docx` (`student_cards_dir`, `student_card_file` у `storage.md`, тексти — `config/student-card.md`) | `student_card.py` | так | ніколи |
-| `mriia-lists-check/<semester>/` | Документи звірки списків груп з Мрією: `Звірка_груп_Мрія_<date>.docx` — інструкція адміністратору Мрії (`lists_check_dir`, `lists_check_file` у `storage.md`); новий — новим файлом з датою, старі не перезаписуються. До 07.12.2026 лежали в корені (рішення вчителя 07.12.2026) | `mriia-student-lists-check` | так (ПІБ) | ніколи |
+| `mriia-check/<semester>/` | Документи звірки з Мрією (склад груп, розклад тижня, інші перевірки): `Звірка_з_Мрією_<date>.docx` — інструкція адміністратору Мрії (`mriia_check_dir`, `mriia_check_file` у `storage.md`); новий — новим файлом з датою, старі не перезаписуються. До 09.12.2026 — `mriia-lists-check/` і `Звірка_груп_Мрія_<date>.docx` (перейменовано 09.12.2026); до 07.12.2026 — у корені (рішення вчителя 07.12.2026, 09.12.2026) | `mriia-student-lists-check` | так (ПІБ) | ніколи |
 
 ## Google Drive: корінь `ai-teaching-assistant-classroom`
 

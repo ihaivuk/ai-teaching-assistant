@@ -444,7 +444,7 @@ def check_storage(path=None):
                "textbooks_md_dir": {"grade"}, "textbook_name": {"grade", "authors", "publisher", "year"},
                "tests_dir": {"semester", "grade", "lesson", "test"}, "family_tests_dir": {"semester", "grade"},
                "mriia_backup_dir": {"semester", "date"}, "mriia_backup_file": {"class"},
-               "lists_check_dir": {"semester"}, "lists_check_file": {"date"},
+               "mriia_check_dir": {"semester"}, "mriia_check_file": {"date"},
                "staff_file": {"date"}, "class_supervisors_file": {"school_year"},
                "teaching_load_file": {"date"}, "students_file": {"semester"},
                "evacuation_dir": {"semester"}, "evacuation_file": {"class"},

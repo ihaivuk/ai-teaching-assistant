@@ -317,23 +317,23 @@ class StorageListsCheck(unittest.TestCase):
     def check(self, line):
         V.errors.clear()
         text = self.EXAMPLE.read_text(encoding="utf-8")
-        old = next(l for l in text.splitlines() if l.startswith("lists_check_dir:"))
+        old = next(l for l in text.splitlines() if l.startswith("mriia_check_dir:"))
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp, "storage.md")
             path.write_text(text.replace(old, line), encoding="utf-8")
             V.check_storage(path)
-        return [e for e in V.errors if "lists_check" in e]
+        return [e for e in V.errors if "mriia_check" in e]
 
     def test_semester_folder(self):
-        self.assertEqual(self.check('lists_check_dir: "mriia-lists-check/{semester}"'), [])
+        self.assertEqual(self.check('mriia_check_dir: "mriia-check/{semester}"'), [])
 
     def test_unknown_placeholder_refused(self):
-        self.assertTrue(self.check('lists_check_dir: "mriia-lists-check/{date}"'))
+        self.assertTrue(self.check('mriia_check_dir: "mriia-check/{date}"'))
 
     def test_folder_is_on_the_map(self):
         V.errors.clear()
         V.check_storage_map(L.DATA / "config/storage-map.md", self.EXAMPLE)
-        self.assertEqual([e for e in V.errors if "lists_check" in e], [])
+        self.assertEqual([e for e in V.errors if "mriia_check" in e], [])
 
 
 class JournalSource(unittest.TestCase):
