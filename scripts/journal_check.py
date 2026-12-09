@@ -17,7 +17,8 @@ Usage:
       the Mriia timetable of the week of today against the school timetable: the grid with the
       timetable changes of the schedule file (second table) and the exceptions; groups of
       lessons that differ: kind 'time' (same date, other lesson number), 'extra' (only in
-      Mriia), 'missing' (not in Mriia), with day, lesson numbers and times, dates
+      Mriia), 'missing' (not in Mriia), with day, lesson numbers and times, dates; the
+      parity of the week and of the lesson in the grid and a hint how to fix it
 
 Result rows of collect.js: [class, date, start, kind, plan lesson, Mriia topic, notes, homeworks]
   kind: ok, topic (Mriia topic differs from the plan), empty (no topic in Mriia),
@@ -101,6 +102,17 @@ def timetable(mriia, today=None, sem=None):
     numbers and times; 'change' - the timetable change row behind the expected lesson (or
     behind the Mriia lesson being out of date), 'past' - dates before today, 'holiday' -
     every date in a period without lessons.
+
+    Parity: 'week' of the report - study-week number and 'even' / 'odd' (None in a week
+    without lessons); 'weeks' of a group - when the lesson is in the grid: 'all', 'even',
+    'odd' (None - no such lesson in the grid); 'hint' - how to fix it:
+      'remove'       - no such lesson of the class in the grid;
+      'other_parity' - the lesson is in the grid only in weeks of the other parity: in
+                       Mriia it must stand every other week, not this one;
+      'add', 'move'  - add the lesson / move it to the expected number, every week;
+      'add_parity', 'move_parity' - the same, only in weeks of parity 'weeks'
+                       (every other week);
+      'holiday'      - a lesson in the holidays.
     """
     today = today or dt.date.today()
     fm, slots, off, start, end = timetable_week(today, sem)
@@ -108,9 +120,23 @@ def timetable(mriia, today=None, sem=None):
     n_of = {t[:5]: n for n, t in fm["_times"].items()}
     days = fm["_days"]
     groups, checked = {}, []
+    weeks_of = [w for d, w in L.school_days(fm, off) if start <= d <= end]
+    week = {"n": weeks_of[0], "parity": "even" if weeks_of[0] % 2 == 0 else "odd"} if weeks_of else {"n": None, "parity": None}
 
     def slot(t):
         return [n_of.get(t), t] if t else None
+
+    def grid_weeks(cls, day, t):
+        """Parity of the grid lesson of a class on this weekday and lesson number."""
+        return next((x["weeks"] for x in slots if x["class"] == cls and x["wd"] == day.weekday() and x["n"] == n_of.get(t)), None)
+
+    def hint(kind, day, rule):
+        if kind == "extra":
+            if any(a <= day <= b for a, b in off):
+                return "holiday"
+            return "other_parity" if rule in ("even", "odd") and rule != week["parity"] else "remove"
+        base = "add" if kind == "missing" else "move"
+        return base + "_parity" if rule in ("even", "odd") else base
 
     def old_change(cls, day, t):
         return next((c for c in reversed(fm["_changes"]) if c["class"] == cls and c["wd"] == day.weekday()
@@ -132,18 +158,19 @@ def timetable(mriia, today=None, sem=None):
             m = [x for x in missing if x[0] == day]
             e = [x for x in extra if x[0] == day]
             for a, b in zip(e, m):
-                found.append(("time", day, a[1], b[1], want[b].get("change") or old_change(cls, day, a[1])))
+                found.append(("time", day, a[1], b[1], want[b].get("change") or old_change(cls, day, a[1]), want[b]["weeks"]))
                 missing.remove(b)
                 extra.remove(a)
-        found += [("extra", d, t, None, old_change(cls, d, t)) for d, t in extra]
-        found += [("missing", d, None, t, want[(d, t)].get("change")) for d, t in missing]
-        for kind, day, t_m, t_e, change in sorted(found, key=lambda x: x[1]):
+        found += [("extra", d, t, None, old_change(cls, d, t), grid_weeks(cls, d, t)) for d, t in extra]
+        found += [("missing", d, None, t, want[(d, t)].get("change"), want[(d, t)]["weeks"]) for d, t in missing]
+        for kind, day, t_m, t_e, change, rule in sorted(found, key=lambda x: x[1]):
             wd = day.weekday()
             key = (cls, kind, wd, t_m, t_e)
             g = groups.setdefault(key, {
                 "class": cls, "group": cfg.get("group"), "kind": kind,
                 "day": days[wd] if wd < len(days) else L.WEEKDAY[wd] if wd < 5 else str(wd),
-                "mriia": slot(t_m), "expected": slot(t_e), "dates": [], "past": 0, "holiday": True,
+                "mriia": slot(t_m), "expected": slot(t_e), "weeks": rule, "hint": hint(kind, day, rule),
+                "dates": [], "past": 0, "holiday": True,
                 "change": {"from": change["from"].isoformat(), "day": days[change["wd"]], "n": change["n"],
                            "to_day": days[change["to_wd"]], "to_n": change["to_n"], "note": change["note"]} if change else None})
             g["dates"].append(day.isoformat())
@@ -151,13 +178,15 @@ def timetable(mriia, today=None, sem=None):
             g["holiday"] = g["holiday"] and any(a <= day <= b for a, b in off)
     order = {c: i for i, c in enumerate(classes)}
     out = sorted(groups.values(), key=lambda g: (order.get(g["class"], 99), g["dates"][0]))
-    return {"from": start.isoformat(), "to": end.isoformat(), "today": today.isoformat(), "checked": checked,
+    return {"from": start.isoformat(), "to": end.isoformat(), "today": today.isoformat(), "week": week, "checked": checked,
             "same": [c for c in checked if not any(g["class"] == c for g in out)],
             "groups": out, "errors": mriia.get("errors", [])}
 
 
 def show_timetable(report):
-    print(f"Mriia timetable {report['from']}..{report['to']} (today {report['today']}): "
+    w = report["week"]
+    print(f"Mriia timetable {report['from']}..{report['to']} (today {report['today']}; "
+          f"study week {w['n'] or '-'}, {w['parity'] or 'no lessons'}): "
           f"{len(report['checked'])} classes checked, same as the school timetable: {', '.join(report['same']) or '-'}")
     for g in report["groups"]:
         m = f"lesson {g['mriia'][0]} ({g['mriia'][1]})" if g["mriia"] else "no lesson"
@@ -165,6 +194,7 @@ def show_timetable(report):
         extra = [f"{g['past']} past"] if g["past"] else []
         extra += ["holidays"] if g["holiday"] else []
         extra += [f"timetable change from {g['change']['from']}"] if g["change"] else []
+        extra += [f"grid: {g['weeks'] or 'not in grid'} weeks", f"fix: {g['hint']}"]
         print(f"  {g['class']} group {g['group']} {g['kind']}: {g['day']} Mriia {m}, expected {e}; "
               f"{len(g['dates'])} dates {', '.join(d[5:] for d in g['dates'])}" + (f" [{'; '.join(extra)}]" if extra else ""))
     for e in report["errors"]:

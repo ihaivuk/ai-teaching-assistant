@@ -163,6 +163,54 @@ class Timetable(unittest.TestCase):
         self.assertEqual((with_it["groups"], without["groups"]), ([], []))
 
 
+class Parity(unittest.TestCase):
+    """Example grid: Thursday lesson 2 - 9-G in even weeks, 9-B in odd weeks (09:10)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.patch = mock.patch.object(L, "EXCEPTIONS", Path(self.tmp.name))
+        self.patch.start()
+        fm, slots = L.load_schedule(L.schedule_path(SEM))
+        off = L.load_calendar(fm["school_year"])
+        self.lessons = [[d.isoformat(), s["time"][:5]] for d, s in L.school_lessons("9-" + B, fm, slots, off)]
+        thursdays = [(d, w) for d, w in L.school_days(fm, off) if d.weekday() == 3 and d.isoformat() >= "2026-11-02"]
+        self.odd = next(d for d, w in thursdays if w % 2)
+        self.even = next(d for d, w in thursdays if not w % 2)
+
+    def tearDown(self):
+        self.patch.stop()
+        self.tmp.cleanup()
+
+    def run_week(self, have, day):
+        return J.timetable({"classes": {"9-" + B: have}}, today=day)
+
+    def test_week_parity(self):
+        r = self.run_week(self.lessons, self.even)
+        self.assertEqual((r["week"]["parity"], r["groups"]), ("even", []))
+        self.assertEqual(self.run_week(self.lessons, self.odd)["week"]["parity"], "odd")
+
+    def test_lesson_in_a_week_of_the_other_parity(self):
+        r = self.run_week(self.lessons + [[self.even.isoformat(), "09:10"]], self.even)
+        g, = r["groups"]
+        self.assertEqual((g["kind"], g["weeks"], g["hint"]), ("extra", "odd", "other_parity"))
+
+    def test_missing_lesson_of_its_parity(self):
+        r = self.run_week([x for x in self.lessons if x != [self.odd.isoformat(), "09:10"]], self.odd)
+        g, = r["groups"]
+        self.assertEqual((g["kind"], g["expected"], g["weeks"], g["hint"]), ("missing", [2, "09:10"], "odd", "add_parity"))
+
+    def test_lesson_of_every_week(self):
+        monday = self.odd - L.dt.timedelta(days=3)
+        r = self.run_week([x for x in self.lessons if x[0] != monday.isoformat()], self.odd)
+        g, = r["groups"]
+        self.assertEqual((g["kind"], g["weeks"], g["hint"]), ("missing", "all", "add"))
+
+    def test_lesson_not_in_the_grid(self):
+        r = self.run_week(self.lessons + [[self.odd.isoformat(), "12:55"]], self.odd)
+        g, = r["groups"]
+        self.assertEqual((g["weeks"], g["hint"]), (None, "remove"))
+
+
 class Collector(unittest.TestCase):
     def test_placeholder_line(self):
         js = (Path(__file__).resolve().parent.parent / "skills/mriia-student-lists-check/scripts/timetable.js").read_text(encoding="utf-8")
