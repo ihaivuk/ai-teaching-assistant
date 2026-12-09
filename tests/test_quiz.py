@@ -80,6 +80,22 @@ class Brief(Base):
         b = Q.brief("9", "lesson", 15, SEM)
         self.assertEqual(b["counts"], {"total": 15, "choice": 4, "open": 11, "hard": 4})
 
+    def test_choice_share_of_one_test(self):
+        b = Q.brief("9", "lesson", 15, SEM, choice_share=70)
+        self.assertEqual(b["counts"], {"total": 15, "choice": 10, "open": 5, "hard": 4})
+        self.assertEqual(b["salt_plan"], Q.brief("9", "lesson", 15, SEM)["salt_plan"])  # only the share changes
+        with self.assertRaises(SystemExit):
+            Q.brief("9", "lesson", 15, SEM, choice_share=120)
+
+    def test_load_takes_choice_share_from_test_json(self):
+        b = Q.brief("9", "lesson", 15, SEM, choice_share=70)
+        test = dict(self.make(b), semester=SEM, choice_share=70)
+        path = Path(self.tmp.name) / "test.json"
+        path.write_text(json.dumps(test), encoding="utf-8")
+        _, loaded, settings = Q.load(path)
+        self.assertEqual(loaded["counts"]["choice"], 10)
+        self.assertEqual(Q.check(test, loaded, settings), [])
+
     def test_unit_counts_every_lesson(self):
         b = Q.brief("6", "unit", 3, SEM)
         self.assertEqual([s["lesson"] for s in b["sources"]], [10, 11, 12, 13, 14])
