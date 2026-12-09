@@ -13,6 +13,10 @@ Usage:
       a test for one student (or a few) who did not write the test with the class: the counts of the
       lesson or unit test, its own salt plan, new questions (class_test: the class test to differ from),
       its own folder next to the class test: test-individual-<date>/, test-unit-N-individual-<date>/
+  python3 scripts/quiz.py brief <class|grade> individual semester [--questions N] [--date YYYY-MM-DD] [--json]
+      an individual test over the whole semester: every lesson, a section per plan unit (like the family test,
+      with the profile's choice share and points), folder test-semester-individual-<date>/ in the folder of the
+      last lesson of the semester; class_test: the family test of the grade, to differ from
   python3 scripts/quiz.py brief <class|grade> family [--questions N] [--semester S] [--json]
       the end-of-semester test for students in family (home) education: every lesson of the semester,
       one form section per plan unit, choice questions only; the number of questions is a target
@@ -33,7 +37,11 @@ test.json: {"grade", "kind": "lesson"|"unit"|"individual", "number": N, ["choice
    "criteria": "<open: what must be in the answer>", "points", "salt": null|"<technique>"}]}]}
 "title": the short topic of the lesson (a unit test: the title of the unit), no number, class or kind of test:
 the form title and file name are made from the templates of the kind (form_names).
-An individual test also has "semester", "base" ("lesson"|"unit") and "date" (YYYY-MM-DD, the --date of its brief).
+An individual test also has "semester", "base" ("lesson"|"unit"|"semester") and "date" (YYYY-MM-DD, the --date of
+its brief); a semester one also "target", and every section "unit" and "topics" (as a family test). An individual
+test may name its student: "student": {"name": "<surname and name>", "class": "<class>"} (the teacher asks for it):
+the form then has no class and name fields, the student is named in its title and description instead
+(student_form_title, student_file_name, description_individual_student of data/config/test-kinds.md).
 A family test also has "semester" and "target" (the target it was written for; "number" is null),
 and every section has "unit" (plan unit number) and "topics" (short topic lines shown to students).
 No language-specific literals: labels come from data/config/reports.md, techniques
@@ -53,6 +61,7 @@ import profiles as P
 
 LEVELS = ("easy", "medium", "hard")
 LESSON, UNIT, FAMILY, INDIVIDUAL = "lesson", "unit", "family", "individual"
+SEMESTER = "semester"   # base of an individual test over the whole semester
 KINDS = (LESSON, UNIT, FAMILY, INDIVIDUAL)
 NO_LESSON = (FAMILY, INDIVIDUAL)   # written outside the lessons of the schedule: no lesson timing
 KINDS_CONFIG = L.DATA / "config/test-kinds.md"
@@ -77,6 +86,7 @@ def labels():
 KIND_KEYS = ("name", "color", "color_name", "template", "skill", "form_title", "file_name")
 # placeholders of the form title and file name templates; a family test has no title, lesson or unit of its own
 NAME_FIELDS = ("grade", "kind", "title", "lesson", "unit", "unit_title", "date")
+STUDENT_FIELDS = ("name", "class")   # an individual test naming its student: placeholders of the student templates
 FAMILY_NAME_FIELDS = ("grade", "kind", "date")
 
 
@@ -112,15 +122,20 @@ def name_fields(b, title=""):
             "date": date.fromisoformat(b.get("date") or date.today().isoformat())}
 
 
-def form_names(b, title=""):
+def form_names(b, title="", student=None):
     """(form title for the students, file name of the form on Google Drive): the form_title and file_name
-    templates of the kind in data/config/test-kinds.md, the one place for the names of all forms."""
+    templates of the kind in data/config/test-kinds.md, the one place for the names of all forms;
+    student ({"name", "class"} of an individual test): student_form_title and student_file_name of its front matter."""
     k = kinds().get(b["kind"], {})
     fields = name_fields(b, title)
+    if student:
+        fm = kinds_config()
+        k = {key: fm.get(f"student_{key}") for key in ("form_title", "file_name")}
+        fields.update({f: student.get(f, "") for f in STUDENT_FIELDS})
     out = []
     for key in ("form_title", "file_name"):
         if not k.get(key):
-            sys.exit(f"No {key} template for '{b['kind']}' in {KINDS_CONFIG}")
+            sys.exit(f"No {'student_' if student else ''}{key} template for '{b['kind']}' in {KINDS_CONFIG}")
         text = " ".join(k[key].format(**fields).split())
         out.append(text.replace("/", "-") if key == "file_name" else text)
     return tuple(out)
@@ -227,6 +242,8 @@ def brief(who, kind, number, sem=None, target=None, base=None, day=None, choice_
     instead of the profile's test_choice_share (lesson, unit and individual tests; test.json keeps it)."""
     if kind == FAMILY:
         return family_brief(who, target, sem)
+    if kind == INDIVIDUAL and base == SEMESTER:
+        return semester_brief(who, target, sem, day, choice_share)
     if kind == INDIVIDUAL:
         return individual_brief(who, base, number, sem, day, choice_share)
     if kind not in (LESSON, UNIT):
@@ -245,6 +262,35 @@ def individual_brief(who, base, number, sem=None, day=None, choice_share=None):
     class_test = Path(b["dir"]).parent / test_name_of(base, number) / "test.json"
     b.update(kind=INDIVIDUAL, base=base, date=day, class_test=str(class_test) if class_test.exists() else None)
     return b
+
+
+def semester_brief(who, target=None, sem=None, day=None, choice_share=None):
+    """An individual test over the whole semester: the lessons, units and number of questions of the family
+    test, the choice share and points of the profile, its own folder in the folder of the last lesson."""
+    day = day or date.today().isoformat()
+    if not DAY.fullmatch(str(day)):
+        sys.exit(f"--date needs YYYY-MM-DD (got {day})")
+    b = family_brief(who, target, sem)
+    family_test = Path(b["files"]["test"])
+    pfm, _ = P.locate(who, b["semester"])
+    p = dict(b["params"], choice_share=int(choice_share)) if choice_share is not None else b["params"]
+    if not 0 <= p["choice_share"] <= 100:
+        sys.exit(f"choice share must be 0..100 (got {p['choice_share']})")
+    test_id = f"{INDIVIDUAL}-{SEMESTER}-{day}"
+    layout, fm, folder = test_folder(b["semester"], pfm, b["sources"][-1]["lesson"], f"test-{SEMESTER}-{INDIVIDUAL}-{day}")
+    c = b["counts"]
+    choice = round(c["total"] * p["choice_share"] / 100)
+    b.update(id=test_id, kind=INDIVIDUAL, base=SEMESTER, date=day, params=p, title=None,
+             counts=dict(c, choice=choice, open=c["total"] - choice),
+             points={"choice": p["points_choice"], "open": p["points_open"]},
+             class_test=str(family_test) if family_test.exists() else None,
+             dir=str(folder), files={"test": str(folder / "test.json"), "key": str(folder / fm.get("test_key_file", "key.docx"))})
+    return b
+
+
+def semesterly(b):
+    """A test over the whole semester (family, individual semester): a section per unit, a range of questions."""
+    return b["kind"] == FAMILY or b.get("base") == SEMESTER
 
 
 def test_name_of(kind, number):
@@ -309,7 +355,8 @@ def check(test, b, settings):
     family = b["kind"] == FAMILY
     if [q.get("n") for q in qs] != list(range(1, len(qs) + 1)):
         errors.append("questions must be numbered 1, 2, 3, ... across sections")
-    if family:
+    errors += student_problems(test, b)
+    if semesterly(b):
         errors += family_problems(test, b, qs)
     else:
         if len(qs) != c["total"]:
@@ -363,7 +410,7 @@ def check(test, b, settings):
                 errors.append(f"{where}: open questions need the expected answer and criteria")
             if q.get("points") != b["points"]["open"]:
                 errors.append(f"{where}: points must be {b['points']['open']}")
-        if family:
+        if semesterly(b):
             allowed = (b["salt"] or {}).get("techniques", [])
             if q.get("salt") is not None and q.get("salt") not in allowed:
                 errors.append(f"{where}: salt must be one of {allowed or 'none'} (got {q.get('salt')})")
@@ -440,14 +487,34 @@ def separation_problem(text):
     return ""
 
 
+def student_problems(test, b):
+    """The student an individual test names (optional): a name and one of the classes of the test."""
+    st = test.get("student")
+    if st is None:
+        return []
+    if b["kind"] != INDIVIDUAL:
+        return ["only an individual test names its student"]
+    if not isinstance(st, dict) or not str(st.get("name", "")).strip():
+        return ['student must be {"name": ..., "class": ...}']
+    if st.get("class") not in b["classes"]:
+        return [f"student class must be one of {', '.join(b['classes'])} (got {st.get('class')})"]
+    return []
+
+
 def family_problems(test, b, qs):
-    """Counts and structure of a family test: range, every lesson covered, choice only, a section per unit."""
+    """Counts and structure of a test over the semester: range, every lesson covered, a section per unit;
+    a family test: choice only; an individual semester test: the choice share of the brief."""
     errors = []
     c = b["counts"]
     if not c["min"] <= len(qs) <= c["max"]:
         errors.append(f"{len(qs)} questions, the brief asks for {c['min']}..{c['max']} (target {c['target']})")
-    if any(q.get("type") != "choice" for q in qs):
+    if b["kind"] == FAMILY and any(q.get("type") != "choice" for q in qs):
         errors.append("a family test has choice questions only")
+    if b["kind"] != FAMILY:
+        choice = sum(q.get("type") == "choice" for q in qs)
+        want = round(len(qs) * b["params"]["choice_share"] / 100)
+        if abs(choice - want) > 1:
+            errors.append(f"{choice} choice questions, the brief asks for about {want} ({b['params']['choice_share']}%)")
     least = b["min_per_lesson"]
     for src in b["sources"]:
         got = sum(q.get("lesson") == src["lesson"] for q in qs)
@@ -639,6 +706,16 @@ def main():
             print(json.dumps(b, ensure_ascii=False, indent=1))
         else:
             print_family(b)
+    elif len(args) == 4 and args[0] == "brief" and args[2] == INDIVIDUAL and args[3] == SEMESTER:
+        b = brief(args[1], INDIVIDUAL, None, sem, int(questions_n) if questions_n else None, base=SEMESTER, day=day,
+                  choice_share=int(share) if share is not None else None)
+        if as_json:
+            print(json.dumps(b, ensure_ascii=False, indent=1))
+        else:
+            print_family(b)
+            print(f"  {b['counts']['choice']} choice / {b['counts']['open']} open (about); points "
+                  f"{b['points']['choice']}/{b['points']['open']}")
+            print("  class test (ask other questions): " + (b["class_test"] or "none"))
     elif (len(args) == 4 and args[0] == "brief" and args[2] in (LESSON, UNIT) and args[3].isdigit()) or \
             (len(args) == 5 and args[0] == "brief" and args[2] == INDIVIDUAL and args[3] in (LESSON, UNIT) and args[4].isdigit()):
         b = brief(args[1], args[2], int(args[-1]), sem, base=args[3] if args[2] == INDIVIDUAL else None, day=day,

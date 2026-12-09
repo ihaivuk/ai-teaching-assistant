@@ -32,6 +32,8 @@ Every form made since 07.12.2026 asks the class (form.json "fields"; older lesso
 per student. Family and individual tests show it instead of the lesson of the submission (written outside the lessons,
 so no lesson timing is analysed); lesson and unit tests show the lesson, and the analysis takes its class, else the
 written one.
+An individual test that names its student (test.json "student") has no fields in its form: every response is that
+student's, with the class of test.json.
 No language-specific literals: labels from data/config/reports.md.
 """
 import json
@@ -92,6 +94,9 @@ def prepare(test_path):
                 old_adjust[s["response"]] = s["adjust"]
     t = Q.labels()
     fields = form.get("fields", {})   # ids of the name (and class) fields; older forms: every other answer is the name
+    student = test.get("student")   # an individual test that names its student: the form has no fields
+    if student:
+        fields = {"class": None, "name": None}
     students = []
     for r in sorted(raw.get("responses", []), key=lambda r: r.get("lastSubmittedTime", "")):
         by_n, name, cls = {}, "", ""
@@ -117,6 +122,8 @@ def prepare(test_path):
             answers.append(a)
         before = old.get(r["responseId"], {})
         unchanged = bool(before) and all(before.get(a["n"], {}).get("answer") == a["answer"] for a in answers)
+        if student:
+            name, cls = student.get("name", ""), student.get("class", "")
         students.append({"response": r["responseId"], "name": " ".join(name.split()), "submitted": r.get("lastSubmittedTime", ""),
                          "confirmed": old_confirmed.get(r["responseId"]) if unchanged else None, "answers": answers})
         if "class" in fields:

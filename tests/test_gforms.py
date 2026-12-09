@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
 import gforms as G  # noqa: E402
 import quiz as Q  # noqa: E402
-from test_quiz import make_family  # noqa: E402
+from test_quiz import make_family, make_semester  # noqa: E402
 
 SEM = "2026-27-s1"
 NAMES = {"form_title": "{kind}, {grade}: {title}", "file_name": "{grade}. L{lesson:02d}. {kind}. {title}"}
@@ -178,6 +178,42 @@ class FamilyForm(unittest.TestCase):
         items.insert(2, {"title": "", "pageBreakItem": {}})
         with mock.patch.object(G, "api", return_value={"items": items}):
             self.assertFalse(G.ensure_name_section("F1", self.b))
+
+
+class StudentForm(unittest.TestCase):
+    """An individual test that names its student: no class and name fields, the student in the title and description."""
+
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, {"ATA_LIB": tempfile.mkdtemp()})
+        self.env.start()
+        self.b = Q.brief("5", "individual", None, SEM, base="semester", day="2026-12-14")
+        self.test = make_semester(self.b, {"name": "Ann Lee", "class": self.b["classes"][0]})
+        self.t = Q.labels()
+
+    def tearDown(self):
+        self.env.stop()
+
+    def test_no_fields_sections_per_unit(self):
+        items = [r["createItem"]["item"] for r in G.form_requests(self.test, self.b) if "createItem" in r]
+        titles = [i["title"] for i in items]
+        self.assertNotIn(self.t["form_class_question"], titles)
+        self.assertNotIn(self.t["form_name_question"], titles)
+        breaks = [i for i in items if "pageBreakItem" in i]
+        self.assertEqual([i["title"] for i in breaks], [s["title"] for s in self.test["sections"]])
+        self.assertTrue(breaks[0]["description"].startswith(self.t["form_section_topics"]))
+        self.assertEqual(len(items), len(breaks) + len(Q.questions(self.test)))
+        self.assertEqual(G.field_ids(self.b, {"items": items}), {})
+
+    def test_student_in_title_and_description(self):
+        title, _ = G.form_names(self.test, self.b)
+        self.assertIn("Ann Lee", title)
+        text = G.form_description(self.test, self.b)
+        self.assertNotIn("{", text)
+        self.assertIn("Ann Lee", text)
+        self.assertIn(self.b["classes"][0], text)
+        plain = dict(self.test)
+        plain.pop("student")
+        self.assertNotIn("Ann Lee", G.form_description(plain, self.b))
 
 
 class Token(unittest.TestCase):

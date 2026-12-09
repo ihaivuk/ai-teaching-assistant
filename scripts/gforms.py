@@ -4,12 +4,13 @@
 Usage:
   python3 scripts/gforms.py login                 # once; again when Google asks (Testing apps: every 7 days)
   python3 scripts/gforms.py create <test.json> [--replace]
-      quiz form: class and name fields (one line each) alone in the first section, unnumbered questions, open answers
+      quiz form: class and name fields (one line each) alone in the first section (an individual test that names its
+      student, test.json "student": no fields, the student named in the title and description), unnumbered questions, open answers
       in a multi-line field, points, correct answers, shuffled options, sections; form settings through Apps Script
       (below); published; form.json next to test.json (with the ids of the first-section fields); row in
       data/tests/<semester>.md. Form title (for students), file name on Google Drive and description: templates of the
-      kind in data/config/test-kinds.md. A family test (quiz.py brief <grade> family): a section per plan unit with
-      its topics as the section description.
+      kind in data/config/test-kinds.md. A test over the semester (family, individual semester): a section per plan
+      unit with its topics as the section description.
       --replace: a new form for a test that already has one; form.json and the registry row are rewritten,
       the old form id is printed (trash it in Google Drive: the script has no Drive access)
       then the form is filed on Google Drive (as `file` below) and the documents for the teacher are written
@@ -243,14 +244,15 @@ def form_requests(test, b):
     # quiz; no e-mail asked, whatever the account default for new forms is (Apps Script checks it again)
     reqs = [{"updateSettings": {"settings": {"quizSettings": {"isQuiz": True}, "emailCollectionType": "DO_NOT_COLLECT"},
                                 "updateMask": "quizSettings.isQuiz,emailCollectionType"}}]
-    family = b["kind"] == Q.FAMILY
+    family = Q.semesterly(b)
     description = form_description(test, b)   # how to answer and how points become a grade (test-kinds.md)
     if description:
         reqs.append({"updateFormInfo": {"info": {"description": description}, "updateMask": "description"}})
     items = [{"title": title, "questionItem": {"question": {"required": True, "textQuestion": {"paragraph": False}}}}
-             for title in field_titles(b)]
+             for title in ([] if test.get("student") else field_titles(b))]
     for i, s in enumerate(test["sections"]):
-        if i == 0 or s.get("title"):   # the fields alone in the first section: questions are shuffled within a section
+        # the fields alone in the first section: questions are shuffled within a section (no fields: no empty first one)
+        if (i == 0 and items) or (i > 0 and s.get("title")) or (i == 0 and family and s.get("title")):
             item = {"title": section_title(test, s), "pageBreakItem": {}}
             if family and s.get("topics"):
                 item["description"] = "\n".join([t.get("form_section_topics", "Topics:")] + ["\u2022 " + x for x in s["topics"]])
@@ -310,14 +312,22 @@ def field_titles(b=None, roles=ROLES):
 
 def form_description(test, b, roles=ROLES):
     """Form description shown to students: the template of the kind in test-kinds.md with the numbers of this test;
-    {fields}: what to fill in first (the first-section fields of this form). '' without a template."""
-    template = Q.kinds_config()["descriptions"].get(b["kind"], "")
+    {fields}: what to fill in first (the first-section fields of this form). An individual test that names its
+    student: the template description_individual_student, with {name} and {class}. '' without a template."""
+    student = test.get("student")
+    cfg = Q.kinds_config()
+    if student:
+        template = Q.section_text(Q.KINDS_CONFIG.read_text(encoding="utf-8"), cfg.get(f"description_{b['kind']}_student", "")) \
+            if cfg.get(f"description_{b['kind']}_student") else ""
+    else:
+        template = cfg["descriptions"].get(b["kind"], "")
     if not template:
         return ""
     qs = Q.questions(test)
     unit = b.get("unit") or [None, ""]
     fields = ", ".join(x[:1].lower() + x[1:] for x in field_titles(b, roles))
     return template.format(fields=fields, kind=Q.kind_name(b["kind"]), title=test.get("title", ""),
+                           **{k: (student or {}).get(k, "") for k in Q.STUDENT_FIELDS},
                            unit=unit[0] if unit[0] is not None else "", unit_title=unit[1] or "",
                            questions=len(qs), choice=sum(q["type"] == "choice" for q in qs), open=sum(q["type"] == "open" for q in qs),
                            max_points=sum(q["points"] for q in qs), scale_max=b.get("scale_max") or Q.scale_max(),
@@ -325,8 +335,9 @@ def form_description(test, b, roles=ROLES):
 
 
 def form_names(test, b):
-    """(form title, Drive file name): the templates of the kind in data/config/test-kinds.md."""
-    return Q.form_names(b, test.get("title", ""))
+    """(form title, Drive file name): the templates of the kind in data/config/test-kinds.md (a named student:
+    the student templates)."""
+    return Q.form_names(b, test.get("title", ""), test.get("student"))
 
 
 def form_title(test, b):
@@ -610,7 +621,7 @@ def settings(test_path):
     info = json.loads((folder / FORM_FILE).read_text(encoding="utf-8"))
     deployment_id()   # without the Apps Script step nothing changes in the form
     test, b, _ = Q.load(test_path)
-    added = ensure_name_section(info["formId"], b, section_title(test, test["sections"][0]))
+    added = not test.get("student") and ensure_name_section(info["formId"], b, section_title(test, test["sections"][0]))
     info["settings"] = apply_settings(info["formId"])
     if added:
         info["settings"]["name_section_added"] = True
@@ -810,7 +821,7 @@ def repair(test_path):
     info.update(new)
     write_info(test_path, info)
     problems = []
-    if not new["fields"]:
+    if not new["fields"] and not test.get("student"):
         problems.append("no class or name field found in the first section")
     if len(new["questions"]) != len(Q.questions(test)):
         problems.append(f"{len(new['questions'])} of {len(Q.questions(test))} questions matched: the form differs from test.json")
@@ -856,7 +867,7 @@ def test_status(test_path, root=None):
         out.append("description not standard or not known: " + run.format("describe") + " --yes")
     if (info.get("settings") or {}).get("state") != "applied":
         out.append(f"settings {(info.get('settings') or {}).get('state', 'unknown')}: " + run.format("settings"))
-    if not info.get("fields") or len(info.get("questions") or {}) != len(Q.questions(test)):
+    if (not info.get("fields") and not test.get("student")) or len(info.get("questions") or {}) != len(Q.questions(test)):
         out.append("field or question ids missing in form.json: " + run.format("repair"))
     target = form_dir(b, root)
     if target is not None and not find_stub(info["formId"], [target]):

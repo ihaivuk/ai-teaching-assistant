@@ -16,7 +16,7 @@ import quiz as Q  # noqa: E402
 import test_analysis as TA  # noqa: E402
 import test_grading as TG  # noqa: E402
 from test_gforms import SEM, make_test  # noqa: E402
-from test_quiz import make_family  # noqa: E402
+from test_quiz import make_family, make_semester  # noqa: E402
 
 
 def response(rid, name, when, answers):
@@ -363,6 +363,29 @@ class FamilyGrading(unittest.TestCase):
         data = TG.prepare(str(self.path))
         self.assertEqual({s["name"] for s in data["students"]}, {"Ann Lee", "Bob Kay"})
         self.assertTrue(all("class" not in s for s in data["students"]))
+
+
+class StudentGrading(unittest.TestCase):
+    """An individual test that names its student: no fields in the form, the name and class from test.json."""
+
+    def test_name_and_class_from_the_test(self):
+        root = Path(tempfile.mkdtemp())
+        with mock.patch.dict(os.environ, {"ATA_LIB": str(root)}):
+            b = Q.brief("5", "individual", None, SEM, base="semester", day="2026-12-14")
+            Path(b["dir"]).mkdir(parents=True)
+            test = make_semester(b, {"name": "Ann Lee", "class": b["classes"][0]})
+            path = Path(b["files"]["test"])
+            path.write_text(json.dumps(test), encoding="utf-8")
+            qs = Q.questions(test)
+            (path.parent / G.FORM_FILE).write_text(json.dumps(
+                {"formId": "F3", "questions": {f"q{q['n']}": q["n"] for q in qs}, "fields": {}}), encoding="utf-8")
+            r = response("R1", "", "2026-12-10T15:00:00Z", {q["n"]: q["options"][q["answer"]] for q in qs})
+            r["answers"].pop("name")
+            (path.parent / G.RESPONSES_FILE).write_text(json.dumps({"responses": [r]}), encoding="utf-8")
+            data = TG.prepare(str(path))
+        s = data["students"][0]
+        self.assertEqual((s["name"], s["class"]), ("Ann Lee", b["classes"][0]))
+        self.assertEqual(sum(a["score"] for a in s["answers"]), len(qs))
 
 
 if __name__ == "__main__":

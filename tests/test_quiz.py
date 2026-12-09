@@ -385,5 +385,60 @@ class Individual(Base):
         self.assertEqual(loaded["id"], b["id"])
 
 
+def make_semester(b, student=None):
+    """An individual test over the semester that matches brief b (a family-like test), naming a student if given."""
+    t = make_family(b)
+    t.update(base="semester", date=b["date"], title="T")
+    if student:
+        t["student"] = student
+    return t
+
+
+class IndividualSemester(Base):
+    def test_brief_lessons_units_folder_and_family_test(self):
+        fam = Q.brief("5", "family", None, SEM)
+        b = Q.brief("5", "individual", None, SEM, base="semester", day="2026-12-14")
+        self.assertEqual((b["kind"], b["base"], b["date"], b["id"]), ("individual", "semester", "2026-12-14",
+                                                                       "individual-semester-2026-12-14"))
+        self.assertEqual([s["lesson"] for s in b["sources"]], [s["lesson"] for s in fam["sources"]])
+        self.assertEqual(b["units"], fam["units"])
+        self.assertEqual((b["counts"]["min"], b["counts"]["max"]), (fam["counts"]["min"], fam["counts"]["max"]))
+        self.assertTrue(b["files"]["test"].endswith("base/grade-05/lesson-15/test-semester-individual-2026-12-14/test.json"))
+        self.assertIsNone(b["class_test"])   # no family test written here
+        Path(fam["dir"]).mkdir(parents=True)
+        Path(fam["files"]["test"]).write_text(json.dumps(make_family(fam)), encoding="utf-8")
+        b = Q.brief("5", "individual", None, SEM, base="semester", day="2026-12-14")
+        self.assertEqual(b["class_test"], fam["files"]["test"])   # new questions: not those of the family test
+
+    def test_check_student_and_choice_share(self):
+        b = Q.brief("5", "individual", None, SEM, base="semester", day="2026-12-14")
+        settings = P.resolve("5")
+        student = {"name": "Ann Lee", "class": b["classes"][0]}
+        test = make_semester(b, student)
+        self.assertEqual(Q.check(test, b, settings), [])
+        bad = make_semester(b, {"name": "Ann Lee", "class": "0-X"})
+        self.assertIn("student class must be one of", " | ".join(Q.check(bad, b, settings)))
+        half = Q.brief("5", "individual", None, SEM, base="semester", day="2026-12-14", choice_share=50)
+        self.assertIn("choice questions, the brief asks for about", " | ".join(Q.check(make_semester(half), half, settings)))
+        Path(b["dir"]).mkdir(parents=True)
+        Path(b["files"]["test"]).write_text(json.dumps(test), encoding="utf-8")
+        _, loaded, _ = Q.load(b["files"]["test"])
+        self.assertEqual((loaded["id"], loaded["base"]), (b["id"], "semester"))
+
+    def test_only_an_individual_test_names_a_student(self):
+        b = Q.brief("9", "lesson", 15, SEM)
+        test = self.make(b)
+        test["student"] = {"name": "Ann Lee", "class": b["classes"][0]}
+        self.assertIn("only an individual test names its student", " | ".join(Q.check(test, b, P.resolve("9"))))
+
+    def test_student_names_of_the_form(self):
+        b = Q.brief("5", "individual", None, SEM, base="semester", day="2026-12-14")
+        title, file_name = Q.form_names(b, "T", {"name": "Ann Lee", "class": b["classes"][0]})
+        for text in (title, file_name):
+            self.assertIn("Ann Lee", text)
+            self.assertIn(b["classes"][0], text)
+        self.assertNotIn("Ann Lee", Q.form_names(b, "T")[0])
+
+
 if __name__ == "__main__":
     unittest.main()
