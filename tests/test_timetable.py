@@ -213,7 +213,7 @@ class Parity(unittest.TestCase):
 
 class Collector(unittest.TestCase):
     def test_placeholder_line(self):
-        js = (Path(__file__).resolve().parent.parent / "skills/mriia-student-lists-check/scripts/timetable.js").read_text(encoding="utf-8")
+        js = (Path(__file__).resolve().parent.parent / "skills/mriia-timetable-check/scripts/timetable.js").read_text(encoding="utf-8")
         self.assertIn('const IDS = {"from": "", "to": "", "classes": []};', js)
         self.assertIn("window.__timetable", js)
         self.assertNotIn("POST", js)

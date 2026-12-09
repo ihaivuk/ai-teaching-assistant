@@ -12,7 +12,7 @@ Usage:
   empty row separates the two blocks. --text prints the rows as plain text instead.
   marker - the sign over the students' list (cells A1:B1, text in B1) when the Mriia group is the same as the table
   ({"text", "bold", "italic", "color", "fill"}), or null: then A1:B1 get back the format of row 1, without text.
-  lists - the same comparison as data for the document to the Mriia administrator (skill mriia-student-lists-check):
+  lists - the same comparison as data for the document to the Mriia administrator (skill mriia-check):
   {"group", "expected", "current", "match", "add", "remove", "family", "family_in_mriia", "not_listed", "status_marks",
   "active": [{"student_id", "name"}]}; add and remove are sorted by the Ukrainian alphabet, active - to find a student in
   two groups at once.

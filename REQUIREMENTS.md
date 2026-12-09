@@ -22,7 +22,7 @@ Required for: the whole project. Check: `core`.
 
 ### Google Drive
 
-Required for: `drive_sync.py`, `gforms.py`, `mriia-journal-fill`, `mriia-thematic-fill`, `mriia-student-lists-check`, `lesson-gforms-test`. Check: `drive`.
+Required for: `drive_sync.py`, `gforms.py`, `mriia-journal-fill`, `mriia-thematic-fill`, `mriia-check`, `mriia-groups-check`, `lesson-gforms-test`. Check: `drive`.
 
 - **Why:** the helper storage: the classroom computer and sharing with students and colleagues work through it, and Google files (Sheets, Forms) live only there.
 - **Used for:** copies of files from iCloud, the Google Sheets and Google Forms the skills work with.
@@ -64,14 +64,14 @@ Required for: the whole project. Check: `account`.
 
 ### claude.ai connector Google Drive
 
-Required for: `mriia-journal-fill`, `mriia-thematic-fill`, `mriia-student-lists-check`, `lesson-gforms-test`. Check: by hand.
+Required for: `mriia-journal-fill`, `mriia-thematic-fill`, `mriia-check`, `lesson-gforms-test`. Check: by hand.
 
 - **Why:** a Google Sheet is not a file on disk: its cells can be read only through Google, as an .xlsx export. The connector does that in Cowork too, where Google Drive for Desktop is not available.
 - **Used for:** exporting a Google Sheet as .xlsx, finding a file by title, moving a replaced form to the trash.
 
 ### claude.ai connector Google Sheets
 
-Required for: `mriia-student-lists-check`, `mriia-journal-fill`. Check: by hand.
+Required for: `mriia-check`, `mriia-groups-check`, `mriia-timetable-check`, `mriia-journal-fill`. Check: by hand.
 
 - **Why:** writing values and formatting into a Google Sheet needs the Sheets API; the Drive connector only reads and exports.
 - **Used for:** updating cells and their formatting in a Google Sheet.
@@ -138,7 +138,7 @@ Required for: the whole project. Check: `core`.
 
 ### `openpyxl`
 
-Required for: `test_grading.py`, `plan_export.py`, `journal_fill.py`, `journal_check.py`, `mriia_backup.py`, `mriia-student-lists-check`. Check: `xlsx`.
+Required for: `test_grading.py`, `plan_export.py`, `journal_fill.py`, `journal_check.py`, `mriia_backup.py`, `mriia-check`, `mriia-groups-check`. Check: `xlsx`.
 
 - **Why:** the only third-party Python package; .xlsx is the format of Mriia's exports and templates, of Google Sheets exports and of the reports for the teacher.
 - **Used for:** reading and writing .xlsx files in these scripts.
@@ -161,7 +161,7 @@ Required for: `lesson-slides`, `lesson-practice`, `lesson-notes`, `lesson-materi
 
 ### poppler: `pdfinfo`, `pdftoppm`, `pdfunite`, `pdftotext`
 
-Required for: `pack_check.py`, `print_day.py`, visual checks in `lesson-core`, `lesson-content`, `mriia-student-lists-check`; `pdftotext` — `pdf_to_md.py`. Check: `render` (`pdftotext` by hand).
+Required for: `pack_check.py`, `print_day.py`, visual checks in `lesson-core`, `lesson-content`, `mriia-check`; `pdftotext` — `pdf_to_md.py`. Check: `render` (`pdftotext` by hand).
 
 - **Why:** quick work with PDF files without opening them: page counts, page images, joining files, text.
 - **Used for:** `pdfinfo` — page counts (`pack_check.py`, `evacuation_lists.py`, which also reads the PDF keywords); `pdftoppm` — page images for visual checks; `pdfunite` — joining files to print (`print_day.py`, the file of all classes of `evacuation_lists.py`); `pdftotext` — text of a PDF for `pdf_to_md.py`.

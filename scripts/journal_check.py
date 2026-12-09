@@ -11,7 +11,7 @@ Usage:
       homework, homework counters
 
   python3 scripts/journal_check.py timetable ids [<class> ...] [--today YYYY-MM-DD]
-      one line of JSON for skills/mriia-student-lists-check/scripts/timetable.js: the week
+      one line of JSON for skills/mriia-timetable-check/scripts/timetable.js: the week
       of today (Monday..Sunday) and the Mriia journal id of every class
   python3 scripts/journal_check.py timetable report mriia.json [--today YYYY-MM-DD] [--json]
       the Mriia timetable of the week of today against the school timetable: the grid with the
