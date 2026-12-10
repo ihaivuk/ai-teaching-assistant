@@ -332,6 +332,19 @@ class Analysis(Base):
         wb = load_workbook(r["file"])
         self.assertEqual(len(wb.sheetnames), 5)
         self.assertEqual(wb[wb.sheetnames[0]]["A1"].value, "line one")
+        TG.confirm(str(self.path), "9-x", str(summary))                 # confirm keeps the summary when given
+        wb = load_workbook(r["file"])
+        self.assertEqual((len(wb.sheetnames), wb[wb.sheetnames[0]]["A1"].value), (5, "line one"))
+        TG.confirm(str(self.path))                                      # none given: no summary sheet
+        self.assertEqual(len(load_workbook(r["file"]).sheetnames), 4)
+
+    def test_command_options(self):
+        names = ("--class", "--summary")
+        self.assertEqual(TG.options([], names), {})
+        self.assertEqual(TG.options(["--summary", "s.txt", "--class", "9-x"], names), {"--summary": "s.txt", "--class": "9-x"})
+        self.assertIsNone(TG.options(["--class"], names))                            # no value
+        self.assertIsNone(TG.options(["--class", "9-x", "--class", "9-y"], names))   # twice
+        self.assertIsNone(TG.options(["--other", "x"], names))
 
 
 class FamilyGrading(unittest.TestCase):

@@ -13,10 +13,10 @@ Usage:
   python3 scripts/test_grading.py report <test.json> [--summary <file>]
         # .xlsx next to test.json (storage.md test_results_file): grades, open answers, questions, pairs,
         # and the teacher's short summary (text file, one line per row) when given
-  python3 scripts/test_grading.py confirm <test.json> [--class 11-A]
+  python3 scripts/test_grading.py confirm <test.json> [--class 11-A] [--summary <file>]
         # the teacher confirmed the grades shown: every student (or only of this class: the class of the lesson of the
         # submission, else the one written in the form) gets a confirmation date; registry state -> graded once every
-        # student of the test is confirmed
+        # student of the test is confirmed; the report is written again, with the summary when given (as in report)
   python3 scripts/test_grading.py exclude <test.json> [<n> ...]
         # the teacher decided not to count these questions (a faulty question): they leave the total and the maximum,
         # the list replaces the previous one (none = count all again); kept by prepare; grades need a new confirmation
@@ -372,9 +372,10 @@ def report(test_path, summary_path=None):
             "grades": {g: grades.count(g) for g in sorted(set(grades))}, "max": data["max"], "file": str(out)}
 
 
-def confirm(test_path, cls=None):
+def confirm(test_path, cls=None, summary_path=None):
     """Confirm the grades shown: of every student, or only of the class `cls` (the class of the analysis: the lesson
-    of the submission, else the one written in the form). The registry goes to graded once every student is confirmed."""
+    of the submission, else the one written in the form). The registry goes to graded once every student is confirmed.
+    The report is written again, with the teacher's summary when given (else it has no summary sheet)."""
     test, b, _ = Q.load(test_path)
     data = load_grading(test_path)
     chosen = None
@@ -395,7 +396,8 @@ def confirm(test_path, cls=None):
             s["confirmed"] = today
             newly += 1
     write(Path(test_path).parent, data)
-    write_xlsx(test, data, results_path(test_path), TA.analyse(test, b, data))
+    summary = Path(summary_path).read_text(encoding="utf-8").splitlines() if summary_path else None
+    write_xlsx(test, data, results_path(test_path), TA.analyse(test, b, data), summary)
     if all(s.get("confirmed") for s in data["students"]):
         G.set_registry_state(b, "state_graded")
     return newly
@@ -403,6 +405,14 @@ def confirm(test_path, cls=None):
 
 def unconfirmed(test_path):
     return sum(1 for s in load_grading(test_path)["students"] if not s.get("confirmed"))
+
+
+def options(rest, names):
+    """['--class', '9-A', '--summary', 'f'] -> {'--class': '9-A', '--summary': 'f'}; None if malformed."""
+    if len(rest) % 2:
+        return None
+    out = dict(zip(rest[::2], rest[1::2]))
+    return out if len(out) == len(rest) // 2 and set(out) <= set(names) else None
 
 
 def main():
@@ -423,8 +433,9 @@ def main():
         r = report(args[1], args[3] if len(args) == 4 else None)
         print(f"{r['responses']} response(s), {r['graded']} graded, {r['pending']} open answer(s) waiting, {r['repeated']} repeated; "
               f"average {r['average']}; grades {r['grades']}\n-> {r['file']}")
-    elif len(args) in (2, 4) and args[0] == "confirm" and args[2:3] in ([], ["--class"]):
-        n = confirm(args[1], args[3] if len(args) == 4 else None)
+    elif len(args) in (2, 4, 6) and args[0] == "confirm" and options(args[2:], ("--class", "--summary")) is not None:
+        opts = options(args[2:], ("--class", "--summary"))
+        n = confirm(args[1], opts.get("--class"), opts.get("--summary"))
         left = unconfirmed(args[1])
         print(f"{n} student(s) confirmed; " + (f"{left} still to confirm, registry unchanged" if left else "registry updated"))
     elif len(args) == 3 and args[0] == "adjust":
