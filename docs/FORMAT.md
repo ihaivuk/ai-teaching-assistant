@@ -180,7 +180,7 @@
 
 ## tests/<year>-s<semester>.md — реєстр форм Google Forms
 
-Рядки дописує й переписує `scripts/gforms.py create`; стан ставлять `gforms.py responses` (зібрано) і `test_grading.py confirm` (оцінено), «видано» — вручну або на прохання вчителя. Шапка — назви станів: `state_created`, `state_given`, `state_collected`, `state_graded`. Колонки за позицією: ID (`<grade>/<test>`, напр. `11/unit-2`, `6/lesson-10`), дата створення, класи, уроки КТП, кількість запитань, ID форми, посилання для учнів, стан, папка тесту від кореня матеріалів. Імен учнів і відповідей тут немає; посилання для редагування — у `form.json` у папці тесту.
+Рядки дописує й переписує `scripts/gforms.py create`; стан ставлять `gforms.py responses` (зібрано) і `test_grading.py confirm` (оцінено — коли підтверджено всіх учнів тесту), «видано» — вручну або на прохання вчителя. Шапка — назви станів: `state_created`, `state_given`, `state_collected`, `state_graded`. Колонки за позицією: ID (`<grade>/<test>`, напр. `11/unit-2`, `6/lesson-10`), дата створення, класи, уроки КТП, кількість запитань, ID форми, посилання для учнів, стан, папка тесту від кореня матеріалів. Імен учнів і відповідей тут немає; посилання для редагування — у `form.json` у папці тесту.
 
 ## curriculum/textbook-grade-NN.md — покажчик підручника
 Підручник на кілька класів (напр. рівень стандарту 10–11) — `textbook-grade-10-11.md` з `grade: "10-11"` і Markdown у `textbooks-md/grade-10-11/`; для 10 і 11 класу скрипти беруть його, якщо немає `textbook-grade-10.md` чи `-11.md` (`lessons.textbook_index`). Один клас — один підручник (`textbook_import.py status`).

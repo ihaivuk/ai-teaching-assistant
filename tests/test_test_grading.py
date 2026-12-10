@@ -263,6 +263,30 @@ class Analysis(Base):
         self.assertEqual(st["Ann"]["class"], "9-x")    # in the lesson of 9-x
         self.assertEqual(st["Fay"]["class"], "9-y")    # outside every lesson: what the student wrote
 
+    def test_confirm_one_class(self):
+        # the teacher confirms class by class: other classes (even still unscored) stay as they are
+        path = self.path.parent / TG.GRADING_FILE
+        data = json.loads(path.read_text(encoding="utf-8"))
+        self.student(data, "R6")["class"] = "9-y"                       # Fay: outside the lesson, wrote 9-y
+        path.write_text(json.dumps(data), encoding="utf-8")
+        items = [{"response": a["response"], "n": g["n"], "score": 1}
+                 for g in TG.waiting(str(self.path)) for a in g["answers"] if a["response"] != "R6"]
+        TG.apply(str(self.path), self.scores(items))
+        registry = self.registry / f"{SEM}.md"
+        self.assertEqual(TG.confirm(str(self.path), " 9 X "), 5)         # written another way: the same class
+        data = TG.load_grading(str(self.path))
+        self.assertIsNone(self.student(data, "R6")["confirmed"])
+        self.assertTrue(all(s["confirmed"] for s in data["students"] if s["response"] != "R6"))
+        self.assertNotIn("| x-graded |", registry.read_text(encoding="utf-8"))   # not every student yet
+        self.assertEqual(TG.unconfirmed(str(self.path)), 1)
+        with self.assertRaises(SystemExit):
+            TG.confirm(str(self.path), "9-y")                           # its open answers still wait
+        with self.assertRaises(SystemExit):
+            TG.confirm(str(self.path), "9-z")                           # no such class in the test
+        TG.apply(str(self.path), self.scores([{"response": "R6", "n": q["n"], "score": 0} for q in self.open]))
+        self.assertEqual(TG.confirm(str(self.path), "9-y"), 1)
+        self.assertIn("| x-graded |", registry.read_text(encoding="utf-8"))      # now every student is confirmed
+
     def test_trap_marks_ai(self):
         st = self.by_name(TG.analyse(str(self.path)))
         self.assertEqual(st["Dan"]["traps"], [self.choice[0]["n"]])

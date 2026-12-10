@@ -13,8 +13,10 @@ Usage:
   python3 scripts/test_grading.py report <test.json> [--summary <file>]
         # .xlsx next to test.json (storage.md test_results_file): grades, open answers, questions, pairs,
         # and the teacher's short summary (text file, one line per row) when given
-  python3 scripts/test_grading.py confirm <test.json>   # the teacher confirmed the grades shown: every fully scored student
-                                                         # gets a confirmation date; registry state -> graded
+  python3 scripts/test_grading.py confirm <test.json> [--class 11-A]
+        # the teacher confirmed the grades shown: every student (or only of this class: the class of the lesson of the
+        # submission, else the one written in the form) gets a confirmation date; registry state -> graded once every
+        # student of the test is confirmed
   python3 scripts/test_grading.py exclude <test.json> [<n> ...]
         # the teacher decided not to count these questions (a faulty question): they leave the total and the maximum,
         # the list replaces the previous one (none = count all again); kept by prepare; grades need a new confirmation
@@ -45,6 +47,7 @@ import gforms as G
 import lessons as L
 import profiles as P
 import quiz as Q
+import students as S
 import test_analysis as TA
 
 GRADING_FILE = "grading.json"
@@ -369,22 +372,37 @@ def report(test_path, summary_path=None):
             "grades": {g: grades.count(g) for g in sorted(set(grades))}, "max": data["max"], "file": str(out)}
 
 
-def confirm(test_path):
+def confirm(test_path, cls=None):
+    """Confirm the grades shown: of every student, or only of the class `cls` (the class of the analysis: the lesson
+    of the submission, else the one written in the form). The registry goes to graded once every student is confirmed."""
     test, b, _ = Q.load(test_path)
     data = load_grading(test_path)
-    pending = sum(r["pending"] for r in results(data))
+    chosen = None
+    if cls:
+        want = S.norm_class(cls)
+        of = {p["response"]: S.norm_class(p["class"] or "") for p in TA.analyse(test, b, data)["students"]}
+        chosen = {rid for rid, c in of.items() if c == want}
+        if not chosen:
+            found = sorted({c for c in of.values() if c})
+            sys.exit(f"No responses of class {want} (classes in this test: {', '.join(found) or 'none'})")
+    pending = sum(r["pending"] for r in results(data) if chosen is None or r["student"]["response"] in chosen)
     if pending:
         sys.exit(f"{pending} open answer(s) still without points: apply them first")
     today = date.today().isoformat()
     newly = 0
     for s in data["students"]:
-        if not s.get("confirmed"):
+        if not s.get("confirmed") and (chosen is None or s["response"] in chosen):
             s["confirmed"] = today
             newly += 1
     write(Path(test_path).parent, data)
     write_xlsx(test, data, results_path(test_path), TA.analyse(test, b, data))
-    G.set_registry_state(b, "state_graded")
+    if all(s.get("confirmed") for s in data["students"]):
+        G.set_registry_state(b, "state_graded")
     return newly
+
+
+def unconfirmed(test_path):
+    return sum(1 for s in load_grading(test_path)["students"] if not s.get("confirmed"))
 
 
 def main():
@@ -405,8 +423,10 @@ def main():
         r = report(args[1], args[3] if len(args) == 4 else None)
         print(f"{r['responses']} response(s), {r['graded']} graded, {r['pending']} open answer(s) waiting, {r['repeated']} repeated; "
               f"average {r['average']}; grades {r['grades']}\n-> {r['file']}")
-    elif len(args) == 2 and args[0] == "confirm":
-        print(f"{confirm(args[1])} student(s) confirmed; registry updated")
+    elif len(args) in (2, 4) and args[0] == "confirm" and args[2:3] in ([], ["--class"]):
+        n = confirm(args[1], args[3] if len(args) == 4 else None)
+        left = unconfirmed(args[1])
+        print(f"{n} student(s) confirmed; " + (f"{left} still to confirm, registry unchanged" if left else "registry updated"))
     elif len(args) == 3 and args[0] == "adjust":
         print(f"{adjust(args[1], args[2])} adjustment(s) applied; grades need confirming again")
     elif len(args) >= 2 and args[0] == "exclude" and all(x.isdigit() for x in args[2:]):
