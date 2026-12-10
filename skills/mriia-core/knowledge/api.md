@@ -25,7 +25,7 @@
 Сторінки:
 - журнал класу: `/Diary?educationalPlanYearID={epy}&classId={classId}` — відкривається на вкладці «Оцінки» зі списком учнів (заголовок: «клас Група N, Інформатика»); сам список приходить POST-запитом `get-diaries`, тож його читають зі сторінки, не через `fetch`. Адреса `/diaries/educational-plan-year/{epy}/…` 15.11.2026 показувала порожню сторінку
 - урок: `/diaries/lessons/{lessonId}`
-- оцінки й відвідування групи: дані лежать у `window.model` сторінок журналу (вкладки «Оцінки» й «Відвідування»), поля й поведінка запису — `skills/mriia-journal-fill/references/journal-ui.md`; читає `skills/mriia-journal-fill/scripts/collect.js`, без запитів
+- оцінки й відвідування групи: дані лежать у `window.model` сторінок журналу (вкладки «Оцінки» й «Відвідування»), поля й поведінка запису — `journal.md`; читає `skills/mriia-journal-fill/scripts/collect.js`, без запитів
 - редактор опорного конспекту: `/Timetable/ClassLessonMaterial` (параметри `lessonId`, для наявного конспекту ще `materialId`); список конспектів у `/materials` віддає лише назви, текст лежить у прихованому полі цієї сторінки. Формат — `notes-format.md`
 
 ## Самоперевірка
@@ -66,3 +66,9 @@ const r = await (await fetch(`/api/v2/lesson-planning/educational-plan-years/${e
 JSON.stringify(r.items.map(x => ({id: x.lessonId, day: x.day.slice(0,10), t: x.startTime,
   topic: (x.topics[0]||{}).name, hw: x.homeworks.length})))
 ```
+
+## Особливості
+
+- Одразу після відкриття сторінки Мрії перший `fetch` може дати «Failed to fetch»: зачекати ~2 с і повторити раз; лише тоді вважати дані недоступними.
+- Оцінки й відвідування через `/api/v2` не читаються: сторінки журналу отримують їх POST-запитом і тримають у `window.model` (`journal.md`).
+- Інші запити Мрії, які бачили в мережі, але скіли не викликають (запис чи поза `/api/v2`), — у файлах сторінок: `journal.md` (`change-class`, `validate-teacher-edit-lesson`, `check-day-expired`, `scores/complex`, `DELETE scores`), `columns.md` (`column-auto-score`, `Score/Score`).

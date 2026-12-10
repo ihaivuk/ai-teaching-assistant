@@ -176,7 +176,7 @@ flowchart TB
         S22["student-card<br/>картка учня з річними, .docx"]
     end
     S14 -.->|форма| S15
-    G1 & G2 & G3 --> C["mriia-core<br/>дані · уроки дня · ID журналів · превʼю → так → запис → перевірка · журнал дій"]
+    G1 & G2 & G3 --> C["mriia-core<br/>дані · уроки дня · ID журналів · превʼю → так → запис → перевірка · журнал дій · база знань про Мрію"]
     C --> D1[("Репозиторій даних<br/>data/")]
     C --> D2[("Основне сховище файлів<br/>materials/, lessons/, logs/, staff/, students/, grades/")]
     S16 & S17 & S18 & S19 & S20 & S21 & S22 --> D2
@@ -220,7 +220,7 @@ flowchart LR
     HD --> SL & PA & HW & NO & SN
     CL --> PA
     PR --> SL & PA & HW & NO & SN
-    FMT["references/notes-format.md<br/>що підтримує редактор Мрії"] --> SN
+    FMT["knowledge/notes-format.md<br/>що підтримує редактор Мрії"] --> SN
     SL & PA & HW & NO & SN --> CH["3 · перевірки й pack.md"]
 ```
 

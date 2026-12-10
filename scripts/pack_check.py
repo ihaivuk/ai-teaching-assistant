@@ -26,7 +26,7 @@ import lessons
 import profiles as P
 
 SOFFICE_MAC = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
-# Study notes markup, the levels of skills/mriia-core/references/notes-format.md:
+# Study notes markup, the levels of skills/mriia-core/knowledge/notes-format.md:
 # "we use" (plus thead/tbody, which HTML tools add to tables) and "allowed if needed" (a note, not a failure)
 USE_TAGS = {"p", "h3", "ul", "ol", "li", "strong", "b", "em", "i", "br", "table", "thead", "tbody", "tr", "td", "th"}
 RARE_TAGS = {"h1", "h2", "h4", "h5", "u", "s", "sub", "sup", "hr", "a", "font"}

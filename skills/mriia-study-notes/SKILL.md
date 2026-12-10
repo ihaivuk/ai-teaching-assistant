@@ -1,12 +1,12 @@
 ---
 name: mriia-study-notes
 description: Готує опорний конспект для учнів у форматі, який підтримує редактор Мрії (простий HTML до 15000 символів тексту). Лише з матеріалу lesson.md. Українською.
-version: 0.1.0
+version: 0.1.1
 ---
 
 # Опорний конспект
 
-Спершу прочитай `lesson-core` і довідник `skills/mriia-core/references/notes-format.md`. Правила — `rules.study_notes`, `rules.general`. Скіл лише створює файл; публікує `mriia-lesson-publish`.
+Спершу прочитай `lesson-core` і з бази знань про Мрію `skills/mriia-core/knowledge/notes-format.md` (що підтримує редактор конспекту). Правила — `rules.study_notes`, `rules.general`. Скіл лише створює файл; публікує `mriia-lesson-publish`.
 
 1. Основа — «Словник» і «Зміст» із `lesson.md`. Це джерело інформації для учнів: означення, головне, приклади, правила. Цілі й етапи уроку не потрібні.
 2. Запиши у файл `study_notes` HTML-фрагмент лише з тегів рядка «Використовуємо» довідника. Без `style`, `class`, `div`, `blockquote`.
