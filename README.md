@@ -148,7 +148,7 @@ flowchart TB
     LC --> D1 & D2
     subgraph G1["Планування й публікація · пише те, що бачать учні"]
         S1["mriia-plan-builder"]
-        S3["lesson-gforms-test"]
+        S3["lesson-gforms-test<br/>поточний, тематичний, індивідуальний"]
         S14["family-gforms-test<br/>тест за семестр, сімейна форма"]
         S4["mriia-lesson-publish"]
         S13["mriia-online-lessons<br/>дистанційно на дату й назад"]
@@ -179,14 +179,16 @@ flowchart TB
     S14 -.->|форма| S15
     G1 & G2 & G3 --> C["mriia-core<br/>дані · уроки дня · ID журналів · превʼю → так → запис → перевірка · журнал дій · база знань про Мрію"]
     C --> D1[("Репозиторій даних<br/>data/")]
-    C --> D2[("Основне сховище файлів<br/>materials/, lessons/, logs/, staff/, students/, grades/")]
+    C --> D2[("Основне сховище файлів<br/>materials/, lessons/, staff/, students/, grades/,<br/>logs/, backups/, звіти й документи звірки")]
     S16 & S17 & S18 & S19 & S20 & S21 & S22 --> D2
     S15 --> D1
     C --> M1["Мрія · читання<br/>GET /api/v2"]
     C --> M2["Мрія · запис<br/>лише веб-інтерфейс, після «так»"]
     S3 & S14 --> GF["Google Forms"]
     S11 -.-> S23 & S24
-    S6 & S7 & S11 --> GS[("Таблиця оцінок на Google Drive<br/>оцінки й відвідування")]
+    S6 -.->|тематичні| S7
+    S6 & S7 & S11 & S23 --> GS[("Таблиця оцінок на Google Drive<br/>оцінки й відвідування")]
+    P0 & S17 --> DC[("Копії на Google Drive кабінету<br/>комплекти дня, списки евакуйованих")]
 ```
 
 Звичайний вечір — як у діалогі вгорі: `lesson-materials-pack` готує комплекти на завтра, вчитель їх перевіряє, а `mriia-lesson-publish` публікує після «так» для кожного уроку й перевіряє результат у Мрії. Скіли оцінювання працюють лише на прохання вчителя.
@@ -203,6 +205,7 @@ flowchart LR
         CL["config/classroom.md<br/>комп'ютери учнів"]
         ST["config/storage.md<br/>папки й назви файлів"]
         WS["curriculum/web-sources.md<br/>хороші сайти вчителя"]
+        TK["config/test-kinds.md<br/>види тестів: назви, кольори форм"]
     end
     ST --> CH
     TP["КТП<br/>номер уроку; тема для 5+ класів"] --> SRC
@@ -216,13 +219,15 @@ flowchart LR
     V --> HW["mriia-homework-task"]
     V --> NO["lesson-notes"]
     V --> SN["mriia-study-notes"]
-    V -.-> TE["lesson-gforms-test<br/>окремо, пізніше"]
+    V -.-> TE["lesson-gforms-test<br/>поточний, тематичний, індивідуальний;<br/>окремо, пізніше"]
     V -.-> FT["family-gforms-test<br/>за весь семестр, окремо"]
     HD --> SL & PA & HW & NO & SN
     CL --> PA
+    LO["reference/libreoffice/<br/>справжні назви меню й вікон"] --> PA
+    TK --> TE & FT
     PR --> SL & PA & HW & NO & SN
     FMT["knowledge/notes-format.md<br/>що підтримує редактор Мрії"] --> SN
-    SL & PA & HW & NO & SN --> CH["3 · перевірки й pack.md"]
+    SL & PA & HW & NO & SN --> CH["3 · перевірки й pack.md<br/>00_Друк.pdf · копія на Google Drive"]
 ```
 
 ## Структура
