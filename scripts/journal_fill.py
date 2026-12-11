@@ -60,11 +60,26 @@ def load_format(path=None):
         fm[key] = int(fm[key])
     for key in ("match_ratio", "part_ratio"):
         fm[key] = float(fm[key])
-    for key in ("absent", "skip_marks", "grades_off_parallels"):
+    for key in ("absent", "absence_types", "skip_marks", "grades_off_parallels"):
         value = fm.get(key, [])
         fm[key] = value if isinstance(value, list) else [value]
     fm["grades_off_parallels"] = [int(x) for x in fm["grades_off_parallels"]]
+    # the absence marks of `absent` are the Mriia absence absent_mriia (the only type a click sets);
+    # absence_types: other Mriia absence types, written in the table as Mriia shows them, case ignored
+    fm["absent_mriia"] = str(fm.get("absent_mriia") or fm["absent"][0].upper())
+    fm["absence_types"] = [str(t).strip().upper() for t in fm["absence_types"] if str(t).strip()]
     return fm
+
+
+def absence_type(value, fmt):
+    """The Mriia absence type of a table absence mark or of a Mriia short name: absent_mriia, one of absence_types, or None."""
+    text = str(value or "").strip()
+    plain = fmt.get("absent_mriia") or fmt["absent"][0].upper()
+    if text in fmt["absent"] or text.upper() == plain:
+        return plain
+    if text.upper() in fmt.get("absence_types", []):
+        return text.upper()
+    return None
 
 
 def iso_day(value, name="date"):
@@ -177,7 +192,9 @@ def as_date(value):
 
 
 def parse_value(raw, fmt):
-    """('grade', '10') | ('absent', fmt absent[0]) | ('skip', mark) | ('note', text) | ('invalid', text) | None if empty.
+    """('grade', '10') | ('absent', mark) | ('skip', mark) | ('note', text) | ('invalid', text) | None if empty.
+
+    absent: fmt absent[0] for a mark of `absent`, the Mriia type (upper case) for a mark of absence_types.
 
     skip: a service mark of the table (skip_marks); note: a teacher's remark - text without digits;
     invalid: anything else (out of range, decimals, digits with letters, a Latin look-alike of an absence mark).
@@ -195,12 +212,14 @@ def parse_value(raw, fmt):
         return None
     if text in fmt["absent"]:
         return ("absent", fmt["absent"][0])
+    if text.upper() in fmt.get("absence_types", []):
+        return ("absent", text.upper())
     if text.isdigit() and fmt["grade_min"] <= int(text) <= fmt["grade_max"]:
         return ("grade", str(int(text)))
     if text in fmt["skip_marks"]:
         return ("skip", text)
     lookalike = text.lower().translate(LATIN_LOOKALIKE)
-    if any(ch.isdigit() for ch in text) or lookalike in {a.lower() for a in fmt["absent"]}:
+    if any(ch.isdigit() for ch in text) or lookalike in {a.lower() for a in fmt["absent"] + fmt.get("absence_types", [])}:
         return ("invalid", text)
     return ("note", text)
 
@@ -425,7 +444,7 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
         check_page(attendance, "attendance")
     rep, pairs = roster(source, grades, today, fmt)
     out = {"class": source["class"], "today": today, "from": start, "to": min(end or today, today), "ok": rep["ok"],
-           "roster": rep, "add": [], "same": 0, "same_kinds": {"grade": 0, "absent": 0}, "conflicts": [], "only_in_mriia": [], "skipped": [],
+           "roster": rep, "add": [], "same": 0, "same_kinds": {"grade": 0, "absent": 0}, "absence_type": [], "conflicts": [], "only_in_mriia": [], "skipped": [],
            "invalid": source["invalid"] + source["errors"], "notes": source.get("notes", []),
            "skipped_marks": source.get("skipped_marks", 0), "thematic": [], "family_values": 0, "grades_off": 0, "mriia_dates_without_column": [],
            "mode": "thematic" if thematic else "current", "columns_to_add": [], "missing_students": [],
@@ -548,8 +567,14 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
                 if absent:
                     out["same"] += 1
                     out["same_kinds"]["absent"] += 1
+                    # the same absence, another type in Mriia (e.g. excused, set by the class teacher): the table takes the Mriia type
+                    mriia_type = absence_type(att_absent.get((p["id"], lesson)), fmt) if attendance is not None else None
+                    if mriia_type and mriia_type != absence_type(sv["value"], fmt):
+                        out["absence_type"].append({**where, "table": sv["value"], "mriia": mriia_type})
                 elif score is not None:
                     out["conflicts"].append({**where, "table": sv["value"], "mriia": score, "reason": "score_in_mriia"})
+                elif absence_type(sv["value"], fmt) != absence_type(fmt["absent"][0], fmt):
+                    out["skipped"].append({**where, "reason": "absence_type", "table": sv["value"]})  # a click in Mriia sets only absent_mriia
                 elif attendance is not None and not att_editable.get(lesson, False):
                     out["skipped"].append({**where, "reason": "attendance_not_editable"})
                 else:
@@ -680,8 +705,8 @@ def pull(source, pl, fmt=None):
         if value.isdigit() and fmt["grade_min"] <= int(value) <= fmt["grade_max"]:
             item = {"kind": "grade", "value": int(value)}
         elif not thematic and o.get("absent", value == "a" or value.lower() in absent):
-            # any absence type of Mriia ("N", ill, excused) is an absence mark of the table, as the plan compares them
-            item = {"kind": "absent", "value": fmt["absent"][0]}
+            # an absence of Mriia is written as Mriia shows it ("N", ill, excused); an unknown type - as the absence mark
+            item = {"kind": "absent", "value": absence_type(value, fmt) or fmt["absent"][0]}
         else:
             out["skipped"].append({**where, "cell": cell, "reason": "not_a_mark"})
             continue
@@ -689,6 +714,16 @@ def pull(source, pl, fmt=None):
             out["skipped"].append({**where, "cell": cell, "reason": "cell_filled", "table": source["filled"][cell]})
             continue
         out["write"].append({**where, **item, "cell": cell, "range": f"'{source['sheet']}'!{cell}"})
+    # an absence already in the table, of another type than in Mriia: the type is changed to the Mriia one (decision of 2026-12-11);
+    # this is the only change of a filled cell - an absence stays an absence
+    for a in [] if thematic else pl.get("absence_type", []):
+        where = {"date": a["date"], "name": a["name"], "student_id": a["student_id"], "mriia": a["mriia"]}
+        cell, now = a["cell"], source["filled"].get(a["cell"])
+        if absence_type(now, fmt) is None or absence_type(now, fmt) != absence_type(a["table"], fmt):
+            out["skipped"].append({**where, "cell": cell, "reason": "cell_changed", "table": now})
+            continue
+        out["write"].append({**where, "kind": "absent_type", "value": a["mriia"], "table": now, "cell": cell,
+                             "range": f"'{source['sheet']}'!{cell}"})
     out["write"].sort(key=lambda w: (w["date"], int(re.sub(r"\D", "", w["cell"]))))
     # dates the plan could not compare: how many Mriia marks of matched students stay out of the table there
     grades = pl.get("before", {}).get("grades") or {"cols": [], "students": []}
@@ -728,12 +763,14 @@ def text_pull(pu):
     for e in pu["errors"]:
         lines.append(f"ERROR {e}")
     lines.append(f"write: {len(pu['write'])} (grades {sum(w['kind'] == 'grade' for w in pu['write'])}, "
-                 f"absences {sum(w['kind'] == 'absent' for w in pu['write'])})")
+                 f"absences {sum(w['kind'] == 'absent' for w in pu['write'])}, "
+                 f"absence type changed {sum(w['kind'] == 'absent_type' for w in pu['write'])})")
     by_date = {}
     for w in pu["write"]:
         by_date.setdefault(w["date"], []).append(w)
     for d, items in sorted(by_date.items()):
         lines.append(f"  {d}: " + "; ".join(f"{w['name']} {w['value']}" + (f" (Mriia {w['mriia']})" if str(w["mriia"]) != str(w["value"]) else "")
+                                            + (f" (table {w['table']})" if w["kind"] == "absent_type" else "")
                                             + f" [{w['cell']}]" for w in items))
     for s in pu["skipped"]:
         lines.append(f"skipped {s['reason']}: {s['date']} {s['name']} {s['mriia']}" + (f" ({s['cell']}: {s['table']})" if "table" in s else ""))
@@ -779,6 +816,8 @@ def text_plan(pl):
     for c in pl.get("columns_to_add", []):
         lines.append(f"column to add: {c['date']} lesson {c['lesson']}: {' / '.join(c['option'])}, counted in {' / '.join(c['include'])} (semester {c['semester']})"
                      + (" - placeholder, no grades yet" if c.get("placeholder") else ""))
+    for a in pl.get("absence_type", []):
+        lines.append(f"absence type differs: {a['date']} {a['name']} table {a['table']} Mriia {a['mriia']} ({a['cell']})")
     for c in pl["conflicts"]:
         lines.append(f"conflict {c['reason']}: {c['date']} {c['name']} table {c['table']} Mriia {c['mriia']} ({c['cell']})")
     for o in pl["only_in_mriia"]:

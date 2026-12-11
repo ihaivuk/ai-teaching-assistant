@@ -711,7 +711,7 @@ class Pull(Base):
                                 att=lambda g: attendance(g, absent={(1, 2)}))
         self.assertTrue(pu["ok"])
         self.assertEqual([(w["cell"], w["kind"], w["value"]) for w in pu["write"]],
-                         [("C3", "grade", 10), ("D4", "grade", 11), ("E3", "absent", FMT["absent"][0])])
+                         [("C3", "grade", 10), ("D4", "grade", 11), ("E3", "absent", FMT["absent_mriia"])])
         self.assertEqual(pu["write"][0]["range"], "'9\u0410'!C3")
         # a service mark is a filled cell: never overwritten
         self.assertEqual([(s["cell"], s["reason"], s["table"]) for s in pu["skipped"]], [("E4", "cell_filled", "*")])
@@ -777,6 +777,66 @@ class Pull(Base):
             self.assertEqual(J.main(["pull", str(d / "src.json"), str(d / "plan.json"), "--expect", str(d / "old.json")]), 4)
             self.assertEqual(J.main(["pull-verify", str(d / "pull.json"), str(d / "src.json")]), 3)
         self.assertIn("new since the preview: C3 10", out.getvalue())
+
+
+PP, HV = "\u041f\u041f", "\u0425\u0412"  # Mriia absence types: excused, ill
+
+
+def typed(g, types):
+    """The attendance page with absences of given types: {(student id, col): (type id, short name)}."""
+    a = attendance(g)
+    for p in a["students"]:
+        p["cells"] = [[j, t, short, 1] for (pid, j), (t, short) in sorted(types.items()) if pid == p["id"]]
+    return a
+
+
+class AbsenceTypes(Base):
+    """Absence types of Mriia in the table (decision of 2026-12-11): written as in Mriia, the table takes the Mriia type."""
+
+    def plan(self, src, g, att):
+        return J.plan(src, g, att, None, None, "2026-09-20", FMT, [SHORT])
+
+    def test_marks_of_the_table(self):
+        self.assertEqual(J.parse_value("\u043f\u043f", FMT), ("absent", PP))
+        self.assertEqual(J.parse_value(HV, FMT), ("absent", HV))
+        self.assertEqual(J.parse_value("\u041d", FMT), ("absent", ABS))
+        self.assertEqual(J.absence_type(ABS, FMT), FMT["absent_mriia"])
+        self.assertEqual(J.absence_type("B", FMT), None)
+
+    def test_another_type_in_mriia_is_listed_not_a_conflict(self):
+        src = self.source([(P1, [None, ABS, HV]), (P2, [None, ABS, None])])
+        g = grades([(1, M1, [[1, None, "a"], [2, None, "a"]]), (2, M2, [[1, None, "a"]])])
+        pl = self.plan(src, g, typed(g, {(1, 1): (2, PP), (1, 2): (1, HV), (2, 1): (3, FMT["absent_mriia"])}))
+        self.assertEqual((pl["same"], pl["conflicts"], pl["add"]), (3, [], []))
+        self.assertEqual([(a["cell"], a["table"], a["mriia"]) for a in pl["absence_type"]], [("D3", ABS, PP)])
+
+    def test_a_typed_absence_is_not_added_to_mriia(self):
+        src = self.source([(P1, [None, PP, ABS])])
+        g = grades([(1, M1, [])])
+        pl = self.plan(src, g, typed(g, {}))
+        self.assertEqual([(a["date"], a["value"]) for a in pl["add"]], [("2026-09-18", ABS)])
+        self.assertEqual([(s["date"], s["reason"], s["table"]) for s in pl["skipped"] if "name" in s], [("2026-09-11", "absence_type", PP)])
+
+    def test_pull_writes_the_type_and_changes_the_type_of_an_absence(self):
+        src = self.source([(P1, [None, ABS.upper(), 9]), (P2, [None, None, None])])  # an upper-case mark is the same absence
+        g = grades([(1, M1, [[1, None, "a"], [2, "9", ""]]), (2, M2, [[0, None, "a"], [1, None, "a"]])])
+        pl = self.plan(src, g, typed(g, {(1, 1): (2, PP), (2, 0): (1, HV), (2, 1): (3, FMT["absent_mriia"])}))
+        pu = J.pull(src, pl, FMT)
+        self.assertEqual([(w["cell"], w["kind"], w["value"]) for w in pu["write"]],
+                         [("C4", "absent", HV), ("D3", "absent_type", PP), ("D4", "absent", FMT["absent_mriia"])])
+        self.assertEqual(pu["write"][1]["table"], ABS.upper())
+        book(self.xlsx, rows=[(P1, [None, PP, 9]), (P2, [HV, FMT["absent_mriia"], None])])
+        self.assertEqual(J.pull_verify(pu, J.read_source(self.xlsx, CLS, FMT)), [])
+        self.assertIn("(table " + ABS.upper() + ")", J.text_pull(pu))
+
+    def test_pull_skips_a_cell_changed_since_the_plan(self):
+        src = self.source([(P1, [None, ABS, None])])
+        g = grades([(1, M1, [[1, None, "a"]])])
+        pl = self.plan(src, g, typed(g, {(1, 1): (1, HV)}))
+        src["filled"]["D3"] = "8"
+        pu = J.pull(src, pl, FMT)
+        self.assertEqual(pu["write"], [])
+        self.assertEqual([(s["cell"], s["reason"]) for s in pu["skipped"]], [("D3", "cell_changed")])
 
 
 if __name__ == "__main__":

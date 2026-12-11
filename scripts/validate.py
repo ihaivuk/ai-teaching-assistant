@@ -1010,6 +1010,12 @@ def check_journal_source(path=None, mriia=None):
     absent = fm["absent"] if isinstance(fm["absent"], list) else [fm["absent"]]
     if not absent or any(not a or a.isdigit() for a in absent):
         err(path, "absent must list non-numeric marks")
+    types = fm.get("absence_types", [])
+    types = types if isinstance(types, list) else [types]
+    if any(not str(t).strip() or str(t).strip().isdigit() for t in types):
+        err(path, "absence_types must list non-numeric Mriia absence short names")
+    if str(fm.get("absent_mriia", "x")).strip().isdigit() or not str(fm.get("absent_mriia", "x")).strip():
+        err(path, "absent_mriia must be the Mriia short name of the absence")
     lo, hi = str(fm["grade_min"]), str(fm["grade_max"])
     if not (lo.isdigit() and hi.isdigit() and 0 < int(lo) <= int(hi)):
         err(path, "grade_min..grade_max must be a range of positive numbers")
