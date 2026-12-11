@@ -1026,6 +1026,8 @@ def check_journal_source(path=None, mriia=None):
             ok = False
         if not ok:
             err(path, f"{key} must be a number 0.5..1 (got '{fm[key]}')")
+    if "average_header" in fm and (not str(fm["average_header"]).strip() or str(fm["average_header"]).strip().isdigit()):
+        err(path, "average_header must be the text in the date row of the average column")
     for key in ("family_fill", "thematic_fill"):
         if key in fm and not re.fullmatch(r"[0-9A-Fa-f]{8}", str(fm[key])):
             err(path, f"{key} must be an ARGB colour like FFFFFF00 (got '{fm[key]}')")

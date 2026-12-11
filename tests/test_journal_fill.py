@@ -165,6 +165,22 @@ class SourceMarks(Base):
         src = self.source([(P1, [10, 9, 8])], extra=extra)
         self.assertEqual([d["thematic"] for d in src["dates"]], [False, True, True])
 
+    def test_average_column_is_skipped(self):
+        # the average column right after the names (journal-book.md, section 8a): its header in the date row, values of a formula
+        def extra(ws):
+            ws.insert_cols(3)
+            ws.cell(2, 3, FMT["average_header"])
+            ws.cell(3, 3, 9.5)
+            ws.cell(4, 3, "\u2014")
+        src = self.source([(P1, [10, 9, None]), (P2, [None, ABS, None])], extra=extra)
+        self.assertEqual(src["errors"], [])
+        self.assertEqual(src["invalid"], [])
+        self.assertEqual(src["notes"], [])
+        self.assertEqual([d["col"] for d in src["dates"]], ["D", "E", "F"])
+        self.assertEqual(src["students"][0]["values"]["2026-09-04"]["cell"], "D3")
+        self.assertNotIn("C3", src["filled"])
+        self.assertNotIn("C4", src["filled"])
+
     def test_no_thematic_settings_mark_no_column(self):
         book(self.xlsx, rows=[(P1, [10, 9, 8])])
         for drop in (("thematic_fill",), ("thematic_note",), ("thematic_fill", "thematic_note")):

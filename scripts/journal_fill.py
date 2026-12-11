@@ -252,9 +252,15 @@ def read_source(path, cls, fmt=None):
     # a date has one lesson column and may have one thematic column next to it (as "P" and "T.Z." in Mriia);
     # an older layout has the thematic column only: its grades are thematic, its absences are of the lesson
     cols, kinds = {}, {}
+    # the average column (average_header in the date row): a formula of the table, not marks - skipped whole
+    average = norm_text(str(fmt.get("average_header") or ""))
+    skip = set()
     for c in range(first_c, ws.max_column + 1):
         raw = ws.cell(fmt["date_row"], c).value
         if raw is None:
+            continue
+        if average and isinstance(raw, str) and norm_text(raw) == average:
+            skip.add(c)
             continue
         d = as_date(raw)
         if d is None:
@@ -289,6 +295,8 @@ def read_source(path, cls, fmt=None):
                    "family": rgb.upper() == str(fmt["family_fill"]).upper(), "values": {}, "thematic": {}}
         later = []  # absences of thematic columns: of the lesson, unless its own column has a mark
         for c in range(first_c, ws.max_column + 1):
+            if c in skip:
+                continue
             v = parse_value(ws.cell(r, c).value, fmt)
             if v is None:
                 continue
