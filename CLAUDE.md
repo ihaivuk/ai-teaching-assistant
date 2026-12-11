@@ -79,6 +79,7 @@ python3 scripts/journal_check.py timetable ids|report ... [--today D]  # чи с
 python3 scripts/journal_fill.py source|roster|plan|verify ...  # оцінки й «н» з таблиці journal_<semester> в Мрію (скіл mriia-journal-fill; файли з ПІБ — лише scratchpad)
 python3 scripts/journal_fill.py pull|pull-verify ...  # навпаки: позначки, що є лише в Мрії, — у порожні клітинки таблиці (той самий скіл)
 python3 scripts/journal_fill.py plan ... --thematic       # тематичні: колонки, яких бракує, і оцінки в них (скіл mriia-thematic-fill)
+python3 scripts/journal_fill.py thematic-calc <src.json>  # тематичні, яких бракує в таблиці, за правилом Мрії (числом; ручні лишаються)
 python3 scripts/journal_blocks.py src.json grades.json --date YYYY-MM-DD --text  # блоки аркуша класу в journal_<semester>: звірка з висновком і стан внесення (скіли mriia-groups-check, mriia-check)
 python3 scripts/mriia_backup.py plan|take|status|list|prune ...  # копії журналів з Мрії (експорт .xlsx) в iCloud; prune [--yes] — старі в Кошик після кінця навч. року (скіл mriia-grades-backup)
 python3 scripts/class_supervisors.py class 9-В|person <name>|list [--year 2026-27]  # класний керівник класу й навпаки, зі списків в iCloud staff/ (скіл class-supervisors)

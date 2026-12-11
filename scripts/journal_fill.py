@@ -27,6 +27,11 @@ Usage:
       Exit code 2 if the plan is not ok; with --expect, exit code 4 if the cells to write differ from that earlier pull.
   python3 scripts/journal_fill.py pull-verify <pull.json> <source-after.json> [--json]
       after writing the table: every planned cell has its value and no other cell of the class sheet changed; exit code 3 otherwise.
+  python3 scripts/journal_fill.py thematic-calc <source.json> [--today YYYY-MM-DD] [--out calc.json] [--json]
+      thematic grades the table lacks, by the Mriia rule: the mean of the current grades after the previous thematic
+      column up to the lesson of this one, rounded up -> empty cells of thematic columns dated up to today (family form
+      aside); a grade set by hand stays; students without current grades in the period are only listed. The table gets
+      values, not formulas; check after writing with pull-verify <calc.json> <source-after.json>. Exit code 2 on source errors.
 
 grades.json / attendance.json: the result of skills/mriia-journal-fill/scripts/collect.js on the grades and
 attendance pages of the class journal. Students' names stay in these files and in the conversation:
@@ -739,6 +744,66 @@ def pull(source, pl, fmt=None):
     return out
 
 
+def thematic_calc(source, today):
+    """Thematic grades the table lacks, by the Mriia rule (knowledge base columns.md, "Recommended grades"): the mean
+    of the student's current grades of the lessons after the previous thematic column up to the lesson of this one
+    (inclusive), rounded up. Only empty cells of thematic columns dated up to today, family form aside; a filled cell
+    (a grade set by hand, e.g. of a thematic test) is never changed. Values, not formulas (journal-book.md, section 8).
+    A student without current grades in the period has no grade by the rule: listed in no_grades for the teacher."""
+    from fractions import Fraction
+    out = {"class": source["class"], "sheet": source["sheet"], "mode": "thematic_calc", "today": today,
+           "ok": not source.get("errors"), "errors": list(source.get("errors", [])), "write": [], "no_grades": [],
+           "later": [], "kept": 0, "before": {"filled": source.get("filled")}}
+    if "filled" not in source:
+        out["errors"].append("the source has no filled cells: build it again with this version of the script")
+        out["ok"] = False
+    if not out["ok"]:
+        return out
+    cols = sorted((d["date"], d["col"]) for d in source["dates"] if d["thematic"])
+    out["later"] = [d for d, _ in cols if d > today]
+    for s in source["students"]:
+        if s["family"]:
+            continue
+        prev = ""
+        for d, col in cols:
+            start, prev = prev, d
+            cell = f"{col}{s['row']}"
+            if d > today:
+                continue
+            if cell in source["filled"]:
+                out["kept"] += 1
+                continue
+            got = [int(v["value"]) for day, v in sorted(s["values"].items()) if start < day <= d and v["kind"] == "grade"]
+            where = {"date": d, "name": s["name"], "cell": cell}
+            if not got:
+                out["no_grades"].append(where)
+                continue
+            mean = Fraction(sum(got), len(got))
+            out["write"].append({**where, "kind": "grade", "value": -(-mean.numerator // mean.denominator),
+                                 "grades": got, "range": f"'{source['sheet']}'!{cell}"})
+    key = lambda w: (w["date"], int(re.sub(r"\D", "", w["cell"])))
+    out["write"].sort(key=key)
+    out["no_grades"].sort(key=key)
+    return out
+
+
+def text_thematic(tc):
+    lines = [f"{tc['sheet']}: thematic grades by the Mriia rule, thematic columns up to {tc['today']}"]
+    for e in tc["errors"]:
+        lines.append(f"error: {e}")
+    lines.append(f"to write ({len(tc['write'])}):")
+    for w in tc["write"]:
+        lines.append(f"  {w['date']} {w['cell']} {w['name']}: {w['value']} (mean of {', '.join(map(str, w['grades']))})")
+    lines.append(f"filled already (set by hand or earlier), kept: {tc['kept']}")
+    if tc["no_grades"]:
+        lines.append(f"no current grades in the period - the teacher sets the grade ({len(tc['no_grades'])}):")
+        for w in tc["no_grades"]:
+            lines.append(f"  {w['date']} {w['cell']} {w['name']}")
+    if tc["later"]:
+        lines.append("thematic columns after today, not counted yet: " + ", ".join(tc["later"]))
+    return "\n".join(lines)
+
+
 def pull_diff(new, old):
     """Cells to write that differ between two pulls of the same class: (only in new, only in old)."""
     key = lambda w: (w["cell"], str(w["value"]))
@@ -913,6 +978,13 @@ def main(argv=None):
                 return 4
             print("same as the preview")
         return 0
+    if cmd == "thematic-calc" and len(args) == 1:
+        tc = thematic_calc(load_json(args[0]), today)
+        if out_path:
+            Path(out_path).write_text(json.dumps(tc, ensure_ascii=False), encoding="utf-8")
+        shown = {k: v for k, v in tc.items() if k != "before"}
+        print(json.dumps(shown, ensure_ascii=False, indent=1) if as_json else text_thematic(tc))
+        return 0 if tc["ok"] else 2
     if cmd == "pull-verify" and len(args) == 2:
         problems = pull_verify(load_json(args[0]), load_json(args[1]))
         if as_json:

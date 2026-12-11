@@ -839,5 +839,52 @@ class AbsenceTypes(Base):
         self.assertEqual([(s["cell"], s["reason"]) for s in pu["skipped"]], [("D3", "cell_changed")])
 
 
+class ThematicCalc(Base):
+    """thematic-calc: empty thematic cells get the Mriia recommended grade; a grade set by hand stays."""
+    DATES = [datetime(2026, 9, 4), datetime(2026, 9, 11), datetime(2026, 9, 11), datetime(2026, 9, 18),
+             datetime(2026, 9, 25), datetime(2026, 10, 2), datetime(2026, 10, 2)]
+
+    def calc_source(self):
+        from openpyxl.styles import PatternFill
+
+        def extra(ws):
+            for c in (5, 9):  # E and I: thematic columns next to the lessons of 11.09 and 02.10
+                ws.cell(2, c).fill = PatternFill("solid", fgColor=FMT["thematic_fill"])
+        rows = [(P1, [10, 9, None, 8, None, None, None]),     # 9.5 -> 10; 8
+                (P2, [ABS, None, 7, 9, 8, 8, None]),          # 7 by hand stays; 25/3 = 8.33 -> 9
+                (P3, [None, 11, None, None, None, ABS, None]),  # 11; then no current grades (11.09 is before the column)
+                (P4, [10, None, None, None, None, None, None])]  # family form
+        return self.source(rows, dates=self.DATES, family_rows=(3,), extra=extra)
+
+    def test_mean_after_the_previous_column_rounded_up(self):
+        tc = J.thematic_calc(self.calc_source(), "2026-12-11")
+        self.assertTrue(tc["ok"])
+        self.assertEqual([(w["cell"], w["value"], w["grades"]) for w in tc["write"]],
+                         [("E3", 10, [10, 9]), ("E5", 11, [11]), ("I3", 8, [8]), ("I4", 9, [9, 8, 8])])
+        self.assertEqual([w["cell"] for w in tc["no_grades"]], ["I5"])
+        self.assertEqual(tc["kept"], 1)
+        self.assertEqual(tc["later"], [])
+
+    def test_later_columns_wait(self):
+        tc = J.thematic_calc(self.calc_source(), "2026-09-20")
+        self.assertEqual([w["cell"] for w in tc["write"]], ["E3", "E5"])
+        self.assertEqual(tc["later"], ["2026-10-02"])
+
+    def test_pull_verify_checks_the_written_cells(self):
+        src = self.calc_source()
+        tc = J.thematic_calc(src, "2026-12-11")
+        after = copy.deepcopy(src)
+        for w in tc["write"]:
+            after["filled"][w["cell"]] = str(w["value"])
+        self.assertEqual(J.pull_verify(tc, after), [])
+        after["filled"]["E4"] = "8"
+        self.assertEqual([p["cell"] for p in J.pull_verify(tc, after)], ["E4"])
+
+    def test_source_errors_stop(self):
+        src = self.calc_source()
+        src["errors"] = ["x"]
+        self.assertFalse(J.thematic_calc(src, "2026-12-11")["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()
