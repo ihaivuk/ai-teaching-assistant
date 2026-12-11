@@ -102,6 +102,26 @@ class Brief(Base):
         self.assertEqual(b["counts"]["total"], 20)
         self.assertTrue(b["files"]["test"].endswith("base/grade-06/lesson-14/test-unit-3/test.json"))  # last lesson of the unit
 
+    def test_unit_through_a_lesson(self):
+        b = Q.brief("6", "unit", 3, SEM, through=12)
+        self.assertEqual([s["lesson"] for s in b["sources"]], [10, 11, 12])
+        self.assertEqual(b["counts"]["total"], 12)
+        self.assertEqual(b["through"], 12)
+        self.assertTrue(b["files"]["test"].endswith("base/grade-06/lesson-12/test-unit-3/test.json"))
+        test = dict(self.make(b), semester=SEM, through=12)
+        path = Path(self.tmp.name) / "test.json"
+        path.write_text(json.dumps(test), encoding="utf-8")
+        _, loaded, settings = Q.load(path)
+        self.assertEqual([s["lesson"] for s in loaded["sources"]], [10, 11, 12])
+        self.assertEqual(Q.check(test, loaded, settings), [])
+        ind = Q.brief("6", "individual", 3, SEM, base="unit", day="2026-12-01", through=12)
+        self.assertEqual(ind["counts"]["total"], 12)
+        self.assertIn("/lesson-12/", ind["files"]["test"])
+        with self.assertRaises(SystemExit):
+            Q.brief("6", "unit", 3, SEM, through=9)   # not a lesson of the unit
+        with self.assertRaises(SystemExit):
+            Q.brief("6", "lesson", 10, SEM, through=10)
+
     def test_primary_no_salt_and_workbook_topic(self):
         b = Q.brief("4", "lesson", 10, SEM)
         self.assertEqual(b["salt_plan"], [])

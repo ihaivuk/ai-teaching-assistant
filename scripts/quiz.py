@@ -3,10 +3,12 @@
 
 Usage:
   python3 scripts/quiz.py brief <class|grade> lesson <N> [--json]
-  python3 scripts/quiz.py brief <class|grade> unit <N> [--choice-share P] [--json]
+  python3 scripts/quiz.py brief <class|grade> unit <N> [--through L] [--choice-share P] [--json]
       what the test must be: sources (lesson.md of the lesson or of every lesson of the
       plan unit), counts from the profile (test_* fields), points, the AI salt plan
       (question numbers and techniques, random but reproducible), where to save it;
+      --through L: the unit only up to plan lesson L (a revision lesson after the unit test is left out);
+      the test then lives in the folder of lesson L; put "through": L into its test.json (also individual unit tests);
       --choice-share P: P % choice questions in this one test instead of the profile's test_choice_share
       (also for lesson and individual tests); put "choice_share": P into its test.json so check and key agree
   python3 scripts/quiz.py brief <class|grade> individual lesson|unit <N> [--date YYYY-MM-DD] [--json]
@@ -31,7 +33,7 @@ test-unit-N/ in the folder of the last lesson of the unit. Family tests live apa
 storage.md family_tests_dir (family-tests/<semester>/grade-NN/); their forms: drive-copy.md family_forms_dir.
 
 Kinds of tests (name, form colour, form template, form title and file name templates): data/config/test-kinds.md.
-test.json: {"grade", "kind": "lesson"|"unit"|"individual", "number": N, ["choice_share": P,] "title", "sections": [{"title", "questions": [
+test.json: {"grade", "kind": "lesson"|"unit"|"individual", "number": N, ["through": L,] ["choice_share": P,] "title", "sections": [{"title", "questions": [
   {"n", "lesson", "type": "choice"|"open", "level": "easy"|"medium"|"hard", "text",
    "options": [...], "answer": <option index> | "<expected short sentence>",
    "criteria": "<open: what must be in the answer>", "points", "salt": null|"<technique>"}]}]}
@@ -237,28 +239,29 @@ def family_brief(who, target=None, sem=None):
             "dir": str(folder), "files": {"test": str(folder / "test.json"), "key": str(folder / fm.get("test_key_file", "key.docx"))}}
 
 
-def brief(who, kind, number, sem=None, target=None, base=None, day=None, choice_share=None):
+def brief(who, kind, number, sem=None, target=None, base=None, day=None, choice_share=None, through=None):
     """Everything the writer of a test needs to know; choice_share: % of choice questions of this one test
-    instead of the profile's test_choice_share (lesson, unit and individual tests; test.json keeps it)."""
+    instead of the profile's test_choice_share (lesson, unit and individual tests; test.json keeps it);
+    through: a unit test (class or individual) only up to this plan lesson (test.json keeps it)."""
     if kind == FAMILY:
         return family_brief(who, target, sem)
     if kind == INDIVIDUAL and base == SEMESTER:
         return semester_brief(who, target, sem, day, choice_share)
     if kind == INDIVIDUAL:
-        return individual_brief(who, base, number, sem, day, choice_share)
+        return individual_brief(who, base, number, sem, day, choice_share, through)
     if kind not in (LESSON, UNIT):
         sys.exit(f"Unknown kind of test '{kind}': {', '.join(KINDS)} (data/config/test-kinds.md)")
-    return class_brief(who, kind, number, sem, choice_share=choice_share)
+    return class_brief(who, kind, number, sem, choice_share=choice_share, through=through)
 
 
-def individual_brief(who, base, number, sem=None, day=None, choice_share=None):
+def individual_brief(who, base, number, sem=None, day=None, choice_share=None, through=None):
     """A test for one student who missed the class test: the lesson or unit test with its own id, folder and salt."""
     if base not in (LESSON, UNIT):
         sys.exit("An individual test is for a lesson or a unit: individual lesson|unit <N>")
     day = day or date.today().isoformat()
     if not DAY.fullmatch(str(day)):
         sys.exit(f"--date needs YYYY-MM-DD (got {day})")
-    b = class_brief(who, base, number, sem, suffix=f"{INDIVIDUAL}-{day}", choice_share=choice_share)
+    b = class_brief(who, base, number, sem, suffix=f"{INDIVIDUAL}-{day}", choice_share=choice_share, through=through)
     class_test = Path(b["dir"]).parent / test_name_of(base, number) / "test.json"
     b.update(kind=INDIVIDUAL, base=base, date=day, class_test=str(class_test) if class_test.exists() else None)
     return b
@@ -298,9 +301,10 @@ def test_name_of(kind, number):
     return "test" if kind == LESSON else f"test-unit-{number}"
 
 
-def class_brief(who, kind, number, sem=None, suffix="", choice_share=None):
+def class_brief(who, kind, number, sem=None, suffix="", choice_share=None, through=None):
     """Brief of a lesson or unit test; suffix: an individual test of the same lesson or unit (id and folder);
-    choice_share: % of choice questions of this test instead of the profile's."""
+    choice_share: % of choice questions of this test instead of the profile's;
+    through: a unit test only up to this plan lesson (the folder is then that lesson's)."""
     sem = L.pick_semester(sem)
     pfm, topics = P.locate(who, sem)
     settings = P.resolve(who)
@@ -315,10 +319,16 @@ def class_brief(who, kind, number, sem=None, suffix="", choice_share=None):
         total = p["questions_lesson"]
     else:
         lessons = sorted(k for k, v in topics.items() if v[0] and v[0][0] == number)
+        if through is not None and lessons:
+            if int(through) not in lessons:
+                sys.exit(f"--through {through}: not a lesson of unit {number} ({lessons[0]}..{lessons[-1]})")
+            lessons = [k for k in lessons if k <= int(through)]
         unit = topics[lessons[0]][0] if lessons else None
         total = p["questions_per_lesson"] * len(lessons)
     if not lessons:
         sys.exit(f"No {kind} {number} in the plan of grade {pfm['grade']} ({sem})")
+    if through is not None and kind != UNIT:
+        sys.exit("--through is for a unit test")
     test_id = f"{kind}-{number:02d}" if kind == "lesson" else f"{kind}-{number}"
     # next to the lesson material: test/ of the lesson, or test-unit-N/ of the last lesson of the unit
     test_name = test_name_of(kind, number)
@@ -335,6 +345,7 @@ def class_brief(who, kind, number, sem=None, suffix="", choice_share=None):
     rng = random.Random(f"{sem}/{pfm['grade']}/{test_id}")
     salted = sorted(rng.sample(range(1, total + 1), round(total * p["ai_salt_share"] / 100))) if p["ai_salt"] else []
     return {"id": test_id, "semester": sem, "grade": int(pfm["grade"]), "classes": pfm["classes"], "kind": kind, "number": number,
+            "through": int(through) if through is not None else None,
             "unit": list(unit) if unit else None, "sources": sources, "params": p,
             "counts": {"total": total, "choice": choice, "open": total - choice, "hard": round(total * p["hard_share"] / 100)},
             "points": {"choice": p["points_choice"], "open": p["points_open"]},
@@ -669,7 +680,7 @@ def load(path):
     who = str(test["grade"])
     number = None if test.get("number") is None else int(test["number"])
     return (test, brief(who, test["kind"], number, test.get("semester"), test.get("target"), test.get("base"), test.get("date"),
-                        test.get("choice_share")), P.resolve(who))
+                        test.get("choice_share"), test.get("through")), P.resolve(who))
 
 
 def print_family(b):
@@ -696,6 +707,9 @@ def main():
     questions_n, args = L.take_option(args, "--questions")
     day, args = L.take_option(args, "--date")
     share, args = L.take_option(args, "--choice-share")
+    through, args = L.take_option(args, "--through")
+    if through is not None and not through.isdigit():
+        sys.exit("--through needs a plan lesson number")
     if questions_n is not None and not questions_n.isdigit():
         sys.exit("--questions needs a number")
     if share is not None and not share.isdigit():
@@ -719,7 +733,7 @@ def main():
     elif (len(args) == 4 and args[0] == "brief" and args[2] in (LESSON, UNIT) and args[3].isdigit()) or \
             (len(args) == 5 and args[0] == "brief" and args[2] == INDIVIDUAL and args[3] in (LESSON, UNIT) and args[4].isdigit()):
         b = brief(args[1], args[2], int(args[-1]), sem, base=args[3] if args[2] == INDIVIDUAL else None, day=day,
-                  choice_share=int(share) if share is not None else None)
+                  choice_share=int(share) if share is not None else None, through=int(through) if through is not None else None)
         if as_json:
             print(json.dumps(b, ensure_ascii=False, indent=1))
             return
