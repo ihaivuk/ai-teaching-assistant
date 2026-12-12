@@ -313,7 +313,9 @@ def field_titles(b=None, roles=ROLES):
 def form_description(test, b, roles=ROLES):
     """Form description shown to students: the template of the kind in test-kinds.md with the numbers of this test;
     {fields}: what to fill in first (the first-section fields of this form). An individual test that names its
-    student: the template description_individual_student, with {name} and {class}. '' without a template."""
+    student: the template description_individual_student, with {name} and {class}. {ai_notice}: the warning about traps
+    for AI (section description_ai_notice), a paragraph of its own, only when a question has salt. Plain text: the Forms
+    API has no bold or colour here. '' without a template."""
     student = test.get("student")
     cfg = Q.kinds_config()
     if student:
@@ -326,7 +328,10 @@ def form_description(test, b, roles=ROLES):
     qs = Q.questions(test)
     unit = b.get("unit") or [None, ""]
     fields = ", ".join(x[:1].lower() + x[1:] for x in field_titles(b, roles))
-    return template.format(fields=fields, kind=Q.kind_name(b["kind"]), title=test.get("title", ""),
+    notice = cfg["ai_notice"] if any(q.get("salt") for q in qs) else ""
+    if not notice:
+        template = re.sub(r"\{ai_notice\}\n*", "", template).rstrip()
+    return template.format(fields=fields, kind=Q.kind_name(b["kind"]), title=test.get("title", ""), ai_notice=notice,
                            **{k: (student or {}).get(k, "") for k in Q.STUDENT_FIELDS},
                            unit=unit[0] if unit[0] is not None else "", unit_title=unit[1] or "",
                            questions=len(qs), choice=sum(q["type"] == "choice" for q in qs), open=sum(q["type"] == "open" for q in qs),

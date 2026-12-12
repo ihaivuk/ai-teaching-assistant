@@ -119,6 +119,8 @@ class Validation(unittest.TestCase):
         V.errors.clear()
         self.assertIn("(description_unit)", self.kinds("description_unit: \"", "description_unit: \"X"))
         V.errors.clear()
+        self.assertIn("description_lesson uses {ai_notice}", self.kinds("description_ai_notice: \"", "description_ai_notice: \"X"))
+        V.errors.clear()
         self.assertIn("reference_phrases must be a [list]", self.kinds("reference_phrases: [", "reference_phrases: x ["))
 
     def test_family_description_moved(self):

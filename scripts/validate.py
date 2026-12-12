@@ -767,7 +767,7 @@ TEST_NUMBERS = {"questions_lesson": (1, 60), "questions_per_lesson": (1, 20), "c
                 "hard_share": (0, 100), "points_choice": (0, 12), "points_open": (0, 12), "ai_salt_share": (0, 100),
                 "family_questions": (1, 100)}
 DESCRIPTION_PLACEHOLDERS = {"fields", "kind", "title", "unit", "unit_title", "questions", "choice", "open", "max_points",
-                            "scale_max", "sections", "options"}   # form descriptions, config/test-kinds.md (gforms.py)
+                            "scale_max", "sections", "options", "ai_notice"}   # form descriptions, config/test-kinds.md (gforms.py)
 PARENTS_FORMAT_PLACEHOLDERS = {"grade", "sections", "options", "scale_max"}   # message to parents: the form of the test
 PARENTS_START_PLACEHOLDERS = {"grade", "link", "deadline"}                     # message to parents: the test starts
 TEST_FLAGS = ("distractors", "noise", "cognitive_noise")
@@ -932,6 +932,10 @@ def check_test_kinds():
         if used - DESCRIPTION_PLACEHOLDERS:
             err(path, f"description_{kind}: unknown placeholders {sorted(used - DESCRIPTION_PLACEHOLDERS)}; "
                       f"allowed {sorted(DESCRIPTION_PLACEHOLDERS)}")
+        if "ai_notice" in used:
+            heading = fm.get("description_ai_notice", "")
+            if not (heading and re.search(rf"^##\s+{re.escape(heading)}\s*$\s*^(?!##\s)\S", text, re.M)):
+                err(path, f"description_{kind} uses {{ai_notice}}, but the section named in description_ai_notice is missing or empty")
     rows = L.table_rows(text)
     kinds = [r[0] for r in rows]
     if sorted(kinds) != sorted(TEST_KINDS):

@@ -161,6 +161,20 @@ class FamilyForm(unittest.TestCase):
         self.assertEqual(G.info_roles({}), ("name",))
         self.assertEqual(G.info_roles({"fields": {"class": "c", "name": "n"}}), ("class", "name"))
 
+    def test_ai_notice_only_with_salt(self):
+        notice = Q.kinds_config()["ai_notice"]
+        self.assertTrue(notice)
+        for args in (("9", "lesson", 15, SEM), ("9", "unit", 1, SEM)):
+            b = Q.brief(*args)
+            test = make_test(b)
+            plain = G.form_description(test, b)
+            self.assertNotIn(notice, plain)
+            self.assertNotIn("\n\n\n", plain)
+            test["sections"][0]["questions"][0]["salt"] = "false_premise"
+            text = G.form_description(test, b)
+            self.assertIn(f"\n\n{notice}\n\n", text)   # a paragraph of its own
+            self.assertEqual(text.replace(notice + "\n\n", ""), plain)
+
     def test_field_ids_by_title(self):
         form = {"items": [{"title": self.t["form_class_question"], "questionItem": {"question": {"questionId": "c1"}}},
                           {"title": self.t["form_name_question"], "questionItem": {"question": {"questionId": "n1"}}},

@@ -102,12 +102,14 @@ def kinds():
 
 
 def kinds_config():
-    """Front matter of data/config/test-kinds.md, with the form description of every kind ("descriptions")."""
+    """Front matter of data/config/test-kinds.md, with the form description of every kind ("descriptions") and the
+    warning about traps for AI ("ai_notice")."""
     if not KINDS_CONFIG.exists():
-        return {"descriptions": {}}
+        return {"descriptions": {}, "ai_notice": ""}
     text = KINDS_CONFIG.read_text(encoding="utf-8")
     fm = L.frontmatter(text)
     fm["descriptions"] = {k: section_text(text, fm.get(f"description_{k}", "")) for k in KINDS if fm.get(f"description_{k}")}
+    fm["ai_notice"] = section_text(text, fm["description_ai_notice"]) if fm.get("description_ai_notice") else ""
     return fm
 
 
