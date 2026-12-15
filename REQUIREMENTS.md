@@ -55,6 +55,13 @@ Required for: all `mriia-*` skills. Check: by hand.
 - **Why:** the school's official e-journal, where lesson topics, homework, study notes, grades and attendance must end up. The teacher signs in with ID.GOV.UA personally; Claude never enters passwords or codes.
 - **Used for:** reading (only GET requests to `/api/v2`) for day briefs and checks; writing through the site's interface after a preview and the teacher's «так»; journal exports.
 
+### TinyURL, `tinyurl.com`
+
+Required for: short links to things on Google Drive (`short_links.py`; now used by `test_links.py` for the lesson and unit tests of a day); without it the documents are still made, the board file waits for the short link. Check: by hand (open a short link on a classroom computer).
+
+- **Why:** students type links from the board (now the link of a Google Forms test) on the classroom computers; the form link is far too long for that. `forms.gle` links have random mixed-case codes, and is.gd shows a warning page before Google Forms; TinyURL redirects straight to the form and takes a chosen alias. Its `api-create.php` needs no account.
+- **Used for:** one short link per URL, `tinyurl.com/inf<grade><digits>` (`alias` in `data/config/short-links.md`, registry `data/short-links.md`), checked to redirect to the URL before it is saved. Only links to Google Drive, Docs and Forms. TinyURL receives only the link, never names or answers. Links cannot be changed or deleted; a free service without guarantees, so the full link stays next to it (e.g. in the tests document).
+
 ### Claude platform: claude.ai account, Claude Code, Cowork, the plugin
 
 Required for: the whole project. Check: `account`.
@@ -115,10 +122,10 @@ Required for: all `mriia-*` skills that read or write Mriia. Check: by hand.
 
 ### LibreOffice (`soffice`)
 
-Required for: `pack_check.py`, `print_day.py`, `evacuation_lists.py`, `student_card.py`, `lesson-*` skills. Check: `render`.
+Required for: `pack_check.py`, `print_day.py`, `evacuation_lists.py`, `student_card.py`, the board file of `test_links.py`, `lesson-*` skills. Check: `render`.
 
 - **Why:** generated documents and presentations must be checked as they will look on paper and on screen; LibreOffice converts them to PDF without opening a window. The classroom computers use LibreOffice too, so this is what students will see.
-- **Used for:** real rendering and page counts (`pack_check.py`), print files (`print_day.py`), evacuation lists (`evacuation_lists.py`), student cards in `.docx` (`student_card.py`), previews of slides and documents in the `lesson-*` skills.
+- **Used for:** real rendering and page counts (`pack_check.py`), print files (`print_day.py`), evacuation lists (`evacuation_lists.py`), the board file with the short links of the tests (`test_links.py`), student cards in `.docx` (`student_card.py`), previews of slides and documents in the `lesson-*` skills.
 
 ### LibreOffice with the classroom language pack on Ubuntu (for `lo_ui.py dump` only)
 
@@ -164,4 +171,4 @@ Required for: `lesson-slides`, `lesson-practice`, `lesson-notes`, `lesson-materi
 Required for: `pack_check.py`, `print_day.py`, visual checks in `lesson-core`, `lesson-content`, `mriia-check`; `pdftotext` — `pdf_to_md.py`. Check: `render` (`pdftotext` by hand).
 
 - **Why:** quick work with PDF files without opening them: page counts, page images, joining files, text.
-- **Used for:** `pdfinfo` — page counts (`pack_check.py`, `evacuation_lists.py`, which also reads the PDF keywords); `pdftoppm` — page images for visual checks; `pdfunite` — joining files to print (`print_day.py`, the file of all classes of `evacuation_lists.py`); `pdftotext` — text of a PDF for `pdf_to_md.py`.
+- **Used for:** `pdfinfo` — page counts (`pack_check.py`, `evacuation_lists.py` and `test_links.py`, which also read the PDF keywords); `pdftoppm` — page images for visual checks; `pdfunite` — joining files to print (`print_day.py`, the file of all classes of `evacuation_lists.py`); `pdftotext` — text of a PDF for `pdf_to_md.py`.

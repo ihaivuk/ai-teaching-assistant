@@ -23,24 +23,47 @@ Texts, labels and colours: data/config/test-links.md. The teacher note only says
 States: none (no tests with a form), no_folder (the day folder is not made yet: the pack comes first),
 missing, current (every link of the tests is in the document), outdated (a form was replaced or added).
 A missing document is written; an existing one (outdated, or after a change of the texts) only with --replace.
+Short links and the board file: the students' link of every lesson and unit test gets a short link
+(scripts/short_links.py, which knows nothing of tests: tinyurl.com/inf<grade><digits>, kept in its registry
+data/short-links.md); a missing one is made when the day documents are written (not with --dry-run). The tests
+document shows it in the frame of links (short_link of test-links.md), and
+the artifact test_board (class/ of the day folder, a PDF for the screen in class) has a page per test with its
+title, the short link in large print and a hint (board_* of test-links.md): no date or class, so a copy for another
+day of the lesson stays right. Board states: none, no_folder, no_short (a test without a short link: TinyURL not
+reachable), missing, current, outdated (a form or a text changed: the fingerprint in the PDF keywords differs);
+like the document, an existing board file is rewritten only with --replace. Made by LibreOffice from a flat ODF
+text document (as scripts/evacuation_lists.py), one page per test.
+
 Main lessons only: in a track the day folder is the lesson folder itself, whose test/ is the test.
 No language-specific literals.
 """
 import datetime as dt
+import hashlib
 import json
 import re
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import lessons as L
 import pack_check as PC
 import profiles as P
 import quiz as Q
+import short_links as SL
 
 CONFIG = L.DATA / "config/test-links.md"
 KINDS = (Q.LESSON, Q.UNIT)          # tests of a lesson for the whole class: the document of the day folder
 NOTE_KINDS = (Q.FAMILY, Q.INDIVIDUAL)   # written outside the lessons of the schedule: a note in the test folder
 ARTIFACT = "test_links"
+BOARD = "test_board"   # the board file: the short links in large print (class/ of the day folder)
+BOARD_LAYOUT = 1       # raise when the page layout in this script changes: every board file becomes outdated
+BOARD_MARK = "ata-test-board-"
+BOARD_MM = (297, 167)  # 16:9, the shape of a screen
+BOARD_MARGIN_MM = 15
+TITLE_PT, OPEN_PT, HINT_PT, LINK_PT_MAX = 22, 28, 20, 80
+TOP_MM = 14            # above the title: the text near the middle of the page
+CHAR_EM = 0.62         # width of a character of the link in em (bold sans, with some to spare): the link on one line
 FORM_FILE = "form.json"
 FORM_LINK = re.compile(r"https?://(?:docs\.google\.com/forms|forms\.gle)/\S+")
 FULL_WIDTH = 9638   # text width of the page in build_task_doc.js (DXA)
@@ -164,7 +187,9 @@ def document(head, tests, cfg=None, root=None):
         if facts:
             blocks.append(facts)
         blocks += [{"text": p} for p in paragraphs(cfg["sections"].get("comment_" + t["kind"], "").format(**f))]
-        blocks.append({"memo": {"title": cfg.get("links_title", ""), "lines": [
+        short = [cfg["short_link"].format(short=SL.display(short_of(t)), board=board_name())] \
+            if t["kind"] in KINDS and short_of(t) and cfg.get("short_link") else []
+        blocks.append({"memo": {"title": cfg.get("links_title", ""), "lines": short + [
             cfg["students_link"].format(url=t["form"].get("responderUri", "")), cfg["edit_link"].format(url=t["form"].get("editUri", "")),
             cfg["key_line"].format(key=f["key"]), cfg["folder_line"].format(folder=f["folder"])]}})
         # the answers of the test, each test on a new page at the end
@@ -201,8 +226,31 @@ def note_document(t, cfg=None, root=None):
     return document(head, [t], cfg, root)
 
 
+def short_of(t):
+    """The short link of the students' link of a test (registry of short_links.py), or None."""
+    return SL.find(t["form"].get("responderUri", ""))
+
+
+def ensure_short(entry, dry=False):
+    """Make the missing short links of the tests of a day entry (not with dry). Returns the problems."""
+    problems = []
+    for t in lesson_tests(entry):
+        if short_of(t):
+            continue
+        if dry:
+            problems.append(f"{Path(t['folder']).name}: would make a short link")
+            continue
+        try:
+            SL.ensure(t["form"].get("responderUri", ""), grade=t["test"].get("grade"),
+                     title=t["form"].get("file_name") or t["form"].get("title", ""))   # the name on Google Drive: with the lesson
+        except SL.ShortError as e:
+            problems.append(f"{Path(t['folder']).name}: short link not made ({e})")
+    return problems
+
+
 def write(entry, replace=False, dry=False):
-    """Make the document of a day entry when it is missing (an existing one only with replace). Returns (state, action)."""
+    """Make the document of a day entry when it is missing (an existing one only with replace). Returns (state, action).
+    run() makes the missing short links of its tests first."""
     if L.TRACK:
         sys.exit("Tracks (ATA_TRACK) keep their tests in the lesson folder: no test links document")
     tests = lesson_tests(entry)
@@ -217,6 +265,127 @@ def write(entry, replace=False, dry=False):
     return st, "written"
 
 
+# ---------- the board file: short links in large print ----------
+def board_name():
+    fm, arts = P.storage()
+    return arts[BOARD]["file"] if BOARD in arts else ""
+
+
+def board_pages(tests, cfg):
+    """A page per test: its title, the line before the link, the short link as typed, the hint."""
+    pages = []
+    for t in tests:
+        f = {"form_title": t["form"].get("title", ""), "kind": Q.kind_name(t["kind"]), "grade": t["test"].get("grade", "")}
+        pages.append({"title": cfg.get("board_title", "").format(**f), "open": cfg.get("board_open", ""),
+                      "link": SL.display(short_of(t)), "hint": cfg.get("board_hint", "")})
+    return pages
+
+
+def board_fingerprint(pages, cfg):
+    src = [BOARD_LAYOUT, pages, cfg.get("board_font", "")]
+    return hashlib.sha256(json.dumps(src, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+
+
+def board_made_from(path):
+    import evacuation_lists as EV   # imports drive_sync, which imports prepare_day, which imports this module
+    m = re.search(re.escape(BOARD_MARK) + r"([0-9a-f]{16})", EV.pdf_info(path)["keywords"])
+    return m[1] if m else None
+
+
+def board_state(entry, tests=None, cfg=None):
+    if L.TRACK or BOARD not in entry["files"]:
+        return "none"
+    tests = lesson_tests(entry) if tests is None else tests
+    if not tests:
+        return "none"
+    if not entry["exists"]:
+        return "no_folder"
+    if not all(short_of(t) for t in tests):
+        return "no_short"
+    path = Path(entry["files"][BOARD])
+    if not path.exists():
+        return "missing"
+    cfg = cfg or config()
+    return "current" if board_made_from(path) == board_fingerprint(board_pages(tests, cfg), cfg) else "outdated"
+
+
+def board_odf(pages, fp, cfg):
+    """The flat ODF text document of the board file: a page per test, centred, the link on one line."""
+    import evacuation_lists as EV
+    width = BOARD_MM[0] - 2 * BOARD_MARGIN_MM
+    longest = max(len(p["link"]) for p in pages) or 1
+    link_pt = min(LINK_PT_MAX, int(width / (longest * CHAR_EM * EV.PT_MM)))
+
+    def pstyle(name, pt, bold=False, color="#000000", before=0, page_break=False):
+        brk = ' fo:break-before="page"' if page_break else ""
+        return (f'<style:style style:name="{name}" style:family="paragraph"><style:paragraph-properties '
+                f'fo:text-align="center" fo:margin-top="{before}mm" fo:margin-bottom="0mm"{brk}/>'
+                f'<style:text-properties style:font-name="F" fo:font-size="{pt}pt" fo:color="{color}"'
+                f'{EV.BOLD if bold else ""}/></style:style>')
+
+    styles = "".join([
+        f'<style:page-layout style:name="PM"><style:page-layout-properties fo:page-width="{BOARD_MM[0]}mm" '
+        f'fo:page-height="{BOARD_MM[1]}mm" style:print-orientation="landscape" fo:margin-top="{BOARD_MARGIN_MM}mm" '
+        f'fo:margin-bottom="{BOARD_MARGIN_MM}mm" fo:margin-left="{BOARD_MARGIN_MM}mm" '
+        f'fo:margin-right="{BOARD_MARGIN_MM}mm"/></style:page-layout>',
+        pstyle("PT", TITLE_PT, color="#333333", before=TOP_MM), pstyle("PB", TITLE_PT, color="#333333", before=TOP_MM, page_break=True),
+        pstyle("PO", OPEN_PT, before=18), pstyle("PL", link_pt, bold=True, before=6),
+        pstyle("PH", HINT_PT, color="#444444", before=16)])
+    body = "".join(EV.para("PT" if i == 0 else "PB", p["title"]) + EV.para("PO", p["open"]) + EV.para("PL", p["link"])
+                   + EV.para("PH", p["hint"]) for i, p in enumerate(pages))
+    ns = ('xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+          'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" '
+          'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
+          'xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" '
+          'xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" '
+          'xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" '
+          'xmlns:dc="http://purl.org/dc/elements/1.1/"')
+    font = EV.x(cfg.get("board_font") or "Liberation Sans")
+    return (f'<?xml version="1.0" encoding="UTF-8"?>\n<office:document {ns} office:version="1.3" '
+            f'office:mimetype="application/vnd.oasis.opendocument.text">'
+            f'<office:meta><dc:title>{EV.x(pages[0]["title"])}</dc:title><meta:keyword>{BOARD_MARK}{fp}</meta:keyword></office:meta>'
+            f'<office:font-face-decls><style:font-face style:name="F" svg:font-family="{font}" '
+            f'style:font-family-generic="swiss"/></office:font-face-decls>'
+            f'<office:styles><style:default-style style:family="paragraph"><style:text-properties style:font-name="F" '
+            f'fo:language="uk" fo:country="UA"/></style:default-style></office:styles>'
+            f'<office:automatic-styles>{styles}</office:automatic-styles>'
+            f'<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="PM"/>'
+            f'</office:master-styles><office:body><office:text>{body}</office:text></office:body></office:document>')
+
+
+def build_board(pages, cfg, out):
+    """The board PDF by LibreOffice; replaces out only when it has a page per test. Returns None or the problem."""
+    import evacuation_lists as EV
+    if not EV.tool("soffice", EV.SOFFICE_MAC):
+        return "no LibreOffice (soffice)"
+    fp = board_fingerprint(pages, cfg)
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "board.fodt"
+        src.write_text(board_odf(pages, fp, cfg), encoding="utf-8")
+        pdf = EV.convert([src], Path(tmp))[src]
+        if not pdf.exists():
+            return "LibreOffice made no PDF"
+        pages_made = EV.pdf_info(pdf)["pages"]
+        if pages_made != len(pages):
+            return f"{pages_made} pages instead of {len(pages)}: shorten board_title or board_hint"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(pdf, out)
+    return None
+
+
+def write_board(entry, replace=False, dry=False):
+    """Make the board file of a day entry (missing; an existing one only with replace). Returns (state, action)."""
+    tests = lesson_tests(entry)
+    st = board_state(entry, tests)
+    if st in ("none", "no_folder", "no_short") or (st != "missing" and not replace):
+        return st, "kept" if st == "outdated" else "-"
+    if dry:
+        return st, "would write"
+    cfg = config()
+    problem = build_board(board_pages(tests, cfg), cfg, Path(entry["files"][BOARD]))
+    return st, f"not written: {problem}" if problem else "written"
+
+
 def write_note(test_path, replace=False, dry=False):
     """Make the note of a family or individual test (missing; an existing one only with replace). Returns (state, action)."""
     st = note_state(test_path)
@@ -229,12 +398,16 @@ def write_note(test_path, replace=False, dry=False):
 
 
 def run(entries, replace=False, dry=False):
+    """The tests document and the board file of every day entry (the missing short links first)."""
     out = []
     for e in entries:
+        problems = ensure_short(e, dry) if e["exists"] and not L.TRACK else []
         st, action = write(e, replace, dry)
+        bst, baction = write_board(e, replace, dry)
         if st != "none":
             out.append({"date": e["date"], "folder": Path(e["dir"]).name, "classes": e["classes"], "lesson": e["lesson"],
-                        "state": st, "action": action, "file": str(target(e))})
+                        "state": st, "action": action, "file": str(target(e)), "board_state": bst, "board_action": baction,
+                        "problems": problems})
     return out
 
 
@@ -250,7 +423,8 @@ def after_create(test_path, replace=False):
     folder = Path(test_path).parent   # lessons/<semester>/base/grade-NN/lesson-NN/<test>/
     lesson, sem = int(folder.parent.name.rsplit("-", 1)[-1]), folder.parents[3].name
     rows = run(P.paths(str(t["test"]["grade"]), lesson, sem)["days"], replace=replace)
-    return [f"{r['date']} {r['folder']}: {r['state']} {r['action']}" for r in rows]
+    return [f"{r['date']} {r['folder']}: {r['state']} {r['action']}; board {r['board_state']} {r['board_action']}"
+            + "".join(f"; {p}" for p in r["problems"]) for r in rows]
 
 
 def main():
@@ -276,6 +450,12 @@ def main():
     for r in rows:
         hint = "  (a form changed: --replace)" if r["action"] == "kept" else "  (make the pack first)" if r["state"] == "no_folder" else ""
         print(f"{r['date']} {r['folder']:<18} {', '.join(r['classes']):<14} lesson {r['lesson']}: {r['state']:<9} {r['action']}{hint}")
+        if r["board_state"] != "none":
+            bhint = "  (a form or a text changed: --replace)" if r["board_action"] == "kept" else \
+                "  (TinyURL not reachable: run again later)" if r["board_state"] == "no_short" else ""
+            print(f"{'':<20}board file: {r['board_state']} {r['board_action']}{bhint}")
+        for p in r["problems"]:
+            print(f"{'':<20}{p}")
     if not rows:
         print("No lesson or unit tests with a form for these lessons")
 

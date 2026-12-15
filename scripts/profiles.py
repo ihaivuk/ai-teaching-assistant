@@ -98,13 +98,16 @@ def locate(who, sem=None):
     sys.exit(f"Unknown class or grade: {who}{L.class_hint(who)}")
 
 
+NO_HEADERS = ("test_board",)   # made by scripts without a header (test_links.py): not in the settings or their hash
+
+
 def resolve_headers(grade, band, artifacts):
     """Header fields per artifact: the most specific row wins (artifact first, then scope)."""
     text = read(HEADERS)
     every = L.frontmatter(text)["all_marker"]
     columns, rows = table(text)
     out = {}
-    for artifact in artifacts:
+    for artifact in (a for a in artifacts if a not in NO_HEADERS):
         best, best_score = None, -1
         for row in rows:
             scope, target = row[0], row[1]

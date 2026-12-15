@@ -158,7 +158,8 @@ def assessment_problems(student, key):
 
 def check_tests(r, entry, files, have):
     """Tests of the lesson: their links only in the test links document (test/ of the day folder), which is
-    current; the teacher note names that document and holds no form links."""
+    current; the board file with their short links (class/) is current; the teacher note names that document and
+    holds no form links."""
     import test_links as TL   # imports this module
     if lessons.TRACK or TL.ARTIFACT not in files:
         return
@@ -172,6 +173,10 @@ def check_tests(r, entry, files, have):
     st = TL.state(entry, tests)
     name = Path(files[TL.ARTIFACT]).name
     r.report(st == "current", "test links document lists the lesson tests", f"{name}: {st} (scripts/test_links.py)")
+    board = TL.board_state(entry, tests)
+    if board != "none":
+        r.report(board == "current", "board file shows the short links of the lesson tests",
+                 f"{Path(files[TL.BOARD]).name}: {board} (scripts/test_links.py)")
     if note is not None:
         r.report(key_mentioned(note, name), "teacher_note mentions the tests and their document", name)
 

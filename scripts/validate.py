@@ -862,6 +862,8 @@ TEST_LINKS_PLACEHOLDERS = {"grade", "kind", "form_title", "classes", "questions"
                            "lesson", "unit", "unit_title", "lessons", "results_file", "key", "folder"}
 TEST_LINKS_FIELDS["answers_title"] = TEST_LINKS_PLACEHOLDERS
 TEST_LINKS_FIELDS["links_title"] = set()
+TEST_LINKS_FIELDS.update({"short_link": {"short", "board"},
+                          "board_title": {"form_title", "kind", "grade"}, "board_open": set(), "board_hint": set()})
 TEST_LINKS_COLORS = ("blue", "green", "orange", "pink", "purple", "yellow", "grey")   # palette of build_task_doc.js
 
 
@@ -896,10 +898,56 @@ def check_test_links():
         if used - allowed:
             err(path, f"{key}: unknown placeholders {sorted(used - allowed)}; allowed {sorted(allowed)}")
     storage = (DATA / "config/storage.md").read_text(encoding="utf-8")
+    board = [r for r in L.table_rows(storage) if r and r[0] == "test_board"]
+    if board and not (len(board[0]) > 3 and board[0][3] == "day" and board[0][2].endswith(".pdf")):
+        err(DATA / "config/storage.md", "artifact test_board: a .pdf in the day folder (place day)")
     if not any(r and r[0] == "test_links" and r[3] == "day" for r in L.table_rows(storage) if len(r) > 3):
         err(DATA / "config/storage.md", "no artifact test_links (place day): the test links document of a day folder")
     if not L.frontmatter(storage).get("test_note_file"):
         err(DATA / "config/storage.md", "no test_note_file: the note in the folder of a family or individual test")
+
+
+def check_short_links():
+    """config/short-links.md: the alias template of the short links; short-links.md: the registry of
+    scripts/short_links.py, one short link per URL, links to Google Drive only."""
+    import short_links as SL
+    path = DATA / "config/short-links.md"
+    registry = DATA / "short-links.md"
+    if not path.exists():
+        if registry.exists():
+            err(path, "missing: the settings of the short links in short-links.md (docs/FORMAT.md)")
+        return
+    fm = L.frontmatter(path.read_text(encoding="utf-8"))
+    alias, digits = str(fm.get("alias") or ""), str(fm.get("digits", ""))
+    if not digits.isdigit() or not 1 <= int(digits) <= 6:
+        err(path, f"digits: a number 1-6 (got '{digits}')")
+    elif "{code}" not in alias:
+        err(path, "alias: needs {code}, the random digits (students must not guess the next link)")
+    else:
+        try:
+            samples = [alias.format(grade=g, code="0" * int(digits)) for g in (11, "")]
+        except (KeyError, IndexError, ValueError) as e:
+            err(path, f"alias: only {{grade}} and {{code}} ({e})")
+            samples = []
+        for sample in samples:
+            if not re.fullmatch(r"[a-z0-9]{5,30}", sample):
+                err(path, f"alias: lower case Latin letters and digits only, 5-30 characters (got '{sample}')")
+    if not registry.exists():
+        err(registry, "missing: the registry of short links (docs/FORMAT.md)")
+        return
+    shorts, urls = set(), set()
+    keys = ("short", "url")   # the first columns (SL.rows reads the teacher's registry, not DATA here)
+    for r in (dict(zip(keys, row)) for row in L.table_rows(registry.read_text(encoding="utf-8")) if len(row) >= 2):
+        if not re.fullmatch(rf"https://{re.escape(SL.HOST)}/[a-z0-9]{{5,30}}", r["short"]):
+            err(registry, f"not a short link: '{r['short']}'")
+        try:
+            SL.check_url(r["url"])
+        except SL.ShortError as e:
+            err(registry, str(e))
+        if r["short"] in shorts or r["url"] in urls:
+            err(registry, f"listed twice: {r['short']} {r['url']}")
+        shorts.add(r["short"])
+        urls.add(r["url"])
 
 
 def check_test_kinds():
@@ -1086,6 +1134,7 @@ def check_preparation(parallels):
     check_family_test()
     check_test_kinds()
     check_test_links()
+    check_short_links()
     check_journal_source()
     check_drive_copy()
     check_storage_map()

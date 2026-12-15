@@ -3,7 +3,7 @@ main_storage: iCloud Drive         # основне сховище: корінь
 helper_storage: Google Drive       # допоміжне сховище: корінь — папка ai-teaching-assistant-classroom
 share_root: false                  # корінь Google Drive цілком не поширюється; лише окремі папки чи файли за потреби (рішення вчителя 28.11.2026)
 verified: 2026-11-28               # коли карту звірено з папками на Mac
-updated: 2026-12-09
+updated: 2026-12-15
 ---
 
 # Сховища проєкту
@@ -73,7 +73,7 @@ updated: 2026-12-09
 | `lessons/<semester>/base/grade-<grade>/lesson-<lesson>/<test>/` | Тест: `test/` — поточний (до уроку), `test-unit-N/` — тематичний (у папці останнього уроку теми), `test-individual-<date>/` і `test-unit-N-individual-<date>/` — індивідуальний, поруч із тестом класу (види — `test-kinds.md`). `test.json`, `Відповіді_до_тесту.docx`, `form.json`, в індивідуального — `Нотатка_до_тесту.docx` (посилання, коментар, результати, відповіді; `test_links.py`); після тесту — `responses.json`, `grading.json`, `Результати_тесту.xlsx` | `lesson-gforms-test`, `gforms.py`, `test_grading.py` | так (відповіді й результати) | ніколи |
 | `lessons/<semester>/days/<date>/` | День: нотатка на день `00_day_note.docx` і папки уроків у порядку розкладу | `lesson-materials-pack` | ні | так, коли є уроки в стані `ready` |
 | `lessons/<semester>/days/<date>/slot<slots>_grade-<grade>/` | Комплект уроку: `00_teacher_note.docx`, `00_Друк.pdf` і папки `class/`, `teacher/`, `mriia/` | `lesson-*`, `print_day.py` | ні | так, у стані `ready` |
-| `lessons/<semester>/days/<date>/slot<slots>_grade-<grade>/class/` | Для учнів і екрана: презентація, практичне завдання, флеш-картки, паперові картки, тематична робота | `lesson-slides`, `lesson-practice` | ні | так; можна давати учням |
+| `lessons/<semester>/days/<date>/slot<slots>_grade-<grade>/class/` | Для учнів і екрана: презентація, практичне завдання, флеш-картки, паперові картки, тематична робота; коли до уроку є поточний чи тематичний тест із формою — `Посилання_на_тест.pdf`: коротке посилання на тест великим шрифтом, щоб показати на дошці (рішення вчителя 15.12.2026) | `lesson-slides`, `lesson-practice`, `test_links.py` | ні | так; можна давати учням |
 | `lessons/<semester>/days/<date>/slot<slots>_grade-<grade>/teacher/` | Для вчителя: конспект уроку, текст для презентера, відповіді до практичного й тематичної | `lesson-notes`, `lesson-slides`, `lesson-practice` | ні | так; учням не давати |
 | `lessons/<semester>/days/<date>/slot<slots>_grade-<grade>/mriia/` | Для публікації в Мрії: опорний конспект, опис і файл ДЗ | `mriia-study-notes`, `mriia-homework-task` | ні | так |
 | `lessons/<semester>/days/<date>/slot<slots>_grade-<grade>/test/` | Для вчителя, коли до уроку є поточний чи тематичний тест із формою: `Тести_до_уроку.docx` — посилання для учнів і для вчителя, коментар до тесту, як подивитися результати й відповіді до тесту (рішення вчителя 07.12.2026). Тексти — `data/config/test-links.md`. Сам тест і відповіді учнів лишаються в папці тесту в `base/` | `test_links.py` | ні | так; учням не давати |

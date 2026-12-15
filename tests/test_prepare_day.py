@@ -153,17 +153,45 @@ def fake_docx(doc, out):
     return out
 
 
+def fake_board(pages, cfg, out):
+    """LibreOffice stand-in: the board file holds its fingerprint (read back by fake_made_from) and the links."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(TL.board_fingerprint(pages, cfg) + "\n" + "\n".join(p["link"] for p in pages), encoding="utf-8")
+
+
+def fake_made_from(path):
+    return Path(path).read_text(encoding="utf-8").splitlines()[0]
+
+
 class TestLinks(Pack):
-    """The document with the links of the lesson tests in test/ of the day folder."""
+    """The document with the links of the lesson tests in test/ of the day folder; short links and the board file."""
 
     def setUp(self):
         super().setUp()
-        self.docx = mock.patch.object(TL.Q, "build_doc", side_effect=fake_docx)
-        self.built = self.docx.start()
+        self.shorts = {}   # TinyURL stand-in: short link -> form link
+        registry = Path(self.tmp.name, "short-links.md")
+        registry.write_text(TL.SL.REGISTRY.read_text(encoding="utf-8"), encoding="utf-8")   # the empty one of examples/data
+        self.mocks = [mock.patch.object(TL.Q, "build_doc", side_effect=fake_docx),
+                      mock.patch.object(TL.SL, "request", side_effect=self.fake_request),
+                      mock.patch.object(TL.SL, "target", side_effect=lambda short: self.shorts.get(short, "")),
+                      mock.patch.object(TL.SL, "REGISTRY", registry),
+                      mock.patch.object(TL, "build_board", side_effect=fake_board),
+                      mock.patch.object(TL, "board_made_from", side_effect=fake_made_from)]
+        self.built = self.mocks[0].start()
+        for m in self.mocks[1:]:
+            m.start()
 
     def tearDown(self):
-        self.docx.stop()
+        for m in reversed(self.mocks):
+            m.stop()
         super().tearDown()
+
+    def fake_request(self, url, alias):
+        short = f"https://tinyurl.com/{alias}"
+        if short in self.shorts:
+            return None   # taken
+        self.shorts[short] = url
+        return short
 
     def add_test(self, folder="test", kind="lesson", uri="https://docs.google.com/forms/d/e/P1/viewform"):
         d = self.lesson.parent / folder
@@ -272,6 +300,63 @@ class TestLinks(Pack):
         lines = TL.after_create(d / "test.json")
         self.assertTrue(any(x.startswith("2026-11-05") and "written" in x for x in lines))
 
+    def test_short_links_and_board_file(self):
+        d = self.add_test()
+        self.add_test("test-individual-2026-11-04", kind="individual")   # one student's test: no short link, not on the board
+        e = self.entry("2026-11-05")
+        self.assertEqual(TL.board_state(e), "no_folder")
+        e = self.build("2026-11-05")
+        self.assertEqual(TL.board_state(e), "no_short")
+        rows = TL.run([e], dry=True)
+        self.assertEqual((rows[0]["board_state"], rows[0]["board_action"]), ("no_short", "-"))
+        self.assertEqual(rows[0]["problems"], ["test: would make a short link"])
+        self.assertEqual(self.shorts, {})   # nothing made on a dry run
+        rows = TL.run([e])
+        self.assertEqual(rows[0]["problems"], [])
+        short = TL.SL.find("https://docs.google.com/forms/d/e/P1/viewform")   # in the registry of short_links.py
+        self.assertNotIn("shortUri", json.loads((d / "form.json").read_text(encoding="utf-8")))   # the test is not touched
+        self.assertRegex(short, r"^https://tinyurl\.com/inf5\d{3}$")
+        self.assertEqual(self.shorts[short], "https://docs.google.com/forms/d/e/P1/viewform")
+        self.assertEqual((rows[0]["board_state"], rows[0]["board_action"]), ("missing", "written"))
+        board = Path(e["files"]["test_board"])
+        self.assertEqual((board.parent.name, board.parent.parent), ("class", Path(e["dir"])))
+        self.assertIn(short.replace("https://", ""), board.read_text(encoding="utf-8"))
+        self.assertEqual(TL.board_state(e), "current")
+        self.assertEqual(next(i for i in PD.status("2026-11-05") if i["grade"] == 5)["test_board"], "current")
+        # the tests document: the short link first in the frame of links, as students type it
+        doc = self.built.call_args[0][0]
+        lines = next(b["memo"]["lines"] for b in doc["blocks"] if b.get("memo"))
+        self.assertIn(short.replace("https://", ""), lines[0])
+        self.assertNotIn("https://tinyurl", lines[0])
+        # the board page: the form title, the link, the hint; no date or class
+        pages = TL.board_pages(TL.lesson_tests(e), TL.config())
+        self.assertEqual([(p["title"], p["link"]) for p in pages], [("Form test", short.replace("https://", ""))])
+        self.assertTrue(pages[0]["open"] and pages[0]["hint"])
+        # the form replaced: a new short link, the board outdated and kept until --replace
+        self.add_test(uri="https://docs.google.com/forms/d/e/P2/viewform")
+        rows = TL.run([e])
+        new = TL.SL.find("https://docs.google.com/forms/d/e/P2/viewform")
+        self.assertNotEqual(new, short)
+        self.assertEqual((rows[0]["board_state"], rows[0]["board_action"]), ("outdated", "kept"))
+        rows = TL.run([e], replace=True)
+        self.assertEqual((rows[0]["board_state"], rows[0]["board_action"]), ("outdated", "written"))
+        self.assertEqual(TL.board_state(e), "current")
+        # TinyURL not reachable: the document is still written, the board waits
+        with mock.patch.object(TL.SL, "request", side_effect=TL.SL.ShortError("not reachable")):
+            self.add_test("test-unit-2", kind="unit", uri="https://docs.google.com/forms/d/e/U/viewform")
+            rows = TL.run([e])
+        self.assertEqual(rows[0]["board_state"], "no_short")
+        self.assertTrue(rows[0]["problems"] and "not reachable" in rows[0]["problems"][0])
+
+    def test_board_copied_with_the_day(self):
+        self.add_test()
+        e = self.build("2026-11-04")
+        PD.record(e)
+        TL.run([e])
+        with mock.patch("sys.stdout"):
+            PD.copy("2026-11-05")
+        self.assertEqual(TL.board_state(self.entry("2026-11-05")), "current")   # no date on it: the copy is right
+
     def test_question_text_and_code_apart(self):
         explain = "\u041f\u043e\u044f\u0441\u043d\u0456\u0442\u044c."   # text in the students' language
         lines = ["What does it print?", "", "x = 5", "print(x)", "", explain]
@@ -293,7 +378,7 @@ class TestLinks(Pack):
     def test_pack_check_teacher_note(self):
         self.add_test()
         e = self.build("2026-11-05")
-        TL.write(e)
+        TL.run([e])
         note = Path(e["files"]["teacher_note"])
         for text, failed in (("Test: https://docs.google.com/forms/d/e/P1/viewform", ["teacher_note has no test links (they are in the test links document)",
                                                                                          "teacher_note mentions the tests and their document"]),

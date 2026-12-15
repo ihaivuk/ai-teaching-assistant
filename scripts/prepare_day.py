@@ -30,8 +30,10 @@ Rows written before the hashes existed are compared by lesson revision only.
 Nothing is ever overwritten. The teacher note is not copied: it is specific to a day.
 'tests': the Google Forms of the lesson (form.json in test folders of the base folder,
 see scripts/gforms.py), with their kind; 'test_links': state of the document with their links in test/ of the
-day folder (scripts/test_links.py: none, no_folder, missing, current, outdated). The teacher note only says
-that the lesson has tests: the links are in that document. 'copy' leaves test/ out and writes it anew.
+day folder (scripts/test_links.py: none, no_folder, missing, current, outdated); 'test_board': state of the board
+file with their short links in class/ (test_links.py: also no_short). The teacher note only says
+that the lesson has tests: the links are in that document. 'copy' leaves test/ out and writes it anew; the board
+file has no date or class and is copied (then made if missing).
 No language-specific literals. See docs/FORMAT.md and skills/lesson-core/SKILL.md.
 """
 import datetime as dt
@@ -148,7 +150,8 @@ def status(date):
         out.append({"state": state, "stale_because": why, "reviewed": meta.get("status"), "revision": meta.get("revision"), "missing": missing,
                     "day_note": Path(entry["day_files"]["day_note"]).exists(),
                     "day_note_wanted": L.day_note_wanted(entry["grade"]), "tests": tests_of(entry["base_dir"]),
-                    "test_links": TL.state(entry) if TL.ARTIFACT in entry["files"] and not L.TRACK else "none", **entry})
+                    "test_links": TL.state(entry) if TL.ARTIFACT in entry["files"] and not L.TRACK else "none",
+                    "test_board": TL.board_state(entry), **entry})
     return out
 
 
@@ -245,7 +248,7 @@ def copy(date):
             skip.append(Path(item["files"][TL.ARTIFACT]).parent.name)
         shutil.copytree(source, target, ignore=shutil.ignore_patterns(*skip, ".DS_Store"))
         if TL.ARTIFACT in item["files"] and not L.TRACK:
-            TL.write(dict(item, exists=True))
+            TL.run([dict(item, exists=True)])   # the tests document and, if missing, the board file
         origin = next((r for r in read_rows(item["base_files"]["pack"]) if r["folder"] == source.name and r["date"] == source.parent.name), None)
         record(item, rendered=origin["rendered"] if origin else "no", origin=origin, backup=False)
         done.append(target.name)
@@ -274,6 +277,9 @@ def main():
             if i["test_links"] != "none":
                 print(f"  test links document: {i['test_links']}" + ("  (python3 scripts/test_links.py day " + args[1] + ")"
                                                                      if i["test_links"] in ("missing", "outdated") else ""))
+            if i["test_board"] != "none":
+                print(f"  board file with short links: {i['test_board']}" + ("  (python3 scripts/test_links.py day " + args[1] + ")"
+                                                                           if i["test_board"] in ("missing", "outdated", "no_short") else ""))
         if items:
             if not any(i["day_note_wanted"] for i in items):
                 print("day_note: not needed (profile day_note: false)")

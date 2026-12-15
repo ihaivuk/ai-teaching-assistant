@@ -69,6 +69,13 @@ class Settings(unittest.TestCase):
         for artifact in s["artifacts"]:
             self.assertIn(artifact, s["headers"], artifact)
 
+    def test_board_file_not_in_the_settings(self):
+        # the board file of test_links.py has no header: adding it must not change the settings hash of prepared days
+        s = P.resolve("5-" + V)
+        self.assertIn("test_board", P.storage()[1])
+        self.assertNotIn("test_board", s["headers"])
+        self.assertIn("test_links", s["headers"])
+
     def test_unknown_class(self):
         with self.assertRaises(SystemExit):
             P.resolve("8-" + A)

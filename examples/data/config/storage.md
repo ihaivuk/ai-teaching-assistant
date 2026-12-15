@@ -46,7 +46,7 @@ plan_template: materials/templates/mriia-plan-template.xlsx   # порожній
 plan_dir: "mriia-plan-import/{semester}"        # заповнені шаблони КТП для імпорту в Мрію (до 09.12.2026 — thematic-plan/)
 track_plan_dir: "mriia-plan-import/{semester}/{track}"   # заповнені шаблони КТП напряму (ATA_TRACK), окремо від основних
 plan_file: "mriia-plan-import_grade-{grade}.xlsx"   # {grade} — дві цифри; до 09.12.2026 — КТП_<grade>_клас.xlsx
-updated: 2026-12-09
+updated: 2026-12-15
 ---
 
 # Де лежать матеріали
@@ -75,3 +75,4 @@ updated: 2026-12-09
 | gforms_test | Тест у Google Forms |  |  | |
 | print_lesson | Друк до уроку | 00_Друк.pdf | day |  |
 | test_links | Тести до уроку | test/Тести_до_уроку.docx | day | |
+| test_board | Тест на дошку | class/Посилання_на_тест.pdf | day | |
