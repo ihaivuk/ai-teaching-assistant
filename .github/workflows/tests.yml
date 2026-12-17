@@ -1,5 +1,8 @@
 # The checks of the pre-commit hook on a clean clone: no data/, the tests run on examples/data.
 # Not installed here: LibreOffice and poppler (the tests that need them are skipped).
+# Two runners: macOS (where the project runs) and Linux. Hosted macOS runners are often not
+# available ("The job was not acquired by Runner"): the macOS job may then fail without running
+# anything, so it does not fail the run; the Linux job always runs the same checks.
 name: tests
 
 on:
@@ -13,7 +16,12 @@ permissions:
 
 jobs:
   tests:
-    runs-on: macos-latest  # the project runs on macOS only (REQUIREMENTS.md)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]  # the project runs on macOS only (REQUIREMENTS.md)
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

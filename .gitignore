@@ -37,7 +37,7 @@ credentials.json
 token.json
 client_secret_*.json
 
-# fictional root folder of examples/data: only the marker is tracked
+# fictional root folder of examples/data: only the marker, README and lesson files added with git add -f are tracked
 examples/files/*
 !examples/files/README.md
 !examples/files/materials/
