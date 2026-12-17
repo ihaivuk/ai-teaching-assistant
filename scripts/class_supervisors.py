@@ -30,7 +30,11 @@ Usage:
 
 Output: JSON. Default year: the school year of today's semester; when its file is missing,
 the latest earlier one (fallback: true). Set ATA_LIB to override the root folder.
+Each person with a phone also gets 'viber': a link that opens a Viber chat with the number
+(viber_link in config/teacher.yaml, '{number}' - the digits without '+'; the page is pages/viber/
+of this repository on GitHub Pages), or None when the setting or the phone is missing.
 """
+import functools
 import json
 import re
 import sys
@@ -49,6 +53,22 @@ DEFAULTS = {"staff_dir": "staff", "class_supervisors_file": "class-supervisors_{
 def settings():
     fm = P.storage()[0]
     return {k: fm.get(k) or v for k, v in DEFAULTS.items()}
+
+
+@functools.lru_cache(maxsize=None)
+def viber_template():
+    """viber_link of the main config/teacher.yaml, or None."""
+    return L.read_teacher(L.MAIN_TEACHER)["fields"].get("viber_link") if L.MAIN_TEACHER.exists() else None
+
+
+def viber_link(phone, template=None):
+    """Link that opens a Viber chat with the phone: viber_link of teacher.yaml with {number} - its digits."""
+    if template is None:
+        template = viber_template()
+    digits = re.sub(r"\D", "", phone or "")
+    if not template or "{number}" not in template or not 10 <= len(digits) <= 15:
+        return None
+    return template.replace("{number}", digits)
 
 
 def pattern_re(template, name):
@@ -202,6 +222,7 @@ def with_subjects(item, people):
     item["subjects"] = hits[0]["subjects"] if hits else None
     item["phone"] = hits[0]["phone"] if hits else None
     item["phone_note"] = hits[0]["phone_note"] if hits else None
+    item["viber"] = viber_link(item["phone"])
     return item
 
 
@@ -233,7 +254,7 @@ def run(cmd, arg, year=None):
         out["query"] = arg
         out["matches"] = [c for c in classes if c["known"] and name_matches(arg, c["supervisor"])]
         out["unassigned"] = [u for u in unassigned if name_matches(arg, u["supervisor"])]
-        out["staff_matches"] = [p for p in people if name_matches(arg, p["name"])]
+        out["staff_matches"] = [dict(p, viber=viber_link(p["phone"])) for p in people if name_matches(arg, p["name"])]
     else:
         out["matches"] = classes
         out["unassigned"] = unassigned
@@ -346,6 +367,7 @@ def run_teachers(cls_arg, subject=None):
         r["in_staff_list"] = bool(hits)
         r["phone"] = hits[0]["phone"] if hits else None
         r["phone_note"] = hits[0]["phone_note"] if hits else None
+        r["viber"] = viber_link(r["phone"])
     out["matches"] = picked
     out["found"] = bool(picked)
     return out

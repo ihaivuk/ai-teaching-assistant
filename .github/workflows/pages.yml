@@ -1,0 +1,39 @@
+# Publishes pages/ (only that folder) to GitHub Pages: small static helper pages with no data.
+# viber/ - a click on .../viber/#380XXXXXXXXX opens a Viber chat with that number (Google Sheets
+# links can only be http(s), not viber://); the number stays in the fragment, never on a server.
+# GitHub Pages of the repository is set to "GitHub Actions" as its source.
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["pages/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: pages
+
+      - id: deployment
+        uses: actions/deploy-pages@v5

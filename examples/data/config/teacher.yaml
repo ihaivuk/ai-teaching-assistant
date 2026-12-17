@@ -3,6 +3,7 @@ teacher: Зразкова Олена Іванівна   # вигаданий в�
 subject: Інформатика
 school_year: 2026-27
 online_lesson_link: https://meet.google.com/abc-defg-hij   # одне посилання Google Meet на всі дистанційні уроки всіх класів (скіл mriia-online-lessons)
+viber_link: https://example.github.io/ai-teaching-assistant/viber/#{number}   # посилання, що відкриває чат Viber за номером ({number} — цифри без +): сторінка pages/viber/ репозиторію коду на GitHub Pages; Google Таблиці не приймають viber:// (рядок класу на аркуші сімейної форми ЧЖ, class_supervisors.py)
 updated: 2026-11-28
 
 # Паралелі: один КТП на паралель. group і mriia_* необов'язкові: їх заповнить скіл mriia-core з Мрії (null — ще не заповнено).

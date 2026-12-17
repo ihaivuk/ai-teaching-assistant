@@ -62,6 +62,13 @@ Required for: short links to things on Google Drive (`short_links.py`; now used 
 - **Why:** students type links from the board (now the link of a Google Forms test) on the classroom computers; the form link is far too long for that. `forms.gle` links have random mixed-case codes, and is.gd shows a warning page before Google Forms; TinyURL redirects straight to the form and takes a chosen alias. Its `api-create.php` needs no account.
 - **Used for:** one short link per URL, `tinyurl.com/inf<grade><digits>` (`alias` in `data/config/short-links.md`, registry `data/short-links.md`), checked to redirect to the URL before it is saved. Only links to Google Drive, Docs and Forms. TinyURL receives only the link, never names or answers. Links cannot be changed or deleted; a free service without guarantees, so the full link stays next to it (e.g. in the tests document).
 
+### GitHub Pages of this repository
+
+Required for: the Viber links in the draft journal (`viber_link` in `data/config/teacher.yaml`, field `viber` of `class_supervisors.py`, the class rows of the family form sheet); without it the numbers are still there as text. Check: by hand (open `viber_link` with a test number in a browser).
+
+- **Why:** Google Sheets accepts only http(s) links, not `viber://`, and Viber has no https link that opens a chat by number. The page `pages/viber/` takes the number from the part after `#` (which never reaches a server) and goes on to `viber://chat`. A service of our own instead of a third-party redirect (`viber.click`, hosted in Russia, is blocked in Ukraine).
+- **Used for:** publishing `pages/` (only that folder) with `.github/workflows/pages.yml` on a push to `main`; the Pages source of the repository is «GitHub Actions».
+
 ### Claude platform: claude.ai account, Claude Code, Cowork, the plugin
 
 Required for: the whole project. Check: `account`.

@@ -95,6 +95,9 @@ def load_config():
         m = re.match(r"^online_lesson_link:\s*(.*?)\s*(?:#.*)?$", line)
         if m and not re.fullmatch(r"https://\S+", m[1]):
             err(path, f"line {no}: online_lesson_link must be one https:// link (got '{m[1]}')")
+    viber = L.read_teacher(path)["fields"].get("viber_link")
+    if viber is not None and not re.fullmatch(r"https://\S+", viber) or viber and viber.count("{number}") != 1:
+        err(path, f"viber_link must be one https:// link with '{{number}}' once (got '{viber}')")
     parallels = {par: {"classes": rows} for par, rows in L.read_teacher(path)["parallels"].items()}
     seen = {}
     for par, info in parallels.items():

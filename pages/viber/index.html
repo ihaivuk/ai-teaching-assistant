@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Viber</title>
+<!--
+  Opens a Viber chat with the phone number after '#': .../viber/#380XXXXXXXXX (a leading + and
+  spaces, dashes or brackets are allowed). Google Sheets accepts only http(s) links, not viber://,
+  so a cell links here and this page goes on to viber://chat. The number is in the fragment, so it
+  never reaches the server; the page loads nothing from elsewhere. The texts are in T (Ukrainian,
+  as \uXXXX escapes: no Cyrillic in the code).
+-->
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0;
+         min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #F4F6FA; color: #202124; }
+  main { background: #fff; border-radius: 12px; padding: 28px 32px; box-shadow: 0 1px 4px rgba(0,0,0,.12);
+         max-width: 360px; text-align: center; }
+  #number { font-size: 26px; font-weight: 600; color: #164FA5; margin: 8px 0 4px; user-select: all; }
+  p { color: #5E6368; font-size: 15px; line-height: 1.4; }
+  a.button, button { display: block; width: 100%; box-sizing: border-box; margin-top: 12px; padding: 12px;
+         font-size: 16px; border-radius: 8px; border: 1px solid #7360F2; cursor: pointer; text-decoration: none; }
+  a.button { background: #7360F2; color: #fff; }
+  button { background: #fff; color: #7360F2; }
+</style>
+</head>
+<body>
+<main>
+  <div id="status"></div>
+  <div id="number"></div>
+  <p id="hint"></p>
+  <a id="open" class="button" hidden></a>
+  <button id="copy" type="button" hidden></button>
+</main>
+<script>
+"use strict";
+const T = {
+ "opening": "\u0412\u0456\u0434\u043a\u0440\u0438\u0432\u0430\u044e Viber\u2026",
+ "hint": "\u042f\u043a\u0449\u043e Viber \u043d\u0435 \u0432\u0456\u0434\u043a\u0440\u0438\u0432\u0441\u044f, \u043d\u0430\u0442\u0438\u0441\u043d\u0456\u0442\u044c \u043a\u043d\u043e\u043f\u043a\u0443 \u0430\u0431\u043e \u0441\u043a\u043e\u043f\u0456\u044e\u0439\u0442\u0435 \u043d\u043e\u043c\u0435\u0440.",
+ "open": "\u0412\u0456\u0434\u043a\u0440\u0438\u0442\u0438 \u0443 Viber",
+ "copy": "\u0421\u043a\u043e\u043f\u0456\u044e\u0432\u0430\u0442\u0438 \u043d\u043e\u043c\u0435\u0440",
+ "copied": "\u0421\u043a\u043e\u043f\u0456\u0439\u043e\u0432\u0430\u043d\u043e",
+ "copy_failed": "\u041d\u0435 \u0432\u0434\u0430\u043b\u043e\u0441\u044f \u0441\u043a\u043e\u043f\u0456\u044e\u0432\u0430\u0442\u0438: \u0432\u0438\u0434\u0456\u043b\u0456\u0442\u044c \u043d\u043e\u043c\u0435\u0440 \u0432\u0440\u0443\u0447\u043d\u0443.",
+ "no_number": "\u0423 \u043f\u043e\u0441\u0438\u043b\u0430\u043d\u043d\u0456 \u043d\u0435\u043c\u0430\u0454 \u043d\u043e\u043c\u0435\u0440\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u0443.",
+ "format": "\u0424\u043e\u0440\u043c\u0430\u0442 \u043f\u043e\u0441\u0438\u043b\u0430\u043d\u043d\u044f: \u2026/viber/#380XXXXXXXXX"
+};
+const $ = (id) => document.getElementById(id);
+// digits of the number after '#': 10 to 15 of them, anything else is not a phone number
+const fragment = (() => { try { return decodeURIComponent(location.hash.slice(1)); } catch (e) { return ""; } })();
+const digits = fragment.replace(/[\s()+.-]/g, "");
+if (/^\d{10,15}$/.test(digits)) {
+  const phone = "+" + digits;
+  const chat = "viber://chat?number=%2B" + digits;
+  document.title = "Viber " + phone;
+  $("status").textContent = T.opening;
+  $("number").textContent = phone;
+  $("hint").textContent = T.hint;
+  $("open").textContent = T.open;
+  $("open").href = chat;
+  $("open").hidden = false;
+  $("copy").textContent = T.copy;
+  $("copy").hidden = false;
+  $("copy").addEventListener("click", () => {
+    navigator.clipboard.writeText(phone).then(
+      () => { $("copy").textContent = T.copied; },
+      () => { $("hint").textContent = T.copy_failed; });
+  });
+  location.href = chat;
+} else {
+  $("status").textContent = T.no_number;
+  $("hint").textContent = T.format;
+}
+</script>
+</body>
+</html>

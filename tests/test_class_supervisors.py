@@ -104,8 +104,23 @@ class ClassSupervisors(unittest.TestCase):
         self.assertEqual(m["previous_class"], "8-\u0412")
         self.assertEqual(m["subjects"], "\u0411\u0456\u043e\u043b\u043e\u0433\u0456\u044f")   # the newest staff snapshot
         self.assertEqual((m["phone"], m["phone_note"]), ("+380000000001", None))
+        # viber_link of examples/data/config/teacher.yaml with the digits of the phone
+        self.assertEqual(m["viber"], "https://example.github.io/ai-teaching-assistant/viber/#380000000001")
         self.assertFalse(out["verified"])
         self.assertEqual(out["staff_as_of"], "2026-12-01")
+
+    def test_viber_link(self):
+        tpl = "https://x.github.io/r/viber/#{number}"
+        self.assertEqual(C.viber_link("+380 (00) 000-00-01", tpl), "https://x.github.io/r/viber/#380000000001")
+        for phone in (None, "", "12345", "+3800000000012345"):   # no phone or not 10-15 digits
+            self.assertIsNone(C.viber_link(phone, tpl), phone)
+        for bad in ("", "https://x.github.io/r/viber/"):   # no setting or no {number} in it
+            self.assertIsNone(C.viber_link("+380000000001", bad), bad)
+        # people without a phone get no link; the staff matches of a person get one too
+        out = self.run_("person", "\u041f\u0440\u0438\u043a\u043b\u0430\u0434\u043a\u043e")
+        self.assertEqual([p["viber"] for p in out["staff_matches"]], [None])
+        self.assertEqual([p["viber"] for p in self.run_("person", "\u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e \u0413\u0430\u043d")["staff_matches"]],
+                         ["https://example.github.io/ai-teaching-assistant/viber/#380000000001"])
 
     def test_whole_grade(self):
         out = self.run_("class", "9")
