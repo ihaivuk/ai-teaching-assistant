@@ -372,6 +372,22 @@ class JournalSource(unittest.TestCase):
         title = next(l for l in self.EXAMPLE.read_text(encoding="utf-8").splitlines() if l.startswith("title_sheet:"))
         self.assertTrue(self.check_summary(title.split(":", 1)[1].split("#")[0].strip()))
 
+    def check_family(self, value):
+        V.errors.clear()
+        text = self.EXAMPLE.read_text(encoding="utf-8")
+        line = next(l for l in text.splitlines() if l.startswith("family_sheet:"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "journal-source.md")
+            path.write_text(text.replace(line, f"family_sheet: {value}"), encoding="utf-8")
+            V.check_journal_source(path, L.DATA / "config/mriia.md")
+        return [e for e in V.errors if "family_sheet" in e]
+
+    def test_family_sheet(self):
+        self.assertEqual(self.check_family("Family"), [])
+        self.assertTrue(self.check_family("5-" + A))
+        summary = next(l for l in self.EXAMPLE.read_text(encoding="utf-8").splitlines() if l.startswith("summary_sheet:"))
+        self.assertTrue(self.check_family(summary.split(":", 1)[1].split("#")[0].strip()))
+
 
 class StorageMap(unittest.TestCase):
     STORAGE = ('---\nbase_dir: "lessons/{semester}/base"\nbackup_dir: Backups/app\n'

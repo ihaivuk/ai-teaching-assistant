@@ -1,7 +1,7 @@
 ---
 name: "mriia-groups-check"
 description: "Звіряє склад груп з інформатики в Мрії (school.mriia.gov.ua) зі списками учнів таблиці `journal_{semester}` (ЧЖ — «чорновий журнал», англ. DJ — Draft Journal, Google Drive) — для класу чи всіх класів — і відповідає в чаті: хто бракує в групі, хто зайвий, сімейна форма, учні в кількох групах і чи можна вносити оцінки. Лише читання: у Мрію й таблицю нічого не пише, документа не робить (це — `mriia-check`). Українською."
-version: 1.0.3
+version: 1.0.4
 ---
 
 # Звірка складу груп: журнал ↔ Мрія
@@ -15,7 +15,7 @@ version: 1.0.3
 ## 1. Таблиця
 
 - ID — `source_id` у `data/config/journal-source.md` (не знайдено — `search_files` з `title = '<source_title>'` і спитай вчителя). Експорт у .xlsx: `download_file_content` з `exportMimeType` = `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, у scratchpad.
-- Аркуші `title_sheet` і `summary_sheet` (`journal-source.md`) — не класи. Далі аркуш = клас; назви нормалізуй (`6А` → `6-А`, латинська `B` → `В`).
+- Аркуші `title_sheet`, `summary_sheet` і `family_sheet` (`journal-source.md`) — не класи. Далі аркуш = клас; назви нормалізуй (`6А` → `6-А`, латинська `B` → `В`).
 - Учні — рядки з номером в A і ПІБ у B, до рядка, що починається з «Звірка з Мрією» (блоки під списком). Примітки в дужках прибери.
 - Жовтий фон A і B (`FFFFFF00`, перевіряй B) — сімейна форма навчання: в очікуваний склад не входить.
 - Читати openpyxl, python з `-I` (openpyxl у site-packages користувача — `-E -P`).
