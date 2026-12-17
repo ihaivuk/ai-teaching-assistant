@@ -104,6 +104,24 @@ class Export(unittest.TestCase):
         self.assertFalse(r["written"])
         self.assertFalse(Path(r["file"]).exists())
 
+    def test_dry_run_without_template_notes_it(self):
+        self.template.unlink()
+        r = K.export("11", SEM, write=False)
+        self.assertFalse(r["written"])
+        self.assertEqual(r["problems"], [])
+        self.assertTrue(r["rows"])
+        self.assertEqual(len(r["notes"]), 1)
+        with self.assertRaises(SystemExit):
+            K.export("11", SEM)
+
+    def test_dry_run_without_root_notes_it(self):
+        with mock.patch.object(P, "find_root", return_value=None):
+            r = K.export("11", SEM, write=False)
+            self.assertTrue(r["notes"])
+            self.assertTrue(r["file"].endswith("mriia-plan-import_grade-11.xlsx"))
+            with self.assertRaises(SystemExit):
+                K.export("11", SEM)
+
 
 if __name__ == "__main__":
     unittest.main()

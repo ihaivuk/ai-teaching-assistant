@@ -132,16 +132,26 @@ def export(who, sem=None, write=True):
         problems.append(f"{len(rows)} rows, the template has {cfg['rows']}")
     fm, _ = P.storage()
     root = P.find_root(fm)
-    if root is None:
-        sys.exit("Materials folder not found (storage.md root_candidates)")
-    template = root / fm["plan_template"]
+    notes = []   # what a dry run could not check; a real run stops on it
     folder = fm["track_plan_dir"].format(semester=sem, track=L.TRACK) if L.TRACK else fm["plan_dir"].format(semester=sem)
-    out = root / folder / fm["plan_file"].format(grade=f"{int(pfm['grade']):02d}", semester=sem)
-    if not template.exists():
-        sys.exit(f"No Mriia template at {template}: download it in Mriia (data/config/mriia.md)")
-    problems += check_template(template, cfg)
+    name = fm["plan_file"].format(grade=f"{int(pfm['grade']):02d}", semester=sem)
+    if root is None:
+        if write:
+            sys.exit("Materials folder not found (storage.md root_candidates)")
+        notes.append("materials folder not found (storage.md root_candidates): the template is not checked")
+        out = Path(folder) / name
+    else:
+        template = root / fm["plan_template"]
+        out = root / folder / name
+        if not template.exists():
+            message = f"No Mriia template at {template}: download it in Mriia (data/config/mriia.md)"
+            if write:
+                sys.exit(message)
+            notes.append(message + "; the template is not checked")
+        else:
+            problems += check_template(template, cfg)
     result = {"semester": sem, "grade": pfm["grade"], "rows": rows, "classes": class_notes(pfm, sem, [r["n"] for r in rows]),
-              "problems": problems, "file": str(out), "written": False}
+              "problems": problems, "notes": notes, "file": str(out), "written": False}
     if write and not problems:
         fill(template, out, rows, cfg)
         result["written"] = True
@@ -165,6 +175,8 @@ def show(r):
         print(f"  {c['class']}: {c['lessons_in_term']} lessons in the term" + ("; " + "; ".join(extra) if extra else ""))
     for p in r["problems"]:
         print("ERROR", p)
+    for n in r["notes"]:
+        print("NOTE", n)
     print(("-> " if r["written"] else "not written: ") + r["file"])
 
 

@@ -220,5 +220,16 @@ class DayWithMove(WithExceptions):
         self.assertEqual([(Path(e["dir"]).name, e["lesson"]) for e in moved], [("slot3+6_grade-05", 11)])
 
 
+class RootCandidates(unittest.TestCase):
+    def test_repo_prefix_resolves_inside_the_repository(self):
+        self.assertEqual(P.candidate_path("@repo/examples/files"), P.L.REPO / "examples/files")
+        self.assertEqual(P.candidate_path("mnt/*"), Path.home() / "mnt/*")
+
+    def test_examples_root_stays_inside_the_repository(self):
+        with mock.patch.dict(os.environ, {"ATA_LIB": ""}):
+            root = P.find_root()
+        self.assertEqual(root, P.L.REPO / "examples/files")
+
+
 if __name__ == "__main__":
     unittest.main()

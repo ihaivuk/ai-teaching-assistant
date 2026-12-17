@@ -93,7 +93,7 @@ data/
 
 | Що | Де | Що змінити для іншої системи |
 | --- | --- | --- |
-| Папка iCloud: `Library/Mobile Documents/com~apple~CloudDocs/…` | `root_candidates` у [data/config/storage.md](../examples/data/config/storage.md) | Windows: `iCloudDrive/…` у домашній папці. Linux: iCloud немає — інше сховище |
+| Папка iCloud: `Library/Mobile Documents/com~apple~CloudDocs/…` | `root_candidates` у `data/config/storage.md` (у [прикладі](../examples/data/config/storage.md) — вигадана `@repo/examples/files`, не iCloud) | Windows: `iCloudDrive/…` у домашній папці. Linux: iCloud немає — інше сховище |
 | Папка Google Drive: `Library/CloudStorage/GoogleDrive-*/My Drive/…` | `parent_candidates` у [data/config/drive-copy.md](../examples/data/config/drive-copy.md), `find_drive` у [scripts/drive_sync.py](../scripts/drive_sync.py) | Windows: окремий диск `G:\My Drive\…` — навчити `find_drive` абсолютних шляхів |
 | Файли iCloud лише в хмарі: `.<ім'я>.icloud`, підказка «Finder → Download Now» | [scripts/backup_lessons.py](../scripts/backup_lessons.py), [scripts/drive_sync.py](../scripts/drive_sync.py), [skills/lesson-materials-pack/SKILL.md](../skills/lesson-materials-pack/SKILL.md) | Windows позначає такі файли інакше |
 | LibreOffice у `/Applications/LibreOffice.app/…`, програми з `/opt/homebrew/bin` | [scripts/pack_check.py](../scripts/pack_check.py), [scripts/print_day.py](../scripts/print_day.py), [scripts/check_env.py](../scripts/check_env.py), [skills/lesson-core/SKILL.md](../skills/lesson-core/SKILL.md) | Шляхи встановлення для системи |

@@ -68,13 +68,23 @@ def storage():
     return L.frontmatter(text), {r[0]: {"title": r[1], "file": r[2], "place": r[3], "print": r[4] if len(r) > 4 else ""} for r in rows}
 
 
+REPO_PREFIX = "@repo/"   # root candidate inside the code repository (examples), not under the home folder
+
+
+def candidate_path(pattern):
+    """A root candidate as a path: relative to the repository with REPO_PREFIX, else to the home folder."""
+    if pattern.startswith(REPO_PREFIX):
+        return L.REPO / pattern[len(REPO_PREFIX):]
+    return Path.home() / pattern
+
+
 def find_root(fm=None):
     """Root folder holding the materials, or None."""
     fm = fm or storage()[0]
     if os.environ.get("ATA_LIB"):
         return Path(os.environ["ATA_LIB"])
     for pattern in fm["root_candidates"]:
-        for hit in sorted(glob.glob(str(Path.home() / pattern))):
+        for hit in sorted(glob.glob(str(candidate_path(pattern)))):
             if (Path(hit) / fm["root_marker"]).is_dir():
                 return Path(hit)
     return None

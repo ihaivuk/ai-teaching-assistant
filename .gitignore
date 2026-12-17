@@ -36,3 +36,10 @@ dist/
 credentials.json
 token.json
 client_secret_*.json
+
+# fictional root folder of examples/data: only the marker is tracked
+examples/files/*
+!examples/files/README.md
+!examples/files/materials/
+examples/files/materials/*
+!examples/files/materials/.gitkeep
