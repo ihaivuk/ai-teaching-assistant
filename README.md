@@ -245,7 +245,7 @@ examples/lesson/ вигаданий урок (джерело й lesson.md) дл�
 docs/            FORMAT.md — формат файлів даних; SETUP.md — налаштування на новому Mac і структура data/
 reference/       меню й діалогові вікна LibreOffice українською, згенеровані scripts/lo_ui.py
 requirements.txt, package.json   версії пакетів Python і Node (REQUIREMENTS.md)
-.github/         GitHub Actions: validate.py на examples/data, тести й public_check.py після кожного пушу
+.github/         GitHub Actions: validate.py на examples/data, тести й public_check.py після кожного пушу (Linux), на macOS — щопонеділка
 .claude-plugin/  маніфест плагіна для Cowork (scripts/build_plugin.py збирає dist/*.plugin)
 data/            справжні дані вчителя — НЕ в цьому репозиторії: окремий приватний репозиторій, склонований сюди
 ```
