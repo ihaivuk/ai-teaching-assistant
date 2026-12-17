@@ -734,5 +734,60 @@ class Create(unittest.TestCase):
         self.assertIn("no form", G.test_status(str(self.path))[0])
 
 
+class ResponsesState(unittest.TestCase):
+    """Fetching responses again must not undo grading, unless new responses came."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.env = mock.patch.dict(os.environ, {"ATA_LIB": str(self.root)})
+        self.env.start()
+        self.registry = self.root / "registry"
+        self.registry.mkdir()
+        self.reg = mock.patch.object(G, "REGISTRY", self.registry)
+        self.reg.start()
+        self.b = Q.brief("6", "lesson", 10, SEM)
+        Path(self.b["dir"]).mkdir(parents=True)
+        self.path = Path(self.b["files"]["test"])
+        self.path.write_text(json.dumps(make_test(self.b)), encoding="utf-8")
+        (self.path.parent / G.FORM_FILE).write_text(json.dumps({"formId": "F1"}), encoding="utf-8")
+        self.items = [{"responseId": "R1"}, {"responseId": "R2"}]
+
+    def tearDown(self):
+        self.reg.stop()
+        self.env.stop()
+
+    def registry_with(self, state):
+        (self.registry / f"{SEM}.md").write_text(
+            '---\nstate_created: "x-created"\nstate_collected: "x-collected"\nstate_graded: "x-graded"\n---\n\n| a |\n| --- |\n'
+            f"| 6/lesson-10 | d | c | 10 | 10 | F1 | https://r | {state} | lessons/t |\n", encoding="utf-8")
+
+    def state(self):
+        row = [r for r in (self.registry / f"{SEM}.md").read_text(encoding="utf-8").splitlines() if r.startswith("| 6/lesson-10 |")][0]
+        return row.split("|")[-3].strip()
+
+    def fetch(self, n):
+        with mock.patch.object(G, "api", return_value={"responses": self.items[:n]}):
+            G.responses(str(self.path))
+
+    def test_created_becomes_collected(self):
+        self.registry_with("x-created")
+        self.fetch(2)
+        self.assertEqual(self.state(), "x-collected")
+
+    def test_graded_stays_graded_without_new_responses(self):
+        self.registry_with("x-created")
+        self.fetch(2)
+        G.set_registry_state(self.b, "state_graded")
+        self.fetch(2)
+        self.assertEqual(self.state(), "x-graded")
+
+    def test_new_responses_after_grading_are_collected_again(self):
+        self.registry_with("x-created")
+        self.fetch(1)
+        G.set_registry_state(self.b, "state_graded")
+        self.fetch(2)
+        self.assertEqual(self.state(), "x-collected")
+
+
 if __name__ == "__main__":
     unittest.main()

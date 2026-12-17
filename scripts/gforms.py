@@ -34,7 +34,7 @@ Usage:
       registry): form, registry row, standard names, description, settings, field and question ids, filed on Drive,
       answer key file, the documents for the teacher; what to run for each problem. No Google sign-in needed.
   python3 scripts/gforms.py responses <test.json> # responses -> responses.json next to test.json (iCloud only);
-                                                  # registry state -> collected; grading: scripts/test_grading.py
+                                                  # registry state -> collected (a graded test stays graded unless new responses came); grading: scripts/test_grading.py
   python3 scripts/gforms.py settings <test.json>  # form settings for a form made earlier (or when create could not set them);
       an older form whose name field shares the first section with questions gets a section break after it first
   python3 scripts/gforms.py apps-script <deployment id>   # once per Mac: remember the Apps Script deployment
@@ -374,8 +374,12 @@ def add_registry_row(b, test, form):
     return row
 
 
-def set_registry_state(b, state_key):
-    """Set the state of the test row in the registry (state names from its front matter)."""
+STATE_ORDER = ["state_created", "state_given", "state_collected", "state_graded"]
+
+
+def set_registry_state(b, state_key, forward_only=False):
+    """Set the state of the test row in the registry (state names from its front matter). forward_only: keep a
+    later state as it is (fetching the same responses again does not undo grading)."""
     path = registry_path(b["semester"])
     if not path.exists():
         return False
@@ -385,6 +389,11 @@ def set_registry_state(b, state_key):
     for i, line in enumerate(lines):
         if line.startswith(key):
             cells = line.split("|")
+            if forward_only:
+                names = {fm.get(k, k): k for k in STATE_ORDER}
+                now = names.get(cells[-3].strip())
+                if now and STATE_ORDER.index(now) >= STATE_ORDER.index(state_key):
+                    return False
             cells[-3] = f" {fm.get(state_key, state_key)} "   # state is the column before the test folder
             lines[i] = "|".join(cells)
             path.write_text("\n".join(lines), encoding="utf-8")
@@ -920,11 +929,12 @@ def responses(test_path):
         if not token:
             break
     out = folder / RESPONSES_FILE
+    before = len(json.loads(out.read_text(encoding="utf-8")).get("responses", [])) if out.exists() else 0
     out.write_text(json.dumps({"formId": info["formId"], "fetched": date.today().isoformat(), "responses": items}, ensure_ascii=False, indent=1),
                    encoding="utf-8")
     if items:
         _, b = Q.load_loose(test_path)
-        set_registry_state(b, "state_collected")
+        set_registry_state(b, "state_collected", forward_only=len(items) <= before)   # new answers: to be graded again
     return out, len(items)
 
 
