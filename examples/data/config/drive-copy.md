@@ -1,5 +1,5 @@
 ---
-parent_candidates: ["Library/CloudStorage/GoogleDrive-*/My Drive/Teaching"]   # шляхи від домашньої папки до папки Google Drive for Desktop, де лежить папка копій
+parent_candidates: ["@repo/examples/drive"]   # приклад: вигадана папка в репозиторії замість справжнього Google Drive (шляхи від домашньої папки до папки Google Drive for Desktop — у data/)
 folder: "ai-teaching-assistant-classroom"   # папка копій; створюється, якщо її немає
 readme: "README_CLASSROOM.docx"                   # файл-пояснення в папці копій (.docx — документ Word, .txt — простий текст), текст — нижче
 journal_dir: "journal/{semester}"           # таблиця `journal_<semester>` семестру (Google Sheet), від кореня

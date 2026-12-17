@@ -68,7 +68,7 @@ def settings():
 def find_drive(fm):
     """Copies folder in the first existing parent candidate (it may not exist yet), or None."""
     for pattern in fm.get("parent_candidates", []):
-        for hit in sorted(glob.glob(str(Path.home() / pattern))):
+        for hit in sorted(glob.glob(str(P.candidate_path(pattern)))):
             if Path(hit).is_dir():
                 return Path(hit) / fm["folder"]
     return None

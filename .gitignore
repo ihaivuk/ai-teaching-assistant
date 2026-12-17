@@ -43,3 +43,6 @@ examples/files/*
 !examples/files/materials/
 examples/files/materials/*
 !examples/files/materials/.gitkeep
+# fictional Google Drive parent of examples/data
+examples/drive/*
+!examples/drive/README.md

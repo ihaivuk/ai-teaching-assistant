@@ -217,6 +217,9 @@ class Settings(unittest.TestCase):
             self.assertEqual(D.find_drive(fm), Path(tmp, "b/Teaching/copies"))
             self.assertIsNone(D.find_drive({"parent_candidates": ["a/Teaching"], "folder": "copies"}))
 
+    def test_examples_drive_stays_inside_the_repository(self):
+        self.assertEqual(D.find_drive(D.settings()[0]), D.L.REPO / "examples/drive/ai-teaching-assistant-classroom")
+
 
 class Readme(unittest.TestCase):
     TEXT = "# Title\n\n## Part\n\nOne line\nand more.\n\n- first & second\n- <third>\n"
