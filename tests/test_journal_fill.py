@@ -181,6 +181,17 @@ class SourceMarks(Base):
         self.assertNotIn("C3", src["filled"])
         self.assertNotIn("C4", src["filled"])
 
+    def test_semester_column_is_skipped(self):
+        # semester grades after the last lesson (journal-book.md, section 8b): neither marks of a lesson nor a date error
+        def extra(ws):
+            ws.cell(2, 6, FMT["semester_header"])
+            ws.cell(3, 6, 9)
+        src = self.source([(P1, [10, 9, None])], extra=extra)
+        self.assertEqual((src["errors"], src["invalid"], src["notes"]), ([], [], []))
+        self.assertEqual([d["col"] for d in src["dates"]], ["C", "D", "E"])
+        self.assertNotIn("F3", src["filled"])
+        self.assertEqual(src["students"][0]["thematic"], {})
+
     def test_no_thematic_settings_mark_no_column(self):
         book(self.xlsx, rows=[(P1, [10, 9, 8])])
         for drop in (("thematic_fill",), ("thematic_note",), ("thematic_fill", "thematic_note")):

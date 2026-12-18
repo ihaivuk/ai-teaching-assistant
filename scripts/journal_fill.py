@@ -252,14 +252,15 @@ def read_source(path, cls, fmt=None):
     # a date has one lesson column and may have one thematic column next to it (as "P" and "T.Z." in Mriia);
     # an older layout has the thematic column only: its grades are thematic, its absences are of the lesson
     cols, kinds = {}, {}
-    # the average column (average_header in the date row): a formula of the table, not marks - skipped whole
-    average = norm_text(str(fmt.get("average_header") or ""))
+    # the average column (average_header in the date row) and the semester grades (semester_header): not marks of a lesson,
+    # skipped whole
+    headers = {norm_text(str(fmt[k])) for k in ("average_header", "semester_header") if fmt.get(k)}
     skip = set()
     for c in range(first_c, ws.max_column + 1):
         raw = ws.cell(fmt["date_row"], c).value
         if raw is None:
             continue
-        if average and isinstance(raw, str) and norm_text(raw) == average:
+        if isinstance(raw, str) and norm_text(raw) in headers:
             skip.add(c)
             continue
         d = as_date(raw)
