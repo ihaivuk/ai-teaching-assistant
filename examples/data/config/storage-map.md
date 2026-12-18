@@ -27,7 +27,7 @@ updated: 2026-12-15
 | --- | --- | --- |
 | Репозиторій | `~/Projects/ai-teaching-assistant` | Дані навчального процесу, скрипти, скіли; без матеріалів з авторським правом і без ПІБ |
 | Резервні копії | `~/Backups/ai-teaching-assistant/` | zip-копії `lessons/`, `individual-tests/` і `logs/` з iCloud на цьому Mac (`backup_dir`, `backup_keep_all_days` і `backup_keep_days` у `storage.md`) |
-| Тимчасова папка розмови | scratchpad Claude | Файли з ПІБ і оцінками на одну розмову (`mriia-journal-fill`, `mriia-thematic-fill`, `mriia-groups-check`, `mriia-check`) |
+| Тимчасова папка розмови | scratchpad Claude | Файли з ПІБ і оцінками на одну розмову (`mriia-journal-fill`, `mriia-thematic-fill`, `mriia-semester-grades`, `mriia-groups-check`, `mriia-check`) |
 
 ## Навчальний рік і семестр
 

@@ -16,6 +16,8 @@ Usage:
       thematic grades only (dates of thematic columns of the table, skill mriia-thematic-fill): into the thematic column
       of the lesson; lessons without it are listed in columns_to_add (with the semester to count it in), their grades
       have score_group null until the column is created and the plan is built again.
+      --absent-too: also for students absent on the lesson of the column (else a conflict absent_in_mriia); the absence stays.
+      For closing a semester, when every student needs a thematic grade (skill mriia-semester-grades).
   python3 scripts/journal_fill.py verify <plan.json> <grades-after.json> [<attendance-after.json>] [--stopped] [--json]
       after writing: Mriia = before + planned additions, nothing else; exit code 3 on any difference.
       --stopped: writing stopped before the end; a planned addition still missing is listed as not entered
@@ -124,6 +126,17 @@ def thematic_config(path=None):
             "include": as_list(fm.get("journal_thematic_include", [])),
             "semester": as_list(fm.get("journal_semester_columns", [])),  # semester grades: known, never filled here
             "placeholders": str(fm.get("journal_thematic_placeholders", "")).lower() == "true"}
+
+
+def semester_config(path=None):
+    """Semester column settings of data/config/mriia.md: options of the new-column dialog per semester (semester grade,
+    adjusted semester grade) and the header short names of both kinds of columns."""
+    fm = L.frontmatter((path or MRIIA).read_text(encoding="utf-8"))
+    known = as_list(fm.get("journal_semester_columns", []))
+    adjusted = as_list(fm.get("journal_semester_adjusted_columns", []))
+    return {"option": as_list(fm.get("journal_semester_option", [])),
+            "adjusted_option": as_list(fm.get("journal_semester_adjusted_option", [])),
+            "columns": [c for c in known if c not in adjusted], "adjusted_columns": adjusted}
 
 
 def semester_number(day):
@@ -249,20 +262,25 @@ def read_source(path, cls, fmt=None):
     num_c, name_c, first_c = col_index(fmt["number_col"]), col_index(fmt["name_col"]), col_index(fmt["first_value_col"])
     # filled: every non-empty cell of the value area (cell -> text), service marks included: the cells pull must not touch
     out = {"class": cls, "sheet": ws.title, "dates": [], "students": [], "invalid": [], "notes": [], "skipped_marks": 0, "errors": [],
-           "filled": {}}
+           "filled": {}, "semester_col": None}
     # a date has one lesson column and may have one thematic column next to it (as "P" and "T.Z." in Mriia);
     # an older layout has the thematic column only: its grades are thematic, its absences are of the lesson
     cols, kinds = {}, {}
     # the average column (average_header in the date row) and the semester grades (semester_header): not marks of a lesson,
-    # skipped whole
-    headers = {norm_text(str(fmt[k])) for k in ("average_header", "semester_header") if fmt.get(k)}
-    skip = set()
+    # skipped whole; the semester column is kept apart (semester_col, student["semester"]) for scripts/semester_grades.py
+    headers = {norm_text(str(fmt[k])): k for k in ("average_header", "semester_header") if fmt.get(k)}
+    skip, sem_c = set(), None
     for c in range(first_c, ws.max_column + 1):
         raw = ws.cell(fmt["date_row"], c).value
         if raw is None:
             continue
         if isinstance(raw, str) and norm_text(raw) in headers:
             skip.add(c)
+            if headers[norm_text(raw)] == "semester_header":
+                if sem_c:
+                    out["errors"].append({"cell": cell_name(fmt["date_row"], c), "problem": "semester_column_twice", "raw": raw})
+                sem_c = c
+                out["semester_col"] = cell_name(1, c)[:-1]
             continue
         d = as_date(raw)
         if d is None:
@@ -295,6 +313,9 @@ def read_source(path, cls, fmt=None):
         rgb = str(getattr(fill.fgColor, "rgb", "") or "") if fill is not None and fill.fill_type == "solid" else ""
         student = {"row": r, "name": " ".join(re.sub(r"\([^)]*\)", " ", str(name)).split()),
                    "family": rgb.upper() == str(fmt["family_fill"]).upper(), "values": {}, "thematic": {}}
+        v = parse_value(ws.cell(r, sem_c).value, fmt) if sem_c else None
+        if v:
+            student["semester"] = {"kind": v[0], "value": v[1], "cell": cell_name(r, sem_c)}
         later = []  # absences of thematic columns: of the lesson, unless its own column has a mark
         for c in range(first_c, ws.max_column + 1):
             if c in skip:
@@ -573,12 +594,13 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
                     out["same_kinds"]["grade"] += 1
                 elif score is not None:
                     out["conflicts"].append({**where, "table": sv["value"], "mriia": score, "reason": "other_score"})
-                elif absent:
+                elif absent and not (thematic and thematic.get("absent_too")):
                     out["conflicts"].append({**where, "table": sv["value"], "mriia": att_absent.get((p["id"], lesson), "a"), "reason": "absent_in_mriia"})
                 elif "r" in flags:
                     out["skipped"].append({**where, "reason": "mark_not_editable"})
                 else:
-                    out["add"].append({**where, "kind": "grade", "value": sv["value"], **({"needs_column": True} if group is None else {})})
+                    out["add"].append({**where, "kind": "grade", "value": sv["value"], **({"needs_column": True} if group is None else {}),
+                                       **({"absent_on_lesson": True} if absent else {})})
             else:
                 if absent:
                     out["same"] += 1
@@ -920,7 +942,8 @@ def text_plan(pl):
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     as_json, thematic, stopped = "--json" in argv, "--thematic" in argv, "--stopped" in argv
-    argv = [a for a in argv if a not in ("--json", "--thematic", "--stopped")]
+    absent_too = "--absent-too" in argv
+    argv = [a for a in argv if a not in ("--json", "--thematic", "--stopped", "--absent-too")]
     out_path, argv = L.take_option(argv, "--out")
     start, argv = L.take_option(argv, "--from")
     end, argv = L.take_option(argv, "--to")
@@ -949,7 +972,7 @@ def main(argv=None):
         return 0 if rep["ok"] else 2
     if cmd == "plan" and len(args) in (2, 3):
         pl = plan(load_json(args[0]), load_json(args[1]), load_json(args[2]) if len(args) == 3 else None, start, end, today,
-                  thematic=thematic_config() if thematic else None)
+                  thematic={**thematic_config(), "absent_too": absent_too} if thematic else None)
         if out_path:
             Path(out_path).write_text(json.dumps(pl, ensure_ascii=False), encoding="utf-8")
         shown = {k: v for k, v in pl.items() if k != "before"}

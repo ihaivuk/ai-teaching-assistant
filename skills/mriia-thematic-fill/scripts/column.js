@@ -3,7 +3,8 @@
 //   T.option  - the column type label(s) of step 1, in order of preference: the first one the dialog has is used
 //               (option of columns_to_add, from journal_thematic_option in data/config/mriia.md)
 //   T.date    - the lesson date, YYYY-MM-DD; T.lesson - its LessonID from the plan (columns_to_add)
-//   T.include - the label(s) of "count the grades in" of step 2, the first one present is used (include of columns_to_add)
+//   T.include - the label(s) of "count the grades in" of step 2, the first one present is used (include of columns_to_add);
+//               [] for a semester or adjusted column (skill mriia-semester-grades): step 2 then must not ask for it
 //   T.w       - screenshot width: coordinates are returned for the screenshot (CSS pixels * w / innerWidth)
 // Returns {step, ...coordinates, ready, problems}. Step 1: option, forward. Step 2: dateInput, calendar (month,
 // prev, next, day), include, forward (saves!), close. ready is true only on step 2 when the selected type, the
@@ -49,7 +50,8 @@ else {
     const inc = [...dialog.querySelectorAll("input[type=radio][name=recommendation]")].filter(seen);
     const { w: incLabel, hit: mine } = pick(inc, T.include, label);
     out.includes = inc.map((i) => label(i) + (i.checked ? " *" : ""));
-    if (mine.length !== 1) problems.push(`${mine.length} semester options labelled '${alts(T.include).join("' / '")}'`);
+    if (!alts(T.include).length) { if (inc.length) problems.push("the dialog asks where to count the grades in, the plan has no answer"); }
+    else if (mine.length !== 1) problems.push(`${mine.length} semester options labelled '${alts(T.include).join("' / '")}'`);
     else out.include = { ...pt(mine[0]), checked: mine[0].checked, label: incLabel };
     const cal = [...document.querySelectorAll(".datepicker-days")].find(seen);
     if (cal) {

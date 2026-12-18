@@ -1134,6 +1134,14 @@ def check_journal_source(path=None, mriia=None):
         both = set(scols if isinstance(scols, list) else [scols]) & (set(tcols) | set(mfm.get("journal_grade_columns") or []))
         if both:
             err(mriia, f"front matter: {sorted(both)} in 'journal_semester_columns' are also grade or thematic columns")
+    if any(k in mfm for k in ("journal_semester_option", "journal_semester_adjusted_option", "journal_semester_adjusted_columns")):  # skill mriia-semester-grades
+        for key in ("journal_semester_option", "journal_semester_adjusted_option"):
+            value = mfm.get(key)
+            if not isinstance(value, list) or len(value) != 2 or not all(value):
+                err(mriia, f"front matter: '{key}' must be a list of 2 names (semester 1, semester 2)")
+        scols, adjusted = mfm.get("journal_semester_columns"), mfm.get("journal_semester_adjusted_columns")
+        if not isinstance(adjusted, list) or not adjusted or not set(adjusted) < set(scols if isinstance(scols, list) else [scols]):
+            err(mriia, "front matter: 'journal_semester_adjusted_columns' must be some, not all, of 'journal_semester_columns'")
 
 
 def check_preparation(parallels):

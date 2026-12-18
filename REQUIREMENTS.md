@@ -22,7 +22,7 @@ Required for: the whole project. Check: `core`.
 
 ### Google Drive
 
-Required for: `drive_sync.py`, `gforms.py`, `mriia-journal-fill`, `mriia-thematic-fill`, `mriia-check`, `mriia-groups-check`, `lesson-gforms-test`. Check: `drive`.
+Required for: `drive_sync.py`, `gforms.py`, `mriia-journal-fill`, `mriia-thematic-fill`, `mriia-semester-grades`, `mriia-check`, `mriia-groups-check`, `lesson-gforms-test`. Check: `drive`.
 
 - **Why:** the helper storage: the classroom computer and sharing with students and colleagues work through it, and Google files (Sheets, Forms) live only there.
 - **Used for:** copies of files from iCloud, the Google Sheets and Google Forms the skills work with.
@@ -78,7 +78,7 @@ Required for: the whole project. Check: `account`.
 
 ### claude.ai connector Google Drive
 
-Required for: `mriia-journal-fill`, `mriia-thematic-fill`, `mriia-check`, `lesson-gforms-test`. Check: by hand.
+Required for: `mriia-journal-fill`, `mriia-thematic-fill`, `mriia-semester-grades`, `mriia-check`, `lesson-gforms-test`. Check: by hand.
 
 - **Why:** a Google Sheet is not a file on disk: its cells can be read only through Google, as an .xlsx export. The connector does that in Cowork too, where Google Drive for Desktop is not available.
 - **Used for:** exporting a Google Sheet as .xlsx, finding a file by title, moving a replaced form to the trash.

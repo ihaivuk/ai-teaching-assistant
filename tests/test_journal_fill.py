@@ -480,6 +480,20 @@ class SourceFormat(unittest.TestCase):
         self.assertEqual(len(V.errors), 1)
 
 
+class SemesterSettings(unittest.TestCase):
+    def test_errors(self):
+        self.addCleanup(V.errors.clear)
+        text = J.MRIIA.read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "mriia.md"
+            for key in (None, "journal_semester_option", "journal_semester_adjusted_option", "journal_semester_adjusted_columns"):
+                with self.subTest(key=key):
+                    V.errors.clear()
+                    path.write_text("\n".join(line for line in text.split("\n") if not (key and line.startswith(key + ":"))), encoding="utf-8")
+                    V.check_journal_source(mriia=path)
+                    self.assertEqual(len(V.errors), 1 if key else 0, V.errors)
+
+
 class VerifyOtherColumn(Base):
     def test_absence_without_current_grade_column(self):
         src = self.source([(P1, [None, ABS, None])])
