@@ -280,6 +280,18 @@ class TestLinks(Pack):
         self.assertFalse([x for x in doc["header_lines"] + [doc["intro"]] if "{" in x])
         self.assertEqual(TL.after_create(d / "test.json"), [f"{TL.note_path(d / 'test.json')}: written"])
 
+    def test_note_names_the_one_student(self):
+        d = self.add_test("test-individual-2026-11-04", kind="individual")
+        cls = TL.Q.brief("5", "lesson", 9, SEM)["classes"][0]
+        test = json.loads((d / "test.json").read_text(encoding="utf-8"))
+        (d / "test.json").write_text(json.dumps(dict(test, student={"name": "Ann Lee", "class": cls})), encoding="utf-8")
+        doc = TL.note_document(TL.test_item(d / "test.json"))
+        self.assertIn("Ann Lee", doc["header_lines"][0])   # who it is for: the first line
+        self.assertIn(cls, doc["header_lines"][0])
+        facts = next(b["table"] for b in doc["blocks"] if b.get("table"))
+        self.assertEqual(facts[1][0], cls)   # the class of the student, not every class of the grade
+        self.assertTrue(any("Ann Lee" in b.get("text", "") for b in doc["blocks"]))
+
     def test_note_of_a_family_test_of_a_grade_without_a_plan(self):
         d = Path(self.tmp.name) / "family-tests" / SEM / "grade-08"
         d.mkdir(parents=True)

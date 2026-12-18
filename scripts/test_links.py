@@ -14,7 +14,8 @@ gforms.py create writes them itself after a new form (create --replace: rewrites
 Day folders: a lesson has tests when its base folder holds a lesson test (test/) or a unit test (test-unit-N/,
 kept in the folder of the last lesson of the unit) with a form (form.json, scripts/gforms.py); the document is the
 artifact test_links (test/ of the day folder). Family and individual tests are not written in a lesson of the
-schedule: their note lies in the test folder (iCloud only, never copied to Google Drive).
+schedule: their note lies in the test folder; the note and the board file there (nothing else) are copied to the same
+path on Google Drive at once (drive_sync.py; run `test` again after a board file was added).
 A document: per test a band in the colour of its kind, the facts table, the comment of its kind, a frame with
 the links for students and for the teacher, the answer key file and the test folder; how to see the results; at
 the end the answers of every test, each on a new page (quiz.py answer_blocks, as in the answer key file).
@@ -67,7 +68,7 @@ CHAR_EM = 0.62         # width of a character of the link in em (bold sans, with
 FORM_FILE = "form.json"
 FORM_LINK = re.compile(r"https?://(?:docs\.google\.com/forms|forms\.gle)/\S+")
 FULL_WIDTH = 9638   # text width of the page in build_task_doc.js (DXA)
-SECTIONS = ("facts", "results") + tuple(f"comment_{k}" for k in Q.KINDS)
+SECTIONS = ("facts", "results", "comment_individual_student") + tuple(f"comment_{k}" for k in Q.KINDS)
 
 
 def config():
@@ -138,6 +139,11 @@ def note_state(test_path):
     return doc_state(note_path(test_path), [t])
 
 
+def student_of(test):
+    """The one student an individual test is made for ({"name", "class"} of test.json), {} without one."""
+    return test["student"] if Q.student_slug(test.get("student")) else {}
+
+
 def fields(t, root, loaded=None):
     """Placeholder values of one test for the texts of test-links.md; loaded: (test, brief) of Q.load_loose."""
     test, b = loaded or Q.load_loose(t["test_path"])
@@ -146,8 +152,9 @@ def fields(t, root, loaded=None):
     fm, _ = P.storage()
     rel = lambda p: Path(p).relative_to(root).as_posix() if root and Path(p).is_relative_to(root) else str(p)
     sources = b.get("sources") or []
+    st = student_of(test)
     return {"grade": b["grade"], "kind": Q.kind_name(t["kind"]), "form_title": t["form"].get("title", ""),
-            "classes": ", ".join(b.get("classes") or []) or "\u2014",
+            "classes": st.get("class") or ", ".join(b.get("classes") or []) or "\u2014", "name": st.get("name", ""),
             "questions": len(qs), "choice": sum(q["type"] == "choice" for q in qs), "open": sum(q["type"] == "open" for q in qs),
             "max_points": sum(q["points"] for q in qs), "scale_max": Q.scale_max(), "lesson": sources[-1]["lesson"] if sources else "",
             "unit": unit[0] if unit[0] is not None else "", "unit_title": unit[1] or "",
@@ -183,10 +190,11 @@ def document(head, tests, cfg=None, root=None):
         color = cfg.get("color_" + t["kind"]) or None
         results = dict(f, form_title=" / ".join(x["form"].get("title", "") for x in tests))
         blocks.append({"heading": f["form_title"], "color": color})
+        comment = "comment_" + t["kind"] + ("_student" if student_of(test) else "")
         facts = facts_table(cfg["sections"]["facts"], f)
         if facts:
             blocks.append(facts)
-        blocks += [{"text": p} for p in paragraphs(cfg["sections"].get("comment_" + t["kind"], "").format(**f))]
+        blocks += [{"text": p} for p in paragraphs(cfg["sections"].get(comment, "").format(**f))]
         short = [cfg["short_link"].format(short=SL.display(short_of(t)), board=board_name())] \
             if t["kind"] in KINDS and short_of(t) and cfg.get("short_link") else []
         blocks.append({"memo": {"title": cfg.get("links_title", ""), "lines": short + [
@@ -215,13 +223,17 @@ def day_document(entry, tests, cfg=None, root=None):
 
 
 def note_document(t, cfg=None, root=None):
-    """The note of a family or individual test: the classes of the test and the day its form was made in its head."""
+    """The note of a family or individual test: the classes of the test (or the one student
+    it is made for) and the day its form was made in its head."""
     cfg = cfg or config()
     test, b = Q.load_loose(t["test_path"])
     created = t["form"].get("created", "")
     values = {"grade": b["grade"], "classes": ", ".join(b.get("classes") or []) or "\u2014", "kind": Q.kind_name(t["kind"]),
               "created": dt.date.fromisoformat(created).strftime("%d.%m.%Y") if created else ""}
-    head = {"header_lines": [cfg.get("note_header", "").format(**values)], "title": cfg.get("note_title", ""),
+    st = student_of(test)
+    first = cfg.get("note_student", "").format(**{"class": st.get("class", ""), "name": st["name"]}) if st else \
+        cfg.get("note_header", "").format(**values)
+    head = {"header_lines": [first], "title": cfg.get("note_title", ""),
             "intro": cfg.get("note_line", "").format(**values)}
     return document(head, [t], cfg, root)
 
@@ -427,6 +439,16 @@ def after_create(test_path, replace=False):
             + "".join(f"; {p}" for p in r["problems"]) for r in rows]
 
 
+def drive_lines(test_path):
+    """Copy the notes and board files of the family and individual tests to Google Drive (drive_sync.py) after one
+    was written; a lesson or unit test: nothing, its documents go with the day folder. Returns printable lines."""
+    t = test_item(test_path)
+    if not t or L.TRACK or t["kind"] not in NOTE_KINDS:
+        return []
+    import drive_sync as DS   # imports prepare_day, which imports this module
+    return DS.copy_test_docs(Q.load_loose(test_path)[1]["semester"])
+
+
 def main():
     args = [a for a in sys.argv[1:] if a not in ("--replace", "--dry-run")]
     replace, dry = "--replace" in sys.argv, "--dry-run" in sys.argv
@@ -439,6 +461,8 @@ def main():
     if len(args) == 2 and args[0] == "test":
         st, action = write_note(args[1], replace, dry)
         print(f"{note_path(args[1])}: {st} {action}" if st != "none" else "Not a family or individual test with a form")
+        for line in [] if dry or st == "none" else drive_lines(args[1]):
+            print(line)
         return
     if len(args) == 2 and args[0] == "day":
         entries = P.day(args[1])

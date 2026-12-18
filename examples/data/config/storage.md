@@ -4,8 +4,9 @@ root_candidates: ["@repo/examples/files"]   # приклад: вигадана �
 base_dir: "lessons/{semester}/base/grade-{grade}/lesson-{lesson}"   # матеріал уроку, один на паралель
 day_dir: "lessons/{semester}/days/{date}/slot{slots}_grade-{grade}"       # готовий комплект на день
 track_dir: "lessons/{semester}/{track}/grade-{grade}/lesson-{lesson}"   # напрям окремо від основних занять (data/tracks/<track>/, ATA_TRACK): одна папка на урок — матеріал уроку, тести, комплект і нотатка на день разом
-tests_dir: "lessons/{semester}/base/grade-{grade}/lesson-{lesson}/{test}"   # тест разом із матеріалом уроку: test/ — до уроку, test-unit-N/ — тематичний, у папці останнього уроку теми; індивідуальний — test-individual-<date>/, test-unit-N-individual-<date>/
+tests_dir: "lessons/{semester}/base/grade-{grade}/lesson-{lesson}/{test}"   # тест разом із матеріалом уроку: test/ — до уроку, test-unit-N/ — тематичний, у папці останнього уроку теми
 family_tests_dir: "family-tests/{semester}/grade-{grade}"   # контрольні тести сімейної форми за семестр — окремо від уроків (рішення вчителя 03.12.2026)
+individual_tests_dir: "individual-tests/{semester}/grade-{grade}/{test}"   # індивідуальні тести — окремо від уроків (рішення вчителя 18.12.2026): lesson-NN-<date>/, unit-N-<date>/, semester-<date>/; тест для одного учня — ще _<Surname_Name> наприкінці
 test_key_file: "Відповіді_до_тесту.docx"   # файл відповідей у папці тесту
 test_results_file: "Результати_тесту.xlsx"  # бали й оцінки учнів у папці тесту (лише iCloud)
 test_note_file: "Нотатка_до_тесту.docx"   # нотатка в папці сімейного чи індивідуального тесту: посилання, коментар, результати, відповіді (test_links.py)
@@ -17,7 +18,7 @@ textbooks_dir: materials/textbooks          # підручники PDF, один
 textbooks_md_dir: "materials/textbooks-md/grade-{grade}"   # підручник у Markdown: файл на параграф і index.md (pdf_to_md.py)
 textbook_name: "Інформатика {grade} клас — {authors} ({publisher}, {year})"   # назва підручника: ім'я PDF без .pdf, поле book у Markdown і textbook у покажчику; {authors} — «Й. Ривкінд, Т. Лисенко»
 logs_dir: logs
-backup_dir: Backups/ai-teaching-assistant   # резервні копії lessons/ і logs/ (шлях від домашньої папки, поза iCloud)
+backup_dir: Backups/ai-teaching-assistant   # резервні копії lessons/, individual-tests/ і logs/ (шлях від домашньої папки, поза iCloud)
 reports_dir: reports                # звіти .xlsx (mriia-journal-export)
 mriia_backup_dir: "backups/mriia/{semester}/{date}"   # копії журналів з Мрії (mriia-grades-backup): експорт .xlsx з ПІБ, оцінками й відвідуванням — лише тут, не в репозиторії й не на Google Drive; після кінця навчального року старі — в Кошик (`mriia_backup.py prune`)
 mriia_backup_file: "Журнал_{class}.xlsx"   # файл копії журналу класу в папці дня

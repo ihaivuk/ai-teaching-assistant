@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dated zip copies of the lesson packs and the Mriia action log, outside iCloud.
+"""Dated zip copies of the lesson packs, the individual tests and the Mriia action log, outside iCloud.
 
 Usage:
   python3 scripts/backup_lessons.py            # make a copy if something changed
@@ -39,6 +39,8 @@ def settings():
     if root is None:
         sys.exit("Root folder not found: see root_candidates in data/config/storage.md")
     folders = [fm["base_dir"].split("/")[0], fm.get("logs_dir", "logs")]
+    if fm.get("individual_tests_dir"):
+        folders.append(fm["individual_tests_dir"].split("/")[0])
     target = Path.home() / fm.get("backup_dir", "Backups/ai-teaching-assistant")
     keep = {"all_days": int(fm.get("backup_keep_all_days", 7)), "days": int(fm.get("backup_keep_days", 60))}
     return root, folders, target, keep

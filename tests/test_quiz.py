@@ -116,7 +116,7 @@ class Brief(Base):
         self.assertEqual(Q.check(test, loaded, settings), [])
         ind = Q.brief("6", "individual", 3, SEM, base="unit", day="2026-12-01", through=12)
         self.assertEqual(ind["counts"]["total"], 12)
-        self.assertIn("/lesson-12/", ind["files"]["test"])
+        self.assertEqual(ind["sources"][-1]["lesson"], 12)
         with self.assertRaises(SystemExit):
             Q.brief("6", "unit", 3, SEM, through=9)   # not a lesson of the unit
         with self.assertRaises(SystemExit):
@@ -135,7 +135,7 @@ class Brief(Base):
         self.assertEqual((loaded["id"], loaded["files"]), (b["id"], b["files"]))
         self.assertEqual(Q.check(test, loaded, settings), [])
         ind = Q.brief("6", "individual", 3, SEM, base="unit", day="2026-12-01", start=11)
-        self.assertTrue(ind["files"]["test"].endswith("/test-unit-3-from-11-individual-2026-12-01/test.json"))
+        self.assertTrue(ind["files"]["test"].endswith("individual-tests/2026-27-s1/grade-06/unit-3-from-11-2026-12-01/test.json"))
         with self.assertRaises(SystemExit):
             Q.brief("6", "unit", 3, SEM, start=9)   # not a lesson of the unit
         with self.assertRaises(SystemExit):
@@ -392,14 +392,21 @@ class Individual(Base):
         self.assertEqual((b["kind"], b["base"], b["date"], b["number"]), ("individual", "lesson", "2026-12-07", 15))
         self.assertEqual(b["id"], "individual-lesson-15-2026-12-07")
         self.assertEqual(b["counts"], cls["counts"])
-        self.assertTrue(b["files"]["test"].endswith("base/grade-09/lesson-15/test-individual-2026-12-07/test.json"))
+        self.assertTrue(b["files"]["test"].endswith("individual-tests/2026-27-s1/grade-09/lesson-15-2026-12-07/test.json"))
         self.assertEqual(len(b["salt_plan"]), len(cls["salt_plan"]))
         self.assertIsNone(b["class_test"])   # no class test written here
 
-    def test_unit_folder_next_to_the_class_test(self):
+    def test_unit_folder_apart_from_the_lessons(self):
         b = Q.brief("6", "individual", 3, SEM, base="unit", day="2026-12-07")
-        self.assertTrue(b["files"]["test"].endswith("base/grade-06/lesson-14/test-unit-3-individual-2026-12-07/test.json"))
+        self.assertTrue(b["files"]["test"].endswith("individual-tests/2026-27-s1/grade-06/unit-3-2026-12-07/test.json"))
         self.assertEqual(b["counts"]["total"], 20)
+
+    def test_folder_needs_the_setting(self):
+        fm, artifacts = P.storage()
+        with mock.patch.object(P, "storage", lambda: ({k: v for k, v in fm.items() if k != "individual_tests_dir"}, artifacts)):
+            with self.assertRaises(SystemExit):
+                Q.brief("9", "individual", 15, SEM, base="lesson", day="2026-12-07")
+            Q.brief("9", "lesson", 15, SEM)   # a class test does not need it
 
     def test_needs_a_base_and_a_date(self):
         with self.assertRaises(SystemExit):
@@ -444,7 +451,7 @@ class IndividualSemester(Base):
         self.assertEqual([s["lesson"] for s in b["sources"]], [s["lesson"] for s in fam["sources"]])
         self.assertEqual(b["units"], fam["units"])
         self.assertEqual((b["counts"]["min"], b["counts"]["max"]), (fam["counts"]["min"], fam["counts"]["max"]))
-        self.assertTrue(b["files"]["test"].endswith("base/grade-05/lesson-15/test-semester-individual-2026-12-14/test.json"))
+        self.assertTrue(b["files"]["test"].endswith("individual-tests/2026-27-s1/grade-05/semester-2026-12-14/test.json"))
         self.assertIsNone(b["class_test"])   # no family test written here
         Path(fam["dir"]).mkdir(parents=True)
         Path(fam["files"]["test"]).write_text(json.dumps(make_family(fam)), encoding="utf-8")
@@ -464,7 +471,42 @@ class IndividualSemester(Base):
         Path(b["dir"]).mkdir(parents=True)
         Path(b["files"]["test"]).write_text(json.dumps(test), encoding="utf-8")
         _, loaded, _ = Q.load(b["files"]["test"])
-        self.assertEqual((loaded["id"], loaded["base"]), (b["id"], "semester"))
+        self.assertEqual((loaded["id"][:-5], loaded["base"]), (b["id"], "semester"))   # and the code of the student
+
+    def test_folder_shows_the_student_registry_does_not(self):
+        cls = Q.brief("5", "lesson", 9, SEM)["classes"][0]
+        who = {"name": "O'Neil  Ann", "class": cls}
+        b = Q.brief("5", "individual", None, SEM, base="semester", day="2026-12-14", student=who)
+        self.assertEqual(Path(b["dir"]).name, "semester-2026-12-14_ONeil_Ann")   # seen at once in the Finder
+        kept = Q.registry_folder(b)
+        self.assertRegex(kept.name, r"^semester-2026-12-14-[0-9a-f]{4}$")
+        self.assertEqual(b["id"], "individual-" + kept.name)
+        self.assertEqual(Q.find_folder(kept), kept)   # no folder yet
+        Path(b["dir"]).mkdir(parents=True)
+        self.assertEqual(Q.find_folder(kept), Path(b["dir"]))
+        # another student on the same day: an id, a folder and a registry row of their own
+        other = Q.brief("5", "individual", None, SEM, base="semester", day="2026-12-14", student={"name": "Bob Lee", "class": cls})
+        self.assertNotEqual(other["id"], b["id"])
+        self.assertEqual(Q.find_folder(Q.registry_folder(other)), Q.registry_folder(other))
+        # no student: as before
+        plain = Q.brief("5", "individual", None, SEM, base="semester", day="2026-12-14")
+        self.assertEqual(Q.registry_folder(plain), Path(plain["dir"]))
+        # a lesson test; test.json alone gives the same folder; the key names the student first
+        b = Q.brief("9", "individual", 15, SEM, base="lesson", day="2026-12-07", student=who)
+        self.assertEqual(Path(b["dir"]).name, "lesson-15-2026-12-07_ONeil_Ann")
+        test = dict(self.make(b), base="lesson", date="2026-12-07", semester=SEM, student=who)
+        Path(b["dir"]).mkdir(parents=True)
+        Path(b["files"]["test"]).write_text(json.dumps(test), encoding="utf-8")
+        _, loaded, _ = Q.load(b["files"]["test"])
+        self.assertEqual((loaded["id"], loaded["dir"], loaded["salt_plan"]), (b["id"], b["dir"], b["salt_plan"]))
+        self.assertIn(who["name"], Q.key_document(test, loaded)["header_lines"][0])
+
+    def test_student_option_needs_a_class(self):
+        for args in (["brief", "9", "individual", "lesson", "15"], ["brief", "9-X", "lesson", "15"]):
+            with mock.patch.object(sys, "argv", ["quiz.py", *args, "--semester", SEM, "--student", "Ann Lee"]):
+                with self.assertRaises(SystemExit) as e:
+                    Q.main()
+                self.assertIn("--student", str(e.exception))
 
     def test_only_an_individual_test_names_a_student(self):
         b = Q.brief("9", "lesson", 15, SEM)

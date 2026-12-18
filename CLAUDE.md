@@ -24,7 +24,7 @@
 | Копії готових комплектів для класу й поширення (лише з iCloud на Drive, не джерело) | Google Drive: `My Drive/Teaching/ai-teaching-assistant-classroom/lessons/` (робить `scripts/drive_sync.py`, налаштування — `data/config/drive-copy.md`) |
 | База знань про Мрію — усе, що відомо про сайт: сторінки, вікна, запити, як Мрія рахує й зберігає, відкриті питання (лише тут; скіли посилаються) | `skills/mriia-core/knowledge/` (покажчик — `index.md`) |
 | Журнал дій у Мрії | iCloud: `…/Teaching/ai-teaching-assistant-files/logs/` |
-| Резервні копії `lessons/` і `logs/` | `~/Backups/ai-teaching-assistant/` (zip із датою; робить `prepare_day.py record` і `scripts/backup_lessons.py`) |
+| Резервні копії `lessons/`, `individual-tests/` і `logs/` | `~/Backups/ai-teaching-assistant/` (zip із датою; робить `prepare_day.py record` і `scripts/backup_lessons.py`) |
 | Оцінки, відвідування, ПІБ учнів | лише Мрія (і таблиця `journal_<semester>` на Google Drive, річні оцінки й інші місця в iCloud за картою сховищ) — ніколи не в репозиторії |
 | Список співробітників школи (ПІБ, предмети) — знімок на дату з назви файлу, не живий список | iCloud: `…/Teaching/ai-teaching-assistant-files/staff/staff_<date>.md` |
 | Класні керівники на навчальний рік (`verified: false` — перенесено з попереднього року, може бути не актуалізовано) | iCloud: `…/Teaching/ai-teaching-assistant-files/staff/class-supervisors_<school-year>.md` |
@@ -95,9 +95,9 @@ python3 scripts/evacuation_lists.py status | build [5-В ...] [--force] [--dry-r
 python3 scripts/online_lessons.py expect|plan 2026-12-01 [2026-12-05] [--mriia state.json]  # дистанційні уроки: дані й що змінити в Мрії (скіл mriia-online-lessons)
 python3 scripts/validate.py                        # перевірка даних (основні заняття й усі напрями)
 ATA_TRACK=patronage python3 scripts/prepare_day.py status 2026-12-02  # будь-яка команда для напряму data/tracks/<track>/: лише його заняття
-python3 scripts/drive_sync.py 2026-11-23 [2026-11-27] [--dry-run]  # копії готових комплектів дня й списків евакуйованих в укриття семестру на Google Drive (iCloud -> Drive)
+python3 scripts/drive_sync.py 2026-11-23 [2026-11-27] [--dry-run]  # копії готових комплектів дня, списків евакуйованих в укриття, нотаток і карток індивідуальних та сімейних тестів семестру на Google Drive (iCloud -> Drive)
 python3 scripts/check_env.py                       # чи готовий цей комп'ютер: інструменти, пакети, iCloud, hook, копії, плагін
-python3 scripts/backup_lessons.py [--list]          # резервна копія lessons/ і logs/ поза iCloud (якщо щось змінилося)
+python3 scripts/backup_lessons.py [--list]          # резервна копія lessons/, individual-tests/ і logs/ поза iCloud (якщо щось змінилося)
 python3 scripts/build_plugin.py                    # перевірити скіли й зібрати dist/ai-teaching-assistant.plugin
 python3 -m unittest discover -s tests              # тести скриптів (дати, парність, канікули, винятки)
 python3 scripts/textbook_import.py status|check|plan|run ...   # підручник: PDF, Markdown і покажчик одним способом (скіл textbook-import)

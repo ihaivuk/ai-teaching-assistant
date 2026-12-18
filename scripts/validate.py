@@ -446,6 +446,7 @@ def check_storage(path=None):
                "plan_dir": {"semester"}, "plan_file": {"grade", "semester"},
                "textbooks_md_dir": {"grade"}, "textbook_name": {"grade", "authors", "publisher", "year"},
                "tests_dir": {"semester", "grade", "lesson", "test"}, "family_tests_dir": {"semester", "grade"},
+               "individual_tests_dir": {"semester", "grade", "test"},
                "mriia_backup_dir": {"semester", "date"}, "mriia_backup_file": {"class"},
                "mriia_check_dir": {"semester"}, "mriia_check_file": {"date"},
                "staff_file": {"date"}, "class_supervisors_file": {"school_year"},
@@ -860,9 +861,10 @@ TEST_LINKS_FIELDS = {   # config/test-links.md: front matter templates and their
     "header_date": {"grade", "classes", "lesson", "topic", "date", "slots"},
     "lesson_line": {"grade", "classes", "lesson", "topic", "date", "slots"},
     "students_link": {"url"}, "edit_link": {"url"}, "key_line": {"key"}, "folder_line": {"folder"},
-    "note_title": set(), "note_header": {"grade", "classes", "kind", "created"}, "note_line": {"grade", "classes", "kind", "created"}}
+    "note_title": set(), "note_header": {"grade", "classes", "kind", "created"}, "note_line": {"grade", "classes", "kind", "created"},
+    "note_student": {"name", "class"}}
 TEST_LINKS_PLACEHOLDERS = {"grade", "kind", "form_title", "classes", "questions", "choice", "open", "max_points", "scale_max",
-                           "lesson", "unit", "unit_title", "lessons", "results_file", "key", "folder"}
+                           "lesson", "unit", "unit_title", "lessons", "results_file", "key", "folder", "name"}
 TEST_LINKS_FIELDS["answers_title"] = TEST_LINKS_PLACEHOLDERS
 TEST_LINKS_FIELDS["links_title"] = set()
 TEST_LINKS_FIELDS.update({"short_link": {"short", "board"},
@@ -884,7 +886,7 @@ def check_test_links():
     for key in (k for k in fm if k.startswith("color_")):
         if fm[key] and fm[key] not in TEST_LINKS_COLORS:
             err(path, f"{key}: one of {', '.join(TEST_LINKS_COLORS)} or empty (got '{fm[key]}')")
-    for key in ("facts", "comment_lesson", "comment_unit", "comment_family", "comment_individual", "results"):
+    for key in ("facts", "comment_lesson", "comment_unit", "comment_family", "comment_individual", "comment_individual_student", "results"):
         heading = fm.get(key, "")
         m = re.search(rf"^##\s+{re.escape(heading)}\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S) if heading else None
         if not (m and m[1].strip()):

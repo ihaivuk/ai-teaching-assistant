@@ -218,6 +218,17 @@ class StudentForm(unittest.TestCase):
         self.assertEqual(len(items), len(breaks) + len(Q.questions(self.test)))
         self.assertEqual(G.field_ids(self.b, {"items": items}), {})
 
+    def test_registry_row_has_no_name_and_finds_the_folder(self):
+        b = Q.brief("5", "individual", None, SEM, base="semester", day="2026-12-14", student=self.test["student"])
+        path = Path(tempfile.mkdtemp()) / f"{SEM}.md"
+        path.write_text("| a | b | c | d | e | f | g | h | i |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n", encoding="utf-8")
+        Path(b["dir"]).mkdir(parents=True)
+        with mock.patch.object(G, "registry_path", return_value=path):
+            row = G.add_registry_row(b, self.test, {"formId": "F1", "responderUri": "u"})
+            self.assertNotIn("Lee", row)
+            self.assertEqual(G.registry_tests(SEM), [str(Path(b["dir"]) / "test.json")])
+            self.assertTrue(G.set_registry_state(b, "state_collected"))
+
     def test_student_in_title_and_description(self):
         title, _ = G.form_names(self.test, self.b)
         self.assertIn("Ann Lee", title)
@@ -728,6 +739,10 @@ class Create(unittest.TestCase):
         self.assertNotIn("describe", " ".join(G.test_status(str(self.path))))
         self.assertEqual(G.all_tests(SEM), [str(self.path)])
         self.assertEqual(G.status(SEM)[0][1], "lessons/grade-06/lesson-10/test")
+        ind = Path(Q.brief("6", "individual", 10, SEM, base="lesson", day="2026-12-07")["files"]["test"])
+        ind.parent.mkdir(parents=True)
+        ind.write_text("{}", encoding="utf-8")   # an individual test not in the registry: found in its own folder
+        self.assertIn(str(ind), G.all_tests(SEM))
 
     def test_status_without_a_form(self):
         self.assertEqual(len(G.test_status(str(self.path))), 1)

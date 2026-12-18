@@ -159,6 +159,15 @@ class Run(unittest.TestCase):
         totals, _ = self.run_sync("2026-11-23", "2026-11-23", any_state=True)
         self.assertEqual(totals, {"new": 3})
 
+    def test_test_documents_of_a_pack_that_is_not_ready(self):
+        docs = {"test_links": self.other / "test/links.docx", "test_board": self.other / "class/board.pdf"}
+        put(docs["test_links"])
+        self.entries["2026-11-23"][1]["files"] = {k: str(p) for k, p in docs.items()}   # the board file is not made
+        totals, out = self.run_sync("2026-11-23", "2026-11-23")
+        self.assertEqual(totals, {"new": 3})
+        self.assertEqual([p for p in self.copied() if "slot2" in p], [str(docs["test_links"].relative_to(self.root))])
+        self.assertIn("slot2_grade-09 (test documents): new 1", out)
+
     def test_track_folder_without_base_material_and_tests(self):
         folder = self.root / "lessons/s1/patronage/grade-07/lesson-01"
         for name in ("00_day_note.docx", "00_teacher_note.docx", "class/c.pptx", "lesson.md", "sources.md", "pack.md",
@@ -185,6 +194,27 @@ class Run(unittest.TestCase):
         self.assertFalse(any(p.endswith(f"students_{sem}.md") for p in self.copied()))
         self.assertIn(f"evacuation lists {sem}: new 1", out)
         self.assertEqual(self.run_sync("2026-11-23", "2026-11-23")[0], {"same": 3})
+
+    def test_only_notes_and_board_files_of_the_tests(self):
+        sem = D.L.semester_for(D.L.date("2026-11-23"))
+        fm, artifacts = D.P.storage()
+        note, board = fm["test_note_file"], Path(artifacts["test_board"]["file"]).name
+        one = self.root / "individual-tests" / sem / "grade-05/semester-2026-11-20_Lee_Ann"
+        family = self.root / "family-tests" / sem / "grade-09"
+        for path in (one / note, one / board, one / "test.json", one / "responses.json", one / fm["test_key_file"],
+                     one / fm["test_results_file"], family / note, family / "grading.json"):
+            put(path)
+        totals, out = self.run_sync("2026-11-23", "2026-11-23")
+        self.assertEqual(totals, {"new": 5})   # the pack (2) and three documents of the tests
+        self.assertEqual(sorted(p for p in self.copied() if "-tests/" in p),
+                         sorted(str(p.relative_to(self.root)) for p in (one / note, one / board, family / note)))
+        self.assertIn(f"test notes and board files {sem}: new 3", out)
+        self.assertEqual(self.run_sync("2026-11-23", "2026-11-23")[0], {"same": 5})
+        # right after a note is written; a folder renamed in iCloud: the old copy is reported, not deleted
+        one.rename(one.with_name("semester-2026-11-20_Lee_Anna"))
+        lines = D.copy_test_docs(sem, self.drive, self.root)
+        self.assertIn("extra 2, new 2, same 1", lines[0])
+        self.assertEqual(sum("extra:" in x for x in lines), 2)
 
     def test_dry_run_writes_nothing(self):
         totals, _ = self.run_sync("2026-11-23", "2026-11-23", dry_run=True)

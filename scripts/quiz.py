@@ -13,14 +13,16 @@ Usage:
       test of the whole unit: id unit-N-from-K, folder test-unit-N-from-K/; put "from": K into its test.json;
       --choice-share P: P % choice questions in this one test instead of the profile's test_choice_share
       (also for lesson and individual tests); put "choice_share": P into its test.json so check and key agree
-  python3 scripts/quiz.py brief <class|grade> individual lesson|unit <N> [--date YYYY-MM-DD] [--json]
+  python3 scripts/quiz.py brief <class|grade> individual lesson|unit <N> [--date YYYY-MM-DD] [--student "<name>"] [--json]
       a test for one student (or a few) who did not write the test with the class: the counts of the
       lesson or unit test, its own salt plan, new questions (class_test: the class test to differ from),
-      its own folder next to the class test: test-individual-<date>/, test-unit-N-individual-<date>/
-  python3 scripts/quiz.py brief <class|grade> individual semester [--questions N] [--date YYYY-MM-DD] [--json]
+      a folder of its own apart from the lessons: individual-tests/<semester>/grade-NN/lesson-NN-<date>/, unit-N-<date>/;
+      --student "<surname and name>" (with a class, not a grade): the one student it is made for; put "student" of the
+      brief into its test.json; the folder then ends with the name (semester-<date>_<Surname_Name>/)
+  python3 scripts/quiz.py brief <class|grade> individual semester [--questions N] [--date YYYY-MM-DD] [--student "<name>"] [--json]
       an individual test over the whole semester: every lesson, a section per plan unit (like the family test,
-      with the profile's choice share and points), folder test-semester-individual-<date>/ in the folder of the
-      last lesson of the semester; class_test: the family test of the grade, to differ from
+      with the profile's choice share and points), folder individual-tests/<semester>/grade-NN/
+      semester-<date>/; class_test: the family test of the grade, to differ from
   python3 scripts/quiz.py brief <class|grade> family [--questions N] [--semester S] [--json]
       the end-of-semester test for students in family (home) education: every lesson of the semester,
       one form section per plan unit, choice questions only; the number of questions is a target
@@ -33,6 +35,9 @@ Usage:
 Tests live with the lesson material (storage.md tests_dir): test/ of the lesson, or
 test-unit-N/ in the folder of the last lesson of the unit. Family tests live apart from the lessons:
 storage.md family_tests_dir (family-tests/<semester>/grade-NN/); their forms: drive-copy.md family_forms_dir.
+Individual tests live apart from the lessons too: storage.md individual_tests_dir (individual-tests/<semester>/grade-NN/<test>/,
+<test>: the test id without "individual-"; a test for a named student: <test>_<Surname_Name>, while its id and its
+path in the registry have a short code of the name instead: no names in the repositories); only those of a track (ATA_TRACK) stay in its lesson folder (test-individual-<date>/).
 
 Kinds of tests (name, form colour, form template, form title and file name templates): data/config/test-kinds.md.
 test.json: {"grade", "kind": "lesson"|"unit"|"individual", "number": N, ["from": K,] ["through": L,] ["choice_share": P,] "title", "sections": [{"title", "questions": [
@@ -43,7 +48,7 @@ test.json: {"grade", "kind": "lesson"|"unit"|"individual", "number": N, ["from":
 the form title and file name are made from the templates of the kind (form_names).
 An individual test also has "semester", "base" ("lesson"|"unit"|"semester") and "date" (YYYY-MM-DD, the --date of
 its brief); a semester one also "target", and every section "unit" and "topics" (as a family test). An individual
-test may name its student: "student": {"name": "<surname and name>", "class": "<class>"} (the teacher asks for it):
+test made for one student names them: "student": {"name": "<surname and name>", "class": "<class>"}:
 the form then has no class and name fields, the student is named in its title and description instead
 (student_form_title, student_file_name, description_individual_student of data/config/test-kinds.md).
 A family test also has "semester" and "target" (the target it was written for; "number" is null),
@@ -51,11 +56,13 @@ and every section has "unit" (plan unit number) and "topics" (short topic lines 
 No language-specific literals: labels come from data/config/reports.md, techniques
 from data/config/test-salt.md.
 """
+import hashlib
 import json
 import random
 import re
 import subprocess
 import sys
+import unicodedata
 from datetime import date
 from pathlib import Path
 
@@ -183,13 +190,51 @@ def spread(target, n, least):
     return [max(least, (i + 1) * target // n - i * target // n) for i in range(n)]
 
 
-def test_folder(sem, pfm, last_lesson, test_name):
-    """Folder of a test: in the folder of the lesson it belongs to (storage.md tests_dir)."""
+def student_slug(student):
+    """The name of the student of an individual test as part of a folder name (Surname_Name), '' without a student."""
+    name = str(student.get("name") or "") if isinstance(student, dict) else ""
+    return "_".join(re.sub("['`/:\u2019\u02bc]", "", unicodedata.normalize("NFC", name)).split())
+
+
+def student_tag(slug):
+    """Short code of a student's name for test ids and the registry (data/ is a repository: no names there)."""
+    return hashlib.sha256(unicodedata.normalize("NFC", slug).encode("utf-8")).hexdigest()[:4]
+
+
+def registry_folder(b):
+    """The folder of a test as the registry keeps it: <test>-<code> instead of <test>_<Surname_Name>."""
+    folder, slug = Path(b["dir"]), student_slug(b.get("student"))
+    return folder.with_name(f"{folder.name.removesuffix('_' + slug)}-{student_tag(slug)}") if slug else folder
+
+
+def find_folder(path):
+    """The folder of a test by its registry path: with the name of the student when the path has the code of one."""
+    path = Path(path)
+    m = re.fullmatch(r"(.+)-([0-9a-f]{4})", path.name)
+    if m and not path.exists() and path.parent.is_dir():
+        for d in sorted(path.parent.iterdir()):
+            if d.name.startswith(m[1] + "_") and student_tag(d.name[len(m[1]) + 1:]) == m[2]:
+                return d
+    return path
+
+
+def test_folder(sem, pfm, last_lesson, test_name, individual_id=None, student=None):
+    """Folder of a test: in the folder of the lesson it belongs to (storage.md tests_dir); with individual_id (the id
+    of an individual test) apart from the lessons (storage.md individual_tests_dir); the student it is made for ends its name."""
     layout = P.Layout(sem)
     fm, _ = P.storage()
+    grade = f"{int(pfm['grade']):02d}"
     separate = layout.separate_dir(pfm, last_lesson)  # a parallel kept apart: the test goes into its lesson folder
-    folder = separate / test_name if separate else layout.root / fm["tests_dir"].format(
-        semester=sem, grade=f"{int(pfm['grade']):02d}", lesson=f"{last_lesson:02d}", test=test_name)
+    if separate:
+        folder = separate / test_name
+    elif individual_id:
+        if not fm.get("individual_tests_dir"):
+            sys.exit("No individual_tests_dir in data/config/storage.md")
+        folder = layout.root / fm["individual_tests_dir"].format(semester=sem, grade=grade, test=individual_id.removeprefix(f"{INDIVIDUAL}-"))
+    else:
+        folder = layout.root / fm["tests_dir"].format(semester=sem, grade=grade, lesson=f"{last_lesson:02d}", test=test_name)
+    if student_slug(student):
+        folder = folder.with_name(f"{folder.name}_{student_slug(student)}")
     return layout, fm, folder
 
 
@@ -243,38 +288,41 @@ def family_brief(who, target=None, sem=None):
             "dir": str(folder), "files": {"test": str(folder / "test.json"), "key": str(folder / fm.get("test_key_file", "key.docx"))}}
 
 
-def brief(who, kind, number, sem=None, target=None, base=None, day=None, choice_share=None, through=None, start=None):
+def brief(who, kind, number, sem=None, target=None, base=None, day=None, choice_share=None, through=None, start=None, student=None):
     """Everything the writer of a test needs to know; choice_share: % of choice questions of this one test
     instead of the profile's test_choice_share (lesson, unit and individual tests; test.json keeps it);
     through: a unit test (class or individual) only up to this plan lesson (test.json keeps it);
-    start: a unit test only from this plan lesson ("from" in test.json)."""
+    start: a unit test only from this plan lesson ("from" in test.json);
+    student: {"name", "class"} of the one student an individual test is made for (test.json keeps it)."""
     if kind == FAMILY:
         return family_brief(who, target, sem)
     if kind == INDIVIDUAL and base == SEMESTER:
-        return semester_brief(who, target, sem, day, choice_share)
+        return semester_brief(who, target, sem, day, choice_share, student)
     if kind == INDIVIDUAL:
-        return individual_brief(who, base, number, sem, day, choice_share, through, start)
+        return individual_brief(who, base, number, sem, day, choice_share, through, start, student)
     if kind not in (LESSON, UNIT):
         sys.exit(f"Unknown kind of test '{kind}': {', '.join(KINDS)} (data/config/test-kinds.md)")
     return class_brief(who, kind, number, sem, choice_share=choice_share, through=through, start=start)
 
 
-def individual_brief(who, base, number, sem=None, day=None, choice_share=None, through=None, start=None):
+def individual_brief(who, base, number, sem=None, day=None, choice_share=None, through=None, start=None, student=None):
     """A test for one student who missed the class test: the lesson or unit test with its own id, folder and salt."""
     if base not in (LESSON, UNIT):
         sys.exit("An individual test is for a lesson or a unit: individual lesson|unit <N>")
     day = day or date.today().isoformat()
     if not DAY.fullmatch(str(day)):
         sys.exit(f"--date needs YYYY-MM-DD (got {day})")
-    b = class_brief(who, base, number, sem, suffix=f"{INDIVIDUAL}-{day}", choice_share=choice_share, through=through, start=start)
-    class_test = Path(b["dir"]).parent / test_name_of(base, number, start) / "test.json"
-    b.update(kind=INDIVIDUAL, base=base, date=day, class_test=str(class_test) if class_test.exists() else None)
+    b = class_brief(who, base, number, sem, suffix=f"{INDIVIDUAL}-{day}", choice_share=choice_share, through=through, start=start,
+                    student=student)
+    pfm, _ = P.locate(who, b["semester"])
+    class_test = test_folder(b["semester"], pfm, b["sources"][-1]["lesson"], test_name_of(base, number, start))[2] / "test.json"
+    b.update(kind=INDIVIDUAL, base=base, date=day, student=student, class_test=str(class_test) if class_test.exists() else None)
     return b
 
 
-def semester_brief(who, target=None, sem=None, day=None, choice_share=None):
+def semester_brief(who, target=None, sem=None, day=None, choice_share=None, student=None):
     """An individual test over the whole semester: the lessons, units and number of questions of the family
-    test, the choice share and points of the profile, its own folder in the folder of the last lesson."""
+    test, the choice share and points of the profile, its own folder apart from the lessons."""
     day = day or date.today().isoformat()
     if not DAY.fullmatch(str(day)):
         sys.exit(f"--date needs YYYY-MM-DD (got {day})")
@@ -285,10 +333,13 @@ def semester_brief(who, target=None, sem=None, day=None, choice_share=None):
     if not 0 <= p["choice_share"] <= 100:
         sys.exit(f"choice share must be 0..100 (got {p['choice_share']})")
     test_id = f"{INDIVIDUAL}-{SEMESTER}-{day}"
-    layout, fm, folder = test_folder(b["semester"], pfm, b["sources"][-1]["lesson"], f"test-{SEMESTER}-{INDIVIDUAL}-{day}")
+    layout, fm, folder = test_folder(b["semester"], pfm, b["sources"][-1]["lesson"], f"test-{SEMESTER}-{INDIVIDUAL}-{day}", test_id,
+                                     student)
+    if student_slug(student):
+        test_id += "-" + student_tag(student_slug(student))
     c = b["counts"]
     choice = round(c["total"] * p["choice_share"] / 100)
-    b.update(id=test_id, kind=INDIVIDUAL, base=SEMESTER, date=day, params=p, title=None,
+    b.update(id=test_id, kind=INDIVIDUAL, base=SEMESTER, date=day, student=student, params=p, title=None,
              counts=dict(c, choice=choice, open=c["total"] - choice),
              points={"choice": p["points_choice"], "open": p["points_open"]},
              class_test=str(family_test) if family_test.exists() else None,
@@ -309,7 +360,7 @@ def test_name_of(kind, number, start=None):
     return f"test-unit-{number}" + (f"-from-{int(start)}" if start is not None else "")
 
 
-def class_brief(who, kind, number, sem=None, suffix="", choice_share=None, through=None, start=None):
+def class_brief(who, kind, number, sem=None, suffix="", choice_share=None, through=None, start=None, student=None):
     """Brief of a lesson or unit test; suffix: an individual test of the same lesson or unit (id and folder);
     choice_share: % of choice questions of this test instead of the profile's;
     through: a unit test only up to this plan lesson (the folder is then that lesson's);
@@ -349,9 +400,11 @@ def class_brief(who, kind, number, sem=None, suffix="", choice_share=None, throu
         test_id += f"-from-{int(start)}"
     # next to the lesson material: test/ of the lesson, or test-unit-N/ of the last lesson of the unit
     test_name = test_name_of(kind, number, start)
-    if suffix:   # an individual test: individual-lesson-09-<date>, test-individual-<date>/
+    if suffix:   # an individual test: individual-lesson-09-<date>, folder lesson-09-<date>/ (a track: test-individual-<date>/)
         test_id, test_name = f"{INDIVIDUAL}-{test_id}-{suffix.split('-', 1)[1]}", f"{test_name}-{suffix}"
-    layout, fm, folder = test_folder(sem, pfm, lessons[-1], test_name)
+    layout, fm, folder = test_folder(sem, pfm, lessons[-1], test_name, test_id if suffix else None, student if suffix else None)
+    if suffix and student_slug(student):   # two students on one day: an id, a registry row and salt of their own
+        test_id += "-" + student_tag(student_slug(student))
     sources = []
     for k in lessons:
         base = layout.base(pfm, topics, k)
@@ -653,7 +706,9 @@ def key_document(test, b):
     """build_task_doc.js JSON of the answer key file: the answers as in the tests documents (answer_blocks)."""
     t = labels()
     kind = kind_name(b["kind"])
-    return {"header_lines": [f"{b['grade']} {t.get('grade_word', '')}".strip(), kind],
+    st = test.get("student") if student_slug(test.get("student")) else None   # made for one student: their class and name
+    who = f"{st.get('class')} {t.get('grade_word', '')}, {st['name']}" if st else f"{b['grade']} {t.get('grade_word', '')}"
+    return {"header_lines": [who.strip(), kind],
             "title": f"{t.get('key_title', 'key')}: {test['title']}", "blocks": answer_blocks(test)}
 
 
@@ -697,7 +752,7 @@ def load(path):
     who = str(test["grade"])
     number = None if test.get("number") is None else int(test["number"])
     return (test, brief(who, test["kind"], number, test.get("semester"), test.get("target"), test.get("base"), test.get("date"),
-                        test.get("choice_share"), test.get("through"), test.get("from")), P.resolve(who))
+                        test.get("choice_share"), test.get("through"), test.get("from"), test.get("student")), P.resolve(who))
 
 
 def print_family(b):
@@ -724,6 +779,10 @@ def main():
     questions_n, args = L.take_option(args, "--questions")
     day, args = L.take_option(args, "--date")
     share, args = L.take_option(args, "--choice-share")
+    name, args = L.take_option(args, "--student")
+    if name is not None and (args[2:3] != [INDIVIDUAL] or not student_slug({"name": name}) or args[1].isdigit()):
+        sys.exit('--student "<surname and name>" is for an individual test and needs the class of the student, not a grade')
+    student = {"name": " ".join(name.split()), "class": args[1]} if name is not None else None
     through, args = L.take_option(args, "--through")
     if through is not None and not through.isdigit():
         sys.exit("--through needs a plan lesson number")
@@ -742,7 +801,7 @@ def main():
             print_family(b)
     elif len(args) == 4 and args[0] == "brief" and args[2] == INDIVIDUAL and args[3] == SEMESTER:
         b = brief(args[1], INDIVIDUAL, None, sem, int(questions_n) if questions_n else None, base=SEMESTER, day=day,
-                  choice_share=int(share) if share is not None else None)
+                  choice_share=int(share) if share is not None else None, student=student)
         if as_json:
             print(json.dumps(b, ensure_ascii=False, indent=1))
         else:
@@ -754,7 +813,7 @@ def main():
             (len(args) == 5 and args[0] == "brief" and args[2] == INDIVIDUAL and args[3] in (LESSON, UNIT) and args[4].isdigit()):
         b = brief(args[1], args[2], int(args[-1]), sem, base=args[3] if args[2] == INDIVIDUAL else None, day=day,
                   choice_share=int(share) if share is not None else None, through=int(through) if through is not None else None,
-                  start=int(start) if start is not None else None)
+                  start=int(start) if start is not None else None, student=student)
         if as_json:
             print(json.dumps(b, ensure_ascii=False, indent=1))
             return

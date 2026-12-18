@@ -10,10 +10,14 @@ app uploads them. Layout under the copies folder is the same as in iCloud:
 lessons/<semester>/days/<date>/...
 What is copied: the day note and the day folder of every lesson in state 'ready'
 (scripts/prepare_day.py status); --any-state copies existing folders in other states too.
+Of a folder in another state only the tests document and the board file (short link) are copied.
 Base folders (lesson.md, tests, results with students' names) are never copied.
 The evacuation lists of the semesters of the dates (storage.md evacuation_dir: PDFs for print, made by
 scripts/evacuation_lists.py, which copies them itself right after writing) are copied too, to the same path:
 they hold students' names, like the grade book table that lives on Drive.
+The notes and board files (short link for the screen) of the family and individual tests of those semesters
+(storage.md family_tests_dir, individual_tests_dir) are copied too, to the same path: only these files, never
+test.json, the answer file, responses or results. scripts/test_links.py test and gforms.py create copy them at once.
 A track (ATA_TRACK=<track>, lessons kept apart from the main ones) has one folder per lesson
 with the day note inside: it is copied the same way, to the same path on Drive, without the
 base material files and the test folders.
@@ -43,6 +47,7 @@ import io
 import re
 import shutil
 import sys
+import unicodedata
 import zipfile
 from xml.sax.saxutils import escape
 from pathlib import Path
@@ -100,6 +105,9 @@ def plan_file(src, dst):
 
 
 TEST_DIRS = ("test", "test-unit-*", "test-individual-*")   # test folders next to the lesson material (scripts/quiz.py)
+
+
+TEST_DOCS = ("test_links", "test_board")   # artifacts of a day folder: the tests document, the short link for the screen
 
 
 def base_patterns():
@@ -292,6 +300,12 @@ def plan_day(date, root, drive, patterns, any_state=False):
             out.append((label, None, f"skipped: no folder ({e['state']})"))
         elif e["state"] != "ready" and not any_state:
             out.append((label, None, f"skipped: state {e['state']}"))
+            docs = [Path(e["files"][a]) for a in TEST_DOCS if a in e.get("files", {})]   # needed whatever the state of the pack
+            items = [i for d in docs if d.exists() and not exclude
+                     for i in ([{"state": "cloud", "src": d, "dst": drive / d.relative_to(root)}] if B.is_dataless(d)
+                               else plan_file(d, drive / d.relative_to(root)))]
+            if items:
+                out.append((f"{label} (test documents)", items, ""))
         else:
             out.append((label, plan_folder(folder, drive / folder.relative_to(root), patterns, exclude), ""))
     return out
@@ -309,6 +323,48 @@ def plan_evacuation(sem, root, drive, patterns):
     if not folder or not folder.is_dir():
         return None
     return plan_folder(folder, Path(drive) / folder.relative_to(root), patterns)
+
+
+def plan_test_docs(sem, root, drive):
+    """States of the notes and board files of the family and individual tests of a semester against their Drive
+    copies (nothing else of a test folder), or None (no such tests in iCloud). A file only on Drive: extra."""
+    fm, artifacts = P.storage()
+    names = {n for n in (fm.get("test_note_file"), Path(artifacts.get("test_board", {}).get("file") or "").name) if n}
+    nfc = lambda p: unicodedata.normalize("NFC", p.as_posix())   # names may come back decomposed
+    names = {unicodedata.normalize("NFC", n) for n in names}
+    items, found = [], False
+    for key in ("family_tests_dir", "individual_tests_dir"):
+        if not fm.get(key):
+            continue
+        rel = fm[key].split("/grade-")[0].format(semester=sem)
+        top, copies, seen = Path(root) / rel, Path(drive) / rel, set()
+        if not top.is_dir():
+            continue
+        found = True
+        for src in sorted(p for p in top.rglob("*") if p.is_file()):
+            real = placeholder(src.name)
+            if unicodedata.normalize("NFC", real or src.name) not in names:
+                continue
+            path = src.relative_to(top).with_name(real or src.name)
+            seen.add(nfc(path))
+            items.append({"state": "cloud" if real or B.is_dataless(src) else compare(src, copies / path), "src": src, "dst": copies / path})
+        for dst in sorted(p for p in copies.rglob("*") if p.is_file()) if copies.is_dir() else []:
+            if unicodedata.normalize("NFC", dst.name) in names and nfc(dst.relative_to(copies)) not in seen:
+                items.append({"state": "extra", "src": None, "dst": dst})
+    return items if found else None
+
+
+def copy_test_docs(sem, drive=None, root=None):
+    """Copy the notes and board files of a semester now (after one was written). Returns printable lines."""
+    fm, readme = settings()
+    drive, root = drive or find_drive(fm), root or P.find_root()
+    if drive is None or root is None:
+        return ["Google Drive folder not found (data/config/drive-copy.md): not copied; drive_sync.py copies them later"]
+    items = plan_test_docs(sem, root, drive) or []
+    apply(items)
+    write_readme(drive, fm, readme)
+    return [f"Google Drive, test notes and board files: {summary(items) or 'nothing to copy'}"] + \
+        [f"  {i['state']}: {i['dst'].relative_to(drive)}" for i in items if i["state"] in COPY + REPORT]
 
 
 def report(label, items, drive, totals, dry_run):
@@ -350,6 +406,9 @@ def run(first, last, dry_run=False, any_state=False, drive=None, root=None):
         items = plan_evacuation(sem, root, drive, patterns)
         if items is not None:
             report(f"evacuation lists {sem}", items, drive, totals, dry_run)
+        items = None if L.TRACK else plan_test_docs(sem, root, drive)
+        if items:
+            report(f"test notes and board files {sem}", items, drive, totals, dry_run)
     if not dry_run and write_readme(drive, fm, readme):
         print(f"read-me: {fm['readme']}")
     print(("Dry run, nothing written. " if dry_run else "") + f"Drive: {drive}")

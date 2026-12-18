@@ -362,7 +362,7 @@ def add_registry_row(b, test, form):
     lessons_cell = ", ".join(str(s["lesson"]) for s in b["sources"])
     n = len(Q.questions(test))
     row = (f"| {b['grade']}/{b['id']} | {date.today().isoformat()} | {', '.join(b['classes'])} | {lessons_cell} | {n} | "
-           f"{form['formId']} | {form['responderUri']} | {fm.get('state_created', 'created')} | {Path(b['dir']).relative_to(P.find_root())} |")
+           f"{form['formId']} | {form['responderUri']} | {fm.get('state_created', 'created')} | {Q.registry_folder(b).relative_to(P.find_root())} |")
     key = f"| {b['grade']}/{b['id']} |"
     lines = path.read_text(encoding="utf-8").rstrip("\n").split("\n")
     old = [i for i, line in enumerate(lines) if line.startswith(key)]
@@ -730,12 +730,13 @@ def print_filed(state, path, test_path):
 
 # ---------- standard names of forms made earlier ----------
 def registry_tests(sem=None):
-    """test.json of every form in the registry data/tests/<semester>.md (last column: the test folder, from the iCloud root)."""
+    """test.json of every form in the registry data/tests/<semester>.md (last column: the test folder, from the iCloud root;
+    Q.find_folder: the folder of an individual test ends with the name of the student, the registry has a code)."""
     path = registry_path(L.pick_semester(sem))
     if not path.exists():
         sys.exit(f"No registry {path}")
     root = P.find_root()
-    return [str(root / r[-1] / "test.json") for r in L.table_rows(path.read_text(encoding="utf-8")) if r and r[-1]]
+    return [str(Q.find_folder(root / r[-1]) / "test.json") for r in L.table_rows(path.read_text(encoding="utf-8")) if r and r[-1]]
 
 
 def rename_plan(test_path, root=None):
@@ -843,16 +844,16 @@ def repair(test_path):
 
 
 def all_tests(sem=None):
-    """test.json of every test of the semester: the lesson folders (lesson, unit and individual tests), the family
-    tests and the registry rows."""
+    """test.json of every test of the semester: the lesson folders (lesson and unit tests), the family and
+    individual tests and the registry rows."""
     sem = L.pick_semester(sem)
     root = P.find_root()
     fm, _ = P.storage()
     found = set()
-    for key in ("tests_dir", "family_tests_dir"):
+    for key, depth in (("tests_dir", "grade-*/lesson-*/*/test.json"), ("family_tests_dir", "grade-*/test.json"),
+                       ("individual_tests_dir", "grade-*/*/test.json")):
         if fm.get(key):   # the part of the path up to the grade folder: lessons/<semester>/base, family-tests/<semester>
             top = root / fm[key].split("/grade-")[0].format(semester=sem)
-            depth = "grade-*/lesson-*/*/test.json" if key == "tests_dir" else "grade-*/test.json"
             found |= {str(p) for p in top.glob(depth)}
     path = registry_path(sem)
     if path.exists():
@@ -969,6 +970,8 @@ def main():
             print_filed(*file_form(args[1]), args[1])
             for line in TL.after_create(args[1], replace=args[2:] == ["--replace"]):
                 print(f"Tests document: {line}")
+            for line in TL.drive_lines(args[1]):
+                print(line)
         elif len(args) == 2 and args[0] == "file":
             print_filed(*file_form(args[1]), args[1])
         elif len(args) == 2 and args[0] == "settings":

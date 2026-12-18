@@ -52,6 +52,14 @@ class Backup(unittest.TestCase):
         self.assertEqual(sorted(names), ["backup.json", "lessons/a/lesson.md", "logs/log.md"])
         self.assertEqual(json.loads(zipfile.ZipFile(out).read("backup.json"))["files"], 2)
 
+    def test_individual_tests_are_copied(self):
+        self.patch.stop()
+        try:
+            with mock.patch.object(B.P, "find_root", lambda fm=None: self.root):
+                self.assertEqual(B.settings()[1], ["lessons", "logs", "individual-tests"])
+        finally:
+            self.patch.start()
+
     def test_no_changes_no_copy(self):
         self.run_backup()
         self.assertIsNone(self.run_backup())
