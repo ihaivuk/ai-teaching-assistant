@@ -663,6 +663,17 @@ class ThematicPlan(Base):
         self.assertEqual(pl["add"], [])
         self.assertEqual([c["reason"] for c in pl["conflicts"]], ["absent_in_mriia"])
 
+    def test_semester_columns_on_the_lesson_do_not_stop_the_date(self):
+        src = self.src([(P1, [10, 9, None])])
+        g = grades([(1, M1, [])])
+        g["cols"] += [["2026-09-11", 1001, 3001, "T", True], ["2026-09-11", 1001, 3002, "S", True], ["2026-09-11", 1001, 3003, "SC", True]]
+        pl = self.plan(src, g, cfg={**THEMATIC, "semester": ["S", "SC"]})
+        self.assertEqual([(a["score_group"], a["value"]) for a in pl["add"]], [(3001, "9")])  # only into the thematic column
+        self.assertEqual((pl["columns_to_add"], pl["skipped"]), ([], []))
+        pl = self.plan(src, g, cfg={**THEMATIC, "semester": ["S"]})
+        self.assertEqual([s["columns"] for s in pl["skipped"]], [["SC"]])
+        self.assertTrue(J.thematic_config()["semester"])
+
     def test_unknown_column_on_the_lesson_stops_the_date(self):
         src = self.src([(P1, [10, 9, None])])
         g = grades([(1, M1, [])])
@@ -878,16 +889,16 @@ class ThematicCalc(Base):
             for c in (5, 9):  # E and I: thematic columns next to the lessons of 11.09 and 02.10
                 ws.cell(2, c).fill = PatternFill("solid", fgColor=FMT["thematic_fill"])
         rows = [(P1, [10, 9, None, 8, None, None, None]),     # 9.5 -> 10; 8
-                (P2, [ABS, None, 7, 9, 8, 8, None]),          # 7 by hand stays; 25/3 = 8.33 -> 9
+                (P2, [ABS, None, 7, 9, 8, 8, None]),          # 7 by hand stays; 25/3 = 8.33 -> 8
                 (P3, [None, 11, None, None, None, ABS, None]),  # 11; then no current grades (11.09 is before the column)
                 (P4, [10, None, None, None, None, None, None])]  # family form
         return self.source(rows, dates=self.DATES, family_rows=(3,), extra=extra)
 
-    def test_mean_after_the_previous_column_rounded_up(self):
+    def test_mean_after_the_previous_column_rounded_half_up(self):
         tc = J.thematic_calc(self.calc_source(), "2026-12-11")
         self.assertTrue(tc["ok"])
         self.assertEqual([(w["cell"], w["value"], w["grades"]) for w in tc["write"]],
-                         [("E3", 10, [10, 9]), ("E5", 11, [11]), ("I3", 8, [8]), ("I4", 9, [9, 8, 8])])
+                         [("E3", 10, [10, 9]), ("E5", 11, [11]), ("I3", 8, [8]), ("I4", 8, [9, 8, 8])])
         self.assertEqual([w["cell"] for w in tc["no_grades"]], ["I5"])
         self.assertEqual(tc["kept"], 1)
         self.assertEqual(tc["later"], [])

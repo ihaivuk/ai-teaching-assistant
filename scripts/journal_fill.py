@@ -29,7 +29,7 @@ Usage:
       after writing the table: every planned cell has its value and no other cell of the class sheet changed; exit code 3 otherwise.
   python3 scripts/journal_fill.py thematic-calc <source.json> [--today YYYY-MM-DD] [--out calc.json] [--json]
       thematic grades the table lacks, by the Mriia rule: the mean of the current grades after the previous thematic
-      column up to the lesson of this one, rounded up -> empty cells of thematic columns dated up to today (family form
+      column up to the lesson of this one, rounded half up -> empty cells of thematic columns dated up to today (family form
       aside); a grade set by hand stays; students without current grades in the period are only listed. The table gets
       values, not formulas; check after writing with pull-verify <calc.json> <source-after.json>. Exit code 2 on source errors.
 
@@ -122,6 +122,7 @@ def thematic_config(path=None):
     fm = L.frontmatter((path or MRIIA).read_text(encoding="utf-8"))
     return {"option": as_list(fm.get("journal_thematic_option", [])), "columns": as_list(fm.get("journal_thematic_columns", [])),
             "include": as_list(fm.get("journal_thematic_include", [])),
+            "semester": as_list(fm.get("journal_semester_columns", [])),  # semester grades: known, never filled here
             "placeholders": str(fm.get("journal_thematic_placeholders", "")).lower() == "true"}
 
 
@@ -505,7 +506,8 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
             out["skipped"].append({"date": d, "reason": "lesson_not_editable"})
         elif thematic:
             mine = [c for c in cols if c[3] in thematic["columns"]]
-            unknown = sorted({c[3] for c in cols if c[3] not in thematic["columns"] and c[3] not in shorts})
+            known = {*thematic["columns"], *shorts, *thematic.get("semester", [])}
+            unknown = sorted({c[3] for c in cols} - known)
             if unknown:  # a column we do not know may be the thematic one already: never add a second
                 out["skipped"].append({"date": d, "reason": "unknown_column", "columns": unknown})
             elif len(mine) > 1:
@@ -756,7 +758,7 @@ def pull(source, pl, fmt=None):
 def thematic_calc(source, today):
     """Thematic grades the table lacks, by the Mriia rule (knowledge base columns.md, "Recommended grades"): the mean
     of the student's current grades of the lessons after the previous thematic column up to the lesson of this one
-    (inclusive), rounded up. Only empty cells of thematic columns dated up to today, family form aside; a filled cell
+    (inclusive), rounded to the nearest whole, a half up (9.5 -> 10, 9.33 -> 9). Only empty cells of thematic columns dated up to today, family form aside; a filled cell
     (a grade set by hand, e.g. of a thematic test) is never changed. Values, not formulas (journal-book.md, section 8).
     A student without current grades in the period has no grade by the rule: listed in no_grades for the teacher."""
     from fractions import Fraction
@@ -788,7 +790,7 @@ def thematic_calc(source, today):
                 out["no_grades"].append(where)
                 continue
             mean = Fraction(sum(got), len(got))
-            out["write"].append({**where, "kind": "grade", "value": -(-mean.numerator // mean.denominator),
+            out["write"].append({**where, "kind": "grade", "value": (2 * mean.numerator + mean.denominator) // (2 * mean.denominator),
                                  "grades": got, "range": f"'{source['sheet']}'!{cell}"})
     key = lambda w: (w["date"], int(re.sub(r"\D", "", w["cell"])))
     out["write"].sort(key=key)

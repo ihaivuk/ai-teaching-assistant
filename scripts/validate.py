@@ -1130,6 +1130,10 @@ def check_journal_source(path=None, mriia=None):
         both = set(tcols) & set(mfm.get("journal_grade_columns") or [])
         if both:
             err(mriia, f"front matter: {sorted(both)} both in 'journal_thematic_columns' and 'journal_grade_columns'")
+        scols = mfm.get("journal_semester_columns", [])
+        both = set(scols if isinstance(scols, list) else [scols]) & (set(tcols) | set(mfm.get("journal_grade_columns") or []))
+        if both:
+            err(mriia, f"front matter: {sorted(both)} in 'journal_semester_columns' are also grade or thematic columns")
 
 
 def check_preparation(parallels):
