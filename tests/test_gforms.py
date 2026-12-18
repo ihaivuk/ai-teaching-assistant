@@ -744,6 +744,65 @@ class Create(unittest.TestCase):
         ind.write_text("{}", encoding="utf-8")   # an individual test not in the registry: found in its own folder
         self.assertIn(str(ind), G.all_tests(SEM))
 
+    def closing(self, published=True, accepting=True, sent=("r1",), obey=True, settings=True):
+        """A live form with a publish state; `sent`: ids of its responses. False fields are left out, as the API does."""
+        (self.path.parent / G.FORM_FILE).write_text(json.dumps({"formId": "F1"}), encoding="utf-8")
+        (self.path.parent / G.RESPONSES_FILE).write_text(json.dumps(
+            {"responses": [{"responseId": "r1", "lastSubmittedTime": "t1"}]}), encoding="utf-8")
+        live = {"isPublished": published, "isAcceptingResponses": accepting}
+        self.calls = []
+
+        def fake(method, url, body=None):
+            self.calls.append((method, url.split("forms/")[-1]))
+            if url.endswith("/responses"):
+                return {"responses": [{"responseId": r, "lastSubmittedTime": r.replace("r", "t")} for r in sent]}
+            if method == "POST":
+                if obey:
+                    live.update(body["publishSettings"]["publishState"])
+                return {}
+            return {"publishSettings": {"publishState": {k: True for k, v in live.items() if v}}} if settings else {}
+        self.live = live
+        return mock.patch.object(G, "api", side_effect=fake)
+
+    def info(self):
+        return json.loads((self.path.parent / G.FORM_FILE).read_text(encoding="utf-8"))
+
+    def test_close_and_reopen(self):
+        with self.closing():
+            self.assertEqual(G.set_accepting(str(self.path), False), (True, 0))
+            self.assertEqual(self.live, {"isPublished": True, "isAcceptingResponses": False})   # published, but closed
+            self.assertEqual(self.calls[-1], ("GET", "F1/responses"))   # read after closing: the last one is not missed
+            self.assertEqual(self.info()["closed"], G.date.today().isoformat())
+            self.assertIn("closed", G.closed_note(str(self.path)))
+            self.assertEqual(G.set_accepting(str(self.path), True), (True, 0))
+        self.assertTrue(self.live["isAcceptingResponses"])
+        self.assertNotIn("closed", self.info())
+        self.assertEqual(G.closed_note(str(self.path)), "")
+
+    def test_close_counts_responses_not_downloaded(self):
+        with self.closing(sent=("r1", "r2", "r3")):
+            self.assertEqual(G.set_accepting(str(self.path), False), (True, 2))
+        saved = json.loads((self.path.parent / G.RESPONSES_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(len(saved["responses"]), 1)   # only counted: `responses` downloads them
+
+    def test_close_already_closed_keeps_the_date(self):
+        with self.closing(accepting=False):
+            (self.path.parent / G.FORM_FILE).write_text(json.dumps({"formId": "F1", "closed": "2026-01-02"}), encoding="utf-8")
+            self.assertEqual(G.set_accepting(str(self.path), False), (False, 0))
+        self.assertNotIn("POST", [c[0] for c in self.calls])
+        self.assertEqual(self.info()["closed"], "2026-01-02")
+
+    def test_close_never_publishes_an_unpublished_form(self):
+        with self.closing(published=False, accepting=False):
+            self.assertEqual(G.set_accepting(str(self.path), False)[0], False)
+        self.assertFalse(self.live["isPublished"])
+
+    def test_close_not_taken_or_not_supported_is_an_error(self):
+        for kw in ({"obey": False}, {"settings": False}):
+            with self.subTest(kw), self.closing(**kw), self.assertRaises(G.AuthError):
+                G.set_accepting(str(self.path), False)
+            self.assertNotIn("closed", self.info())
+
     def test_status_without_a_form(self):
         self.assertEqual(len(G.test_status(str(self.path))), 1)
         self.assertIn("no form", G.test_status(str(self.path))[0])

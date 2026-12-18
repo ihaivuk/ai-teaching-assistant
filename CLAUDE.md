@@ -68,6 +68,7 @@ python3 scripts/pack_check.py 5-В 9 2026-11-05     # перевірка пап�
 python3 scripts/publish_prep.py 2026-11-12 [5-В]    # що можна публікувати в Мрію й що заважає
 python3 scripts/quiz.py brief|check|key ...          # тест для Google Forms (скіл lesson-gforms-test)
 python3 scripts/gforms.py login|create|file|rename|responses ...  # форма Google Forms з test.json (і в forms/ на Google Drive), реєстр data/tests/, відповіді; назви й описи форм — шаблони в data/config/test-kinds.md
+python3 scripts/gforms.py close|reopen <test.json>    # закрити тест (не приймає відповідей, для всієї паралелі) чи відкрити знову
 python3 scripts/gforms.py status|describe|repair ...  # усі тести семестру: що не так і чим виправити; опис форми за видом; form.json з живої форми
 python3 scripts/gforms.py template <kind>|templates  # шаблони форм з кольором виду тесту (види — data/config/test-kinds.md)
 python3 scripts/test_grading.py prepare|open|apply|analyse|report|confirm ...  # бали, оцінки, ШІ, час, списування; .xlsx в iCloud

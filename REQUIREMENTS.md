@@ -32,7 +32,7 @@ Required for: `drive_sync.py`, `gforms.py`, `mriia-journal-fill`, `mriia-themati
 Required for: `gforms.py` (`lesson-gforms-test`). Check: `forms`.
 
 - **Why:** the only way for a program to create a form and read its responses; the claude.ai connectors do not cover Google Forms. The API needs an OAuth client («Desktop app») in the teacher's own Google Cloud project with the Forms API enabled. The app stays in Testing mode, so Google does not have to review it, but the sign-in expires every 7 days. Only two permissions: edit forms and read responses.
-- **Used for:** `gforms.py login`, `create` (a quiz form with points, correct answers and sections, published) and `responses` (students' answers for grading).
+- **Used for:** `gforms.py login`, `create` (a quiz form with points, correct answers and sections, published), `responses` (students' answers for grading), `close` and `reopen` (stop or resume accepting responses).
 
 ### Google Apps Script API
 

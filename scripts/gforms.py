@@ -35,6 +35,10 @@ Usage:
       answer key file, the documents for the teacher; what to run for each problem. No Google sign-in needed.
   python3 scripts/gforms.py responses <test.json> # responses -> responses.json next to test.json (iCloud only);
                                                   # registry state -> collected (a graded test stays graded unless new responses came); grading: scripts/test_grading.py
+  python3 scripts/gforms.py close <test.json>     # the test no longer accepts responses: students see Google's "closed" page
+      instead of the questions; the link, the responses and the grades stay. Checked on the live form; then says how many
+      responses are not downloaded yet (`responses`). A form is shared by every class of the parallel: it closes for all
+  python3 scripts/gforms.py reopen <test.json>    # accept responses again, by the same link
   python3 scripts/gforms.py settings <test.json>  # form settings for a form made earlier (or when create could not set them);
       an older form whose name field shares the first section with questions gets a section break after it first
   python3 scripts/gforms.py apps-script <deployment id>   # once per Mac: remember the Apps Script deployment
@@ -61,8 +65,8 @@ Secrets live outside the repository and iCloud, readable only by the user:
   ~/.config/ai-teaching-assistant/google/apps_script.json  (Apps Script deployment id; not a secret, kept with the sign-in)
 Scopes: create/edit forms (Forms API and FormApp in Apps Script), read responses, copy the form templates this app made
 (drive.file). Nothing else in the Google account is touched.
-The sign-in exists only on the teacher's Mac. Without it (Cowork, another computer) `create` and `responses`
-print the same command for the Terminal on the Mac, with the test path relative to the iCloud root.
+The sign-in exists only on the teacher's Mac. Without it (Cowork, another computer) `create`, `responses`,
+`close` and `reopen` print the same command for the Terminal on the Mac, with the test path relative to the iCloud root.
 No language-specific literals: labels from data/config/reports.md, states from the registry header.
 """
 import base64
@@ -425,6 +429,12 @@ def question_ids(test, form):
     return out
 
 
+def publish(form_id, accepting):
+    """Publish the form; accepting False: published but closed (students see the closed page)."""
+    api("POST", f"{API}/{form_id}:setPublishSettings",
+        {"publishSettings": {"publishState": {"isPublished": True, "isAcceptingResponses": accepting}}, "updateMask": "publishState"})
+
+
 def create(test_path, replace=False):
     test, b, settings = Q.load(test_path)
     errors = Q.check(test, b, settings)
@@ -446,8 +456,7 @@ def create(test_path, replace=False):
             reqs.insert(0, {"updateFormInfo": {"info": {"title": title}, "updateMask": "title"}})
         api("POST", f"{API}/{form_id}:batchUpdate", {"requests": reqs})
         form_settings = apply_settings(form_id)   # before publishing: students never see the form without them
-        api("POST", f"{API}/{form_id}:setPublishSettings",
-            {"publishSettings": {"publishState": {"isPublished": True, "isAcceptingResponses": True}}, "updateMask": "publishState"})
+        publish(form_id, accepting=True)
         form = api("GET", f"{API}/{form_id}")
     except AuthError as e:   # the form exists but is not finished: no form.json, so name it for the Trash
         raise AuthError(f"{e}\nThe form {form_id} was created but not finished and is not saved for this test: "
@@ -917,18 +926,62 @@ def status(sem=None):
     return out
 
 
+def fetch_responses(form_id):
+    items, token = [], None
+    while True:
+        page = api("GET", f"{API}/{form_id}/responses" + (f"?pageToken={token}" if token else ""))
+        items += page.get("responses", [])
+        token = page.get("nextPageToken")
+        if not token:
+            return items
+
+
+def publish_state(form_id):
+    """(published, accepting) of the live form; the API leaves out fields that are false."""
+    state = api("GET", f"{API}/{form_id}").get("publishSettings")
+    if state is None:
+        raise AuthError(f"The form {form_id} has no publish settings (an old form): close or open it by hand, "
+                        f"https://docs.google.com/forms/d/{form_id}/edit -> Responses")
+    state = state.get("publishState", {})
+    return bool(state.get("isPublished")), bool(state.get("isAcceptingResponses"))
+
+
+def set_accepting(test_path, accepting):
+    """Close (accepting False) or reopen the form of a test; the live form is checked, form.json follows ("closed": date).
+    Returns (changed, number of responses not in responses.json yet). The responses are read after closing, so one
+    sent at the last moment is counted."""
+    info = read_info(test_path)
+    form_id = info["formId"]
+    published, now = publish_state(form_id)
+    changed = now != accepting
+    if changed and (accepting or published):   # an unpublished form is closed already: never publish it to close it
+        publish(form_id, accepting)
+        if publish_state(form_id)[1] != accepting:
+            raise AuthError(f"Google did not {'reopen' if accepting else 'close'} the form: https://docs.google.com/forms/d/{form_id}/edit")
+    if accepting:
+        info.pop("closed", None)
+    elif changed or not info.get("closed"):
+        info["closed"] = date.today().isoformat()
+    write_info(test_path, info)
+    path = Path(test_path).parent / RESPONSES_FILE
+    saved = json.loads(path.read_text(encoding="utf-8")).get("responses", []) if path.exists() else []
+    known = {(r.get("responseId"), r.get("lastSubmittedTime")) for r in saved}
+    return changed, sum((r.get("responseId"), r.get("lastSubmittedTime")) not in known for r in fetch_responses(form_id))
+
+
+def closed_note(test_path):
+    """' (closed 2026-12-18)' for a test closed by `close`, else ''."""
+    path = Path(test_path).parent / FORM_FILE
+    day = json.loads(path.read_text(encoding="utf-8")).get("closed") if path.exists() else None
+    return f" (closed {day})" if day else ""
+
+
 def responses(test_path):
     folder = Path(test_path).parent
     if not (folder / FORM_FILE).exists():
         sys.exit("No form for this test yet: gforms.py create")
     info = json.loads((folder / FORM_FILE).read_text(encoding="utf-8"))
-    items, token = [], None
-    while True:
-        page = api("GET", f"{API}/{info['formId']}/responses" + (f"?pageToken={token}" if token else ""))
-        items += page.get("responses", [])
-        token = page.get("nextPageToken")
-        if not token:
-            break
+    items = fetch_responses(info["formId"])
     out = folder / RESPONSES_FILE
     before = len(json.loads(out.read_text(encoding="utf-8")).get("responses", [])) if out.exists() else 0
     out.write_text(json.dumps({"formId": info["formId"], "fetched": date.today().isoformat(), "responses": items}, ensure_ascii=False, indent=1),
@@ -1028,8 +1081,8 @@ def main():
                 print("  " + p)
         elif args[:1] == ["status"] and len(args) in (1, 3) and args[1:2] in ([], ["--semester"]):
             rows = status(args[2] if len(args) == 3 else None)
-            for _, tid, problems in rows:
-                print(f"{tid}: {'ok' if not problems else ''}")
+            for path, tid, problems in rows:
+                print(f"{tid}{closed_note(path)}: {'ok' if not problems else ''}")
                 for p in problems:
                     print("  " + p)
             bad = sum(bool(p) for _, _, p in rows)
@@ -1037,10 +1090,16 @@ def main():
         elif len(args) == 2 and args[0] == "responses":
             out, n = responses(args[1])
             print(f"{n} response(s) -> {out}")
+        elif len(args) == 2 and args[0] in ("close", "reopen"):
+            changed, new = set_accepting(args[1], args[0] == "reopen")
+            state = "open: accepts responses" if args[0] == "reopen" else "closed: accepts no responses"
+            print(f"Form {'' if changed else 'already '}{state}")
+            print(f"{new} response(s) not downloaded yet: python3 scripts/gforms.py responses \"{args[1]}\"" if new
+                  else "No new responses: all are in responses.json")
         else:
             sys.exit(__doc__)
     except NoSignIn as e:
-        sys.exit(f"{e}\n{no_sign_in_hint(args)}" if len(args) >= 2 and args[0] in ("create", "responses", "settings", "repair")
+        sys.exit(f"{e}\n{no_sign_in_hint(args)}" if len(args) >= 2 and args[0] in ("create", "responses", "settings", "repair", "close", "reopen")
                  else str(e))
     except NoScript as e:
         sys.exit(f"{e}: docs/SETUP.md, Google Forms (Apps Script step), then  python3 scripts/gforms.py apps-script <deployment id>")
