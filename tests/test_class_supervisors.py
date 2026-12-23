@@ -31,6 +31,8 @@ as_of: 2026-12-01
 | Viber | Phone | Maybe | Why |
 |---|---|---|---|
 | \u0413\u0430\u043d\u043d\u0430 | +380000000009 | \u2014 | \u2014 |
+| \u0413\u0430\u043b\u044f | +380000000007 | \u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e, \u0414\u0435\u043c'\u044f\u043d\u0435\u043d\u043a\u043e (\u0413\u0430\u043b\u0438\u043d\u0430) | \u0434\u0432\u0456 \u0413\u0430\u043b\u0438\u043d\u0438 |
+| Unknown | +38000000005? | \u2014 | \u043e\u0441\u0442\u0430\u043d\u043d\u044f \u0446\u0438\u0444\u0440\u0430 \u043d\u0435\u0432\u0456\u0434\u043e\u043c\u0430 |
 """
 
 OLD_STAFF = """---
@@ -174,6 +176,45 @@ class ClassSupervisors(unittest.TestCase):
         self.assertEqual(out["matches"], [])
         self.assertEqual(out["unassigned"][0]["previous"], "11-\u0410 \u2014 \u0432\u0438\u043f\u0443\u0441\u043a 2026")
         self.assertTrue(out["found"])
+
+    def test_loose_phones_by_name(self):
+        # the name in Viber fits
+        out = self.run_("person", "\u0413\u0430\u043d\u043d\u0430")
+        self.assertEqual([x["phone"] for x in out["loose_phones"]], ["+380000000009"])
+        self.assertEqual(out["loose_phones"][0]["candidates"], [])
+        # a maybe-person fits: 'Surname, Surname (First name)' -> people of the staff list only
+        for q in ("\u0413\u0430\u043b\u0438\u043d\u0430", "\u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e \u0413\u0430\u043b\u0438\u043d\u0430", "\u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e"):
+            out = self.run_("person", q)
+            self.assertEqual([x["viber_name"] for x in out["loose_phones"]], ["\u0413\u0430\u043b\u044f"], q)
+        x = out["loose_phones"][0]
+        self.assertEqual(x["candidates"], ["\u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e \u0413\u0430\u043b\u0438\u043d\u0430 \u041f\u0435\u0442\u0440\u0456\u0432\u043d\u0430"])
+        self.assertEqual(x["why"], "\u0434\u0432\u0456 \u0413\u0430\u043b\u0438\u043d\u0438")
+        self.assertEqual(x["viber"], "https://example.github.io/ai-teaching-assistant/viber/#380000000007")
+        self.assertEqual(self.run_("person", "\u041f\u0440\u0438\u043a\u043b\u0430\u0434\u043a\u043e")["loose_phones"], [])
+        # the loose phones are not people of the staff list
+        self.assertEqual(len(C.load_staff(self.root / "staff" / "staff_2026-12-01.md")[1]), 4)
+
+    def test_phone(self):
+        # any spelling of the number: by its last 9 digits
+        for q in ("+380000000001", "0000000001", "000 000 00 01", "(000) 000-00-01"):
+            out = self.run_("phone", q)
+            self.assertEqual([p["name"] for p in out["staff_matches"]], ["\u0422\u0435\u0441\u0442\u0435\u043d\u043a\u043e \u0413\u0430\u043d\u043d\u0430 \u0406\u0432\u0430\u043d\u0456\u0432\u043d\u0430"], q)
+            self.assertEqual([m["class"] for m in out["matches"]], ["9-\u0412"], q)
+            self.assertEqual(out["loose_phones"], [], q)
+        # a probable phone keeps its note
+        m = self.run_("phone", "+380000000003")["staff_matches"][0]
+        self.assertEqual(m["phone_note"], "\u0439\u043c\u043e\u0432\u0456\u0440\u043d\u043e")
+        # a supervisor of the year before without a class
+        self.assertEqual(self.run_("phone", "+380000000002")["unassigned"], [])
+        # a loose phone; '?' - an unknown digit
+        out = self.run_("phone", "+380000000009")
+        self.assertEqual((out["staff_matches"], out["matches"]), ([], []))
+        self.assertEqual([x["viber_name"] for x in out["loose_phones"]], ["\u0413\u0430\u043d\u043d\u0430"])
+        self.assertEqual([x["viber_name"] for x in self.run_("phone", "0000000051")["loose_phones"]], ["Unknown"])
+        self.assertEqual(self.run_("phone", "0000000061")["loose_phones"], [])
+        self.assertFalse(self.run_("phone", "+380999999999")["found"])
+        with self.assertRaises(SystemExit):
+            self.run_("phone", "12345")
 
     def test_unknown_is_not_a_person(self):
         self.assertEqual(self.run_("person", "\u043d\u0435 \u0432\u0456\u0434\u043e\u043c\u043e")["matches"], [])

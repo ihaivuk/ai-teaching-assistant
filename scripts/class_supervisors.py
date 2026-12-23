@@ -12,8 +12,11 @@ in the repository:
       a superscript digit, the same digit put after a cell value.
   staff_dir/staff_file - snapshots of the staff list (as_of in the front matter):
       no | surname | first name | patronymic | subjects | phone (optional). A phone cell is the
-      number, maybe with a note in brackets (a probable match: check it). Tables whose first
-      cell is not a number (phones of nobody in particular) are skipped. The newest one is used.
+      number, maybe with a note in brackets (a probable match: check it). Rows whose first
+      cell is not a number and whose second cell is a phone are phones of nobody in particular
+      (loose phones): name in Viber | phone ('?' - an unknown digit) | maybe (people of the list
+      above: 'Surname, Surname (First name)' or full names, comma separated; '-' - none) | why
+      not certain. The newest one is used.
   staff_dir/teaching_load_file - snapshots of the school timetable by teacher (as_of - the date
       the timetable is valid from): who teaches which subject in which class. The table whose
       header is 'columns' of the front matter: class | subject (abbreviation as in the
@@ -24,13 +27,16 @@ in the repository:
 Usage:
   python3 scripts/class_supervisors.py class <class> [--year YYYY-YY]   # 9-B, 9b, 9 - all of grade 9
   python3 scripts/class_supervisors.py person <name> [--year YYYY-YY]   # surname, initials or full name
+  python3 scripts/class_supervisors.py phone <number> [--year YYYY-YY]  # +380..., 0..., with or without spaces
   python3 scripts/class_supervisors.py list [--year YYYY-YY]
   python3 scripts/class_supervisors.py teachers <class> [<subject>]      # who teaches in a class: an
       # abbreviation of the timetable or words of the subject name in any case form
 
 Output: JSON. Default year: the school year of today's semester; when its file is missing,
 the latest earlier one (fallback: true). Set ATA_LIB to override the root folder.
-Each person with a phone also gets 'viber': a link that opens a Viber chat with the number
+'person' and 'phone' also give 'loose_phones': phones of nobody in particular whose name in
+Viber, maybe-people or number fit the query, with 'candidates' - full names of the maybe-people
+in the staff list. Each person with a phone also gets 'viber': a link that opens a Viber chat with the number
 (viber_link in config/teacher.yaml, '{number}' - the digits without '+'; the page is pages/viber/
 of this repository on GitHub Pages), or None when the setting or the phone is missing.
 """
@@ -186,6 +192,42 @@ def load_staff(path):
     return L.frontmatter(text), people
 
 
+def phone_key(phone):
+    """Last 9 digits of a phone ('?' - an unknown digit kept), or None when it is not a phone."""
+    digits = re.sub(r"[^\d?]", "", phone or "")
+    return digits[-9:] if len(digits) >= 9 else None
+
+
+def phones_match(a, b):
+    """Same number by the last 9 digits; '?' in either is any digit."""
+    ka, kb = phone_key(a), phone_key(b)
+    return bool(ka and kb) and len(ka) == len(kb) and all(x == y or "?" in (x, y) for x, y in zip(ka, kb))
+
+
+def maybe_names(cell):
+    """Names of the maybe cell: 'A, B (First name)' -> ['A First name', 'B First name']; '-' -> []."""
+    cell = cell.strip()
+    m = re.match(r"^(.*?)\s*\((.+)\)$", cell)
+    parts = [x.strip() for x in (m[1] if m else cell).split(",")]
+    return [f"{x} {m[2].strip()}" if m else x for x in parts if re.search(r"\w", x)]
+
+
+def load_loose_phones(path, people):
+    """Phones of nobody in particular: rows with a phone in the second cell and no number in the first."""
+    if not path:
+        return []
+    out = []
+    for rows in tables(path.read_text(encoding="utf-8")):
+        for r in rows:
+            if len(r) >= 2 and not r[0].isdigit() and phone_key(r[1]):
+                maybe = r[2] if len(r) > 2 else ""
+                names = maybe_names(maybe)
+                cands = [p["name"] for p in people if any(name_matches(n, p["name"]) for n in names)]
+                out.append({"viber_name": r[0], "phone": r[1], "maybe": maybe, "candidates": cands,
+                            "why": r[3] if len(r) > 3 else "", "viber": viber_link(r[1])})
+    return out
+
+
 def load_list(path):
     text = path.read_text(encoding="utf-8")
     fm = L.frontmatter(text)
@@ -255,6 +297,19 @@ def run(cmd, arg, year=None):
         out["matches"] = [c for c in classes if c["known"] and name_matches(arg, c["supervisor"])]
         out["unassigned"] = [u for u in unassigned if name_matches(arg, u["supervisor"])]
         out["staff_matches"] = [dict(p, viber=viber_link(p["phone"])) for p in people if name_matches(arg, p["name"])]
+        out["loose_phones"] = [x for x in load_loose_phones(staff_path, people)
+                               if name_matches(arg, x["viber_name"])
+                               or any(name_matches(arg, n) for n in x["candidates"])]
+    elif cmd == "phone":
+        if not phone_key(arg):
+            sys.exit(f"Not a phone number: {arg}")
+        out["query"] = arg
+        staff = [dict(p, viber=viber_link(p["phone"])) for p in people if phones_match(arg, p["phone"])]
+        names = {norm_text(p["name"]) for p in staff}
+        out["staff_matches"] = staff
+        out["matches"] = [c for c in classes if c["known"] and norm_text(c["supervisor"]) in names]
+        out["unassigned"] = [u for u in unassigned if norm_text(u["supervisor"]) in names]
+        out["loose_phones"] = [x for x in load_loose_phones(staff_path, people) if phones_match(arg, x["phone"])]
     else:
         out["matches"] = classes
         out["unassigned"] = unassigned
@@ -375,7 +430,7 @@ def run_teachers(cls_arg, subject=None):
 
 def main(argv):
     year, argv = L.take_option(argv, "--year")
-    commands = ("class", "person", "list", "teachers")
+    commands = ("class", "person", "phone", "list", "teachers")
     if not argv or argv[0] not in commands or (argv[0] != "list" and len(argv) < 2):
         sys.exit(__doc__)
     if argv[0] == "teachers":
