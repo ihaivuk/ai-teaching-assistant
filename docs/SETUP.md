@@ -8,7 +8,8 @@
 | Програмні залежності з версіями | [REQUIREMENTS.md](../REQUIREMENTS.md) |
 | Формат файлів даних | [FORMAT.md](FORMAT.md) |
 | Що де зберігається (iCloud, Google Drive, `data/`) і правила для скілів | [data/config/storage-map.md](../examples/data/config/storage-map.md) |
-| Правила для Claude, сховища, скрипти й команди | [CLAUDE.md](../CLAUDE.md) |
+| Усі скрипти й команди | [COMMANDS.md](COMMANDS.md) |
+| Правила для Claude; коли й чому їх ухвалено | [CLAUDE.md](../CLAUDE.md); [DECISIONS.md](DECISIONS.md) |
 
 ## Структура `data/`
 
