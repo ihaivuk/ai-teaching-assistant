@@ -50,7 +50,7 @@ import quiz as Q
 import students as S
 import test_analysis as TA
 
-GRADING_FILE = "grading.json"
+GRADING_FILE = G.GRADING_FILE
 GRADING_CONFIG = L.DATA / "config/grading.md"
 
 

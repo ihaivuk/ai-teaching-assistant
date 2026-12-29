@@ -26,7 +26,7 @@ updated: 2026-12-15
 | Місце | Де | Що там |
 | --- | --- | --- |
 | Репозиторій | `~/Projects/ai-teaching-assistant` | Дані навчального процесу, скрипти, скіли; без матеріалів з авторським правом і без ПІБ |
-| Резервні копії | `~/Backups/ai-teaching-assistant/` | zip-копії папок iCloud на цьому Mac (`backup_dir`, `backup_keep_all_days` і `backup_keep_days` у `storage.md`): `lessons_*.zip` — `lessons/`; `records_*.zip` — `logs/`, `individual-tests/`, `family-tests/`, `students/`, `grades/`, `staff/`, `mriia-check/`, `backups/`. У `records_*.zip` є ПІБ і оцінки (рішення вчителя 29.12.2026): архіви лишаються на цьому Mac, їх може читати лише його власник; не пересилати й не класти в репозиторій, у хмару чи на Google Drive. `materials/` не копіюються |
+| Резервні копії | `~/Backups/ai-teaching-assistant/` | zip-копії папок iCloud на цьому Mac (`backup_dir`, `backup_keep_all_days`, `backup_keep_minutes` і `backup_keep_days` у `storage.md`): `lessons_*.zip` — `lessons/`; `records_*.zip` — `logs/`, `individual-tests/`, `family-tests/`, `students/`, `grades/`, `staff/`, `mriia-check/`, `backups/`. У `records_*.zip` є ПІБ і оцінки (рішення вчителя 29.12.2026): архіви лишаються на цьому Mac, їх може читати лише його власник; не пересилати й не класти в репозиторій, у хмару чи на Google Drive. `materials/` не копіюються |
 | Тимчасова папка розмови | scratchpad Claude | Файли з ПІБ і оцінками на одну розмову (`mriia-journal-fill`, `mriia-thematic-fill`, `mriia-semester-grades`, `mriia-groups-check`, `mriia-check`) |
 
 ## Навчальний рік і семестр

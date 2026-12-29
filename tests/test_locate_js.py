@@ -248,10 +248,11 @@ class ScoreWindow(Case):
         self.assertNotIn("field", out)
 
     def test_grade_entered_after_the_page_was_loaded(self):
-        # the data of the page still say "empty": the window is what stops the second entry
+        # the data of the page still say "empty": stopped before the click, and by the window after it
         page = grades_page()
-        page["elements"][0]["text"] = "7"
-        self.assertTrue(run(page, mode="cell", page="grades", student=S1, lesson=L1, group=G1)["ok"])
+        page["elements"][0]["children"] = [{"attrs": {"class": "text-center"}, "children": [{"tag": "label", "text": " 7 "}]}]
+        self.assertProblem(run(page, mode="cell", page="grades", student=S1, lesson=L1, group=G1), "shows a mark")
+        self.assertTrue(run(page, mode="cell", page="grades", student=S1, lesson=L2, group=G2)["ok"])   # the next cell
         self.assertProblem(self.locate(score_window(value="7")), "shows '7', expected ''")
 
 

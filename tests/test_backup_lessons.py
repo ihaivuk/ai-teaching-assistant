@@ -30,7 +30,7 @@ class Backup(unittest.TestCase):
         (self.root / "logs/log.md").write_text("y", encoding="utf-8")
         (self.root / "materials/book.pdf").write_text("big", encoding="utf-8")
         (self.root / "lessons/.DS_Store").write_text("", encoding="utf-8")
-        self.keep = {"all_days": 2, "days": 5}
+        self.keep = {"all_days": 2, "days": 5, "minutes": 60}
         self.sets = {"lessons": ["lessons", "logs"]}
         self.patch = mock.patch.object(B, "settings", lambda: (self.root, self.sets, self.target, self.keep))
         self.patch.start()
@@ -123,15 +123,26 @@ class Backup(unittest.TestCase):
         f = self.root / "lessons/a/lesson.md"
         f.write_text("changed", encoding="utf-8")
         os.utime(f, (time.time() + 5, time.time() + 5))
+        self.clock += timedelta(hours=1)
         self.assertIsNotNone(self.run_backup())
         self.assertEqual(len(B.copies(self.target)), 2)
 
-    def test_keeps_every_copy_of_recent_days(self):
-        for _ in range(5):
-            self.run_backup(force=True)
+    def test_copies_in_a_row_leave_the_newest_of_the_hour(self):
+        f = self.root / "lessons/a/lesson.md"
+        for hour in (14, 17):   # lessons recorded one after another
+            self.clock = datetime(2026, 11, 15, hour, 29)
+            for n in range(5):
+                f.write_text(f"{hour} {'x' * n}", encoding="utf-8")
+                self.assertIsNotNone(self.run_backup())
         kept = B.copies(self.target)
-        self.assertEqual(len(kept), 5)
-        self.assertTrue(kept[-1].name.endswith("100500.zip"))
+        self.assertEqual([p.name for p in kept], ["lessons_2026-11-15_143400.zip", "lessons_2026-11-15_173400.zip"])
+        self.assertEqual([zipfile.ZipFile(p).read("lessons/a/lesson.md") for p in kept], [b"14 xxxx", b"17 xxxx"])   # the last state
+
+    def test_same_hour_of_another_day_stays(self):
+        for day in (14, 15):
+            self.clock = datetime(2026, 11, day, 10)
+            self.run_backup(force=True)
+        self.assertEqual(len(B.copies(self.target)), 2)
 
     def test_older_days_keep_their_newest_copy_then_none(self):
         start = datetime(2026, 11, 15)
@@ -141,7 +152,7 @@ class Backup(unittest.TestCase):
                 self.run_backup(force=True)
         names = [p.name for p in B.copies(self.target)]
         days = [n[len("lessons_"):len("lessons_") + 10] for n in names]
-        # today and yesterday: every copy; 2..4 days back: the newest of the day; older: none
+        # today and yesterday: the newest of each hour; 2..4 days back: the newest of the day; older: none
         self.assertEqual(days.count("2026-11-22"), 3)
         self.assertEqual(days.count("2026-11-21"), 3)
         for d in ("2026-11-20", "2026-11-19", "2026-11-18"):

@@ -17,8 +17,9 @@ Made automatically by prepare_day.py record and copy (both sets) and mriia_backu
 
 iCloud only syncs: a deleted or overwritten file is gone on every device. The copies
 go to backup_dir from data/config/storage.md (a path from the home folder, outside
-iCloud). The made-up files of examples/ are never copied. Kept for each set: every copy of the last backup_keep_all_days days, then the newest copy of
-each day up to backup_keep_days days back, and always the newest copy; older ones are deleted.
+iCloud). The made-up files of examples/ are never copied. Kept for each set: the copies of the last backup_keep_all_days
+days, but only the newest one of every backup_keep_minutes minutes (many lessons recorded in a row make a copy each),
+then the newest copy of each day up to backup_keep_days days back, and always the newest copy; older ones are deleted.
 A copy is skipped when the files (path, size, modification time) are the same as in the
 newest copy. A copy is written under a temporary name and renamed when complete, so a broken
 run never leaves a half-written copy in the list.
@@ -54,7 +55,8 @@ def settings():
         sys.exit("Root folder not found: see root_candidates in data/config/storage.md")
     sets = {name: list(dict.fromkeys(fm[key].split("/")[0] for key in keys if fm.get(key))) for name, keys in SETS.items()}
     target = Path.home() / fm.get("backup_dir", "Backups/ai-teaching-assistant")
-    keep = {"all_days": int(fm.get("backup_keep_all_days", 7)), "days": int(fm.get("backup_keep_days", 60))}
+    keep = {"all_days": int(fm.get("backup_keep_all_days", 7)), "days": int(fm.get("backup_keep_days", 60)),
+            "minutes": int(fm.get("backup_keep_minutes", 60))}
     return root, sets, target, keep
 
 
@@ -114,19 +116,22 @@ def last_fingerprint(target, name="lessons"):
 
 
 def to_remove(paths, now, keep):
-    """Copies to delete: every copy of the last keep['all_days'] days stays, then the newest copy of each
-    day up to keep['days'] days back; the newest copy always stays. Names without a time are left alone."""
+    """Copies to delete: of the last keep['all_days'] days the newest copy of each keep['minutes'] minutes of the clock
+    stays, then the newest copy of each day up to keep['days'] days back; the newest copy always stays. Names without
+    a time are left alone."""
     dated = sorted((copy_time(p), p) for p in paths if copy_time(p))
     if not dated:
         return []
-    newest_of_day = {}
+    newest_of_day, newest_of_span = {}, {}
+    span = {p: (t.date(), (t.hour * 60 + t.minute) // keep["minutes"]) for t, p in dated}
     for t, p in dated:
-        newest_of_day[t.date()] = p
+        newest_of_day[t.date()] = newest_of_span[span[p]] = p
     newest = dated[-1][1]
     out = []
     for t, p in dated:
         age = (now.date() - t.date()).days
-        if p == newest or age < keep["all_days"] or (age < keep["days"] and newest_of_day[t.date()] == p):
+        if p == newest or (age < keep["all_days"] and newest_of_span[span[p]] == p) \
+                or (age < keep["days"] and newest_of_day[t.date()] == p):
             continue
         out.append(p)
     return out

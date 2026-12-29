@@ -33,6 +33,8 @@ Usage:
   python3 scripts/gforms.py status [--semester S]  # every test of the semester (lesson folders, family tests and the
       registry): form, registry row, standard names, description, settings, field and question ids, filed on Drive,
       answer key file, the documents for the teacher; what to run for each problem. No Google sign-in needed.
+      Not a problem: a question deleted from the form that the teacher excluded from grading, the description of a
+      closed form, a lesson or unit test that never got a form when all its lessons have passed.
   python3 scripts/gforms.py responses <test.json> # responses -> responses.json next to test.json (iCloud only);
                                                   # registry state -> collected (a graded test stays graded unless new responses came); grading: scripts/test_grading.py
   python3 scripts/gforms.py close <test.json>     # the test no longer accepts responses: students see Google's "closed" page
@@ -111,6 +113,7 @@ REGISTRY = L.TESTS   # data/tests, or data/tracks/<track>/tests with ATA_TRACK
 FORM_FILE = "form.json"
 FIGURE_SPACE = "\u2007"   # leading spaces of code lines in a question: kept by Forms and wide enough to show
 RESPONSES_FILE = "responses.json"
+GRADING_FILE = "grading.json"   # written by test_grading.py
 STUB_GLOB = "*.gform"     # Google Drive for Desktop file of a form: JSON with doc_id
 DRIVE_WAIT = 180          # seconds to wait for Drive for Desktop to show a new form
 DRIVE_POLL = 5
@@ -427,6 +430,14 @@ def question_ids(test, form):
         if qid and item_text(item) in by_text:
             out[qid] = by_text[item_text(item)]
     return out
+
+
+def missing_questions(test_path, test, ids):
+    """Numbers of the test questions that the form does not have (ids: form question id -> number), without those the
+    teacher excluded from grading (grading.json, test_grading.py exclude): a faulty question may be deleted from the form."""
+    path = Path(test_path).parent / GRADING_FILE
+    excluded = json.loads(path.read_text(encoding="utf-8")).get("excluded", []) if path.exists() else []
+    return sorted({q["n"] for q in Q.questions(test)} - set(ids.values()) - set(excluded))
 
 
 def publish(form_id, accepting):
@@ -847,8 +858,9 @@ def repair(test_path):
     problems = []
     if not new["fields"] and not test.get("student"):
         problems.append("no class or name field found in the first section")
-    if len(new["questions"]) != len(Q.questions(test)):
-        problems.append(f"{len(new['questions'])} of {len(Q.questions(test))} questions matched: the form differs from test.json")
+    missing = missing_questions(test_path, test, new["questions"])
+    if missing:
+        problems.append(f"question(s) {', '.join(map(str, missing))} not found: the form differs from test.json")
     return changed, problems
 
 
@@ -870,13 +882,29 @@ def all_tests(sem=None):
     return sorted(found)
 
 
+def lesson_days(test_path, b):
+    """Dates and day folders of the lesson of a lesson or unit test (its folder: lesson-NN/<test>)."""
+    lesson = int(Path(test_path).parent.parent.name.rsplit("-", 1)[-1])
+    return lesson, P.paths(str(b["grade"]), lesson, b["semester"])["days"]
+
+
+def lessons_passed(test_path):
+    """True for a lesson or unit test whose lessons have all passed. A test.json still being written: False."""
+    try:
+        _, b = Q.load_loose(test_path)
+        days = lesson_days(test_path, b)[1] if b["kind"] in TL.KINDS and not L.TRACK else []
+    except (SystemExit, KeyError, ValueError):
+        return False
+    return bool(days) and all(e["date"] < date.today().isoformat() for e in days)
+
+
 def test_status(test_path, root=None):
     """Problems of one test, each with the command that fixes it ([] when all is well); no Google sign-in."""
     folder = Path(test_path).parent
     quoted = f'"{test_path}"'
     run = f"python3 scripts/gforms.py {{}} {quoted}"
     if not (folder / FORM_FILE).exists():
-        return ["no form: " + run.format("create")]
+        return [] if lessons_passed(test_path) else ["no form: " + run.format("create")]
     info = read_info(test_path)
     test, b = Q.load_loose(test_path)
     out = []
@@ -887,11 +915,11 @@ def test_status(test_path, root=None):
     title, file_name = form_names(test, b)
     if (info.get("title"), info.get("file_name")) != (title, file_name):
         out.append("names not standard: " + run.format("rename") + " --yes")
-    if info.get("description") != form_description(test, b, info_roles(info)):
+    if not info.get("closed") and info.get("description") != form_description(test, b, info_roles(info)):
         out.append("description not standard or not known: " + run.format("describe") + " --yes")
     if (info.get("settings") or {}).get("state") != "applied":
         out.append(f"settings {(info.get('settings') or {}).get('state', 'unknown')}: " + run.format("settings"))
-    if (not info.get("fields") and not test.get("student")) or len(info.get("questions") or {}) != len(Q.questions(test)):
+    if (not info.get("fields") and not test.get("student")) or missing_questions(test_path, test, info.get("questions") or {}):
         out.append("field or question ids missing in form.json: " + run.format("repair"))
     target = form_dir(b, root)
     if target is not None and not find_stub(info["formId"], [target]):
@@ -904,8 +932,8 @@ def test_status(test_path, root=None):
         if st != "current":
             out.append(f"note {st}: python3 scripts/test_links.py test {quoted}" + (" --replace" if st == "outdated" else ""))
     elif b["kind"] in TL.KINDS and not L.TRACK:
-        lesson = int(folder.parent.name.rsplit("-", 1)[-1])
-        for e in P.paths(str(b["grade"]), lesson, b["semester"])["days"]:
+        lesson, days = lesson_days(test_path, b)
+        for e in days:
             if e["date"] < date.today().isoformat():
                 continue   # a past lesson: its day folder is history
             st = TL.state(e)
@@ -969,10 +997,12 @@ def set_accepting(test_path, accepting):
     return changed, sum((r.get("responseId"), r.get("lastSubmittedTime")) not in known for r in fetch_responses(form_id))
 
 
-def closed_note(test_path):
-    """' (closed 2026-12-18)' for a test closed by `close`, else ''."""
+def state_note(test_path):
+    """' (closed 2026-12-18)' for a test closed by `close`, a note for one that never got a form in time, else ''."""
     path = Path(test_path).parent / FORM_FILE
-    day = json.loads(path.read_text(encoding="utf-8")).get("closed") if path.exists() else None
+    if not path.exists():
+        return " (no form, its lessons have passed)" if lessons_passed(test_path) else ""
+    day = json.loads(path.read_text(encoding="utf-8")).get("closed")
     return f" (closed {day})" if day else ""
 
 
@@ -1082,7 +1112,7 @@ def main():
         elif args[:1] == ["status"] and len(args) in (1, 3) and args[1:2] in ([], ["--semester"]):
             rows = status(args[2] if len(args) == 3 else None)
             for path, tid, problems in rows:
-                print(f"{tid}{closed_note(path)}: {'ok' if not problems else ''}")
+                print(f"{tid}{state_note(path)}: {'ok' if not problems else ''}")
                 for p in problems:
                     print("  " + p)
             bad = sum(bool(p) for _, _, p in rows)

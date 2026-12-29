@@ -5,6 +5,7 @@ import sys
 import tempfile
 import time
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -773,11 +774,11 @@ class Create(unittest.TestCase):
             self.assertEqual(self.live, {"isPublished": True, "isAcceptingResponses": False})   # published, but closed
             self.assertEqual(self.calls[-1], ("GET", "F1/responses"))   # read after closing: the last one is not missed
             self.assertEqual(self.info()["closed"], G.date.today().isoformat())
-            self.assertIn("closed", G.closed_note(str(self.path)))
+            self.assertIn("closed", G.state_note(str(self.path)))
             self.assertEqual(G.set_accepting(str(self.path), True), (True, 0))
         self.assertTrue(self.live["isAcceptingResponses"])
         self.assertNotIn("closed", self.info())
-        self.assertEqual(G.closed_note(str(self.path)), "")
+        self.assertEqual(G.state_note(str(self.path)), "")
 
     def test_close_counts_responses_not_downloaded(self):
         with self.closing(sent=("r1", "r2", "r3")):
@@ -803,9 +804,53 @@ class Create(unittest.TestCase):
                 G.set_accepting(str(self.path), False)
             self.assertNotIn("closed", self.info())
 
+    def on(self, day):
+        """The status as of a day (the real lesson days of grade 6, lesson 10 in the examples)."""
+        with mock.patch.object(G, "date") as d:
+            d.today.return_value = date.fromisoformat(day)
+            return G.test_status(str(self.path)), G.state_note(str(self.path))
+
     def test_status_without_a_form(self):
-        self.assertEqual(len(G.test_status(str(self.path))), 1)
-        self.assertIn("no form", G.test_status(str(self.path))[0])
+        days = sorted(e["date"] for e in G.P.paths("6", 10, SEM)["days"])
+        for day in (days[0], days[-1]):   # the last lesson day itself is not over yet
+            problems, note = self.on(day)
+            self.assertEqual((len(problems), note), (1, ""))
+            self.assertIn("no form", problems[0])
+        after = (date.fromisoformat(days[-1]) + timedelta(days=1)).isoformat()
+        self.assertEqual(self.on(after), ([], " (no form, its lessons have passed)"))
+
+    def test_status_without_a_form_of_an_unfinished_test(self):
+        self.path.write_text("{", encoding="utf-8")   # still being written
+        problems, note = self.on("2027-06-01")
+        self.assertIn("no form", problems[0])
+        self.assertEqual(note, "")
+
+    def recorded(self, **kw):
+        """form.json of a form with every question, as `create` leaves it, with changes."""
+        test = json.loads(self.path.read_text(encoding="utf-8"))
+        info = {"formId": "F1", "fields": {"class": "c1", "name": "n1"}, "questions": {f"q{n}": n for n in range(1, 11)},
+                "description": G.form_description(test, self.b), **kw}
+        (self.path.parent / G.FORM_FILE).write_text(json.dumps(info), encoding="utf-8")
+
+    def test_question_excluded_by_the_teacher_may_be_deleted(self):
+        self.recorded(questions={f"q{n}": n for n in range(1, 11) if n not in (3, 7)})
+        self.assertIn("repair", " ".join(G.test_status(str(self.path))))
+        grading = self.path.parent / G.GRADING_FILE
+        grading.write_text(json.dumps({"excluded": [3]}), encoding="utf-8")
+        self.assertIn("repair", " ".join(G.test_status(str(self.path))))   # 7 is still missing
+        live = self.live_form()
+        live["items"] = [i for i in live["items"] if i["title"] not in ("Question 3", "Question 7")]
+        with mock.patch.object(G, "api", return_value=live):
+            self.assertEqual(G.repair(str(self.path))[1], ["question(s) 7 not found: the form differs from test.json"])
+            grading.write_text(json.dumps({"excluded": [3, 7]}), encoding="utf-8")
+            self.assertEqual(G.repair(str(self.path))[1], [])
+        self.assertNotIn("repair", " ".join(G.test_status(str(self.path))))
+
+    def test_description_of_a_closed_form_is_history(self):
+        self.recorded(description="old")
+        self.assertIn("describe", " ".join(G.test_status(str(self.path))))
+        self.recorded(description="old", closed="2026-12-19")
+        self.assertNotIn("describe", " ".join(G.test_status(str(self.path))))
 
 
 class ResponsesState(unittest.TestCase):

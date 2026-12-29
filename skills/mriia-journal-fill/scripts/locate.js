@@ -1,7 +1,8 @@
 // Find one planned cell of a Mriia journal page before a click, or check the open score window after it.
 // Read only: no requests, no clicks, no key presses. Set T and run in the journal tab.
 //   T.mode "cell"  - grades page: the score cell of T.student in score column T.group (lesson T.lesson) must be empty;
-//                    attendance page: the cell of T.student at lesson T.lesson must have no absence.
+//                    attendance page: the cell of T.student at lesson T.lesson must have no absence. Empty both in the
+//                    page data and on the page: a mark put after the page was loaded is only seen in the cell.
 //   T.mode "modal" - grades page, after the click: the open score window must be of T.student, T.lesson, T.group,
 //                    its score field empty (or equal to T.value after typing); returns the field and the close button.
 //                    T.window - accepted window types: ScoreRegular12 for the current grade (default), ScoreCalculated12
@@ -39,6 +40,7 @@ else if (T.mode === "cell" && T.page === "grades") {
       await new Promise((r) => setTimeout(r, 400));
       const p = center(td);
       if (!hits(td)) problems.push("the cell is covered by something");
+      if (td.innerText.trim()) problems.push("the cell shows a mark on the page");
       out = { ...out, ...p, name: row.PupilFullName, date: String(cell.LessonDate).slice(0, 10), type: cell.ScoreTypeName };
     }
   }

@@ -323,6 +323,7 @@ class StorageBackups(unittest.TestCase):
     def test_days_must_be_numbers(self):
         self.assertTrue(self.check("backup_keep_days: 60", "backup_keep_days: many"))
         self.assertTrue(self.check("backup_keep_all_days: 7", "backup_keep_all_days: 0"))
+        self.assertTrue(self.check("backup_keep_minutes: 60", "backup_keep_minutes: 0"))
 
     def test_all_days_within_days(self):
         self.assertTrue(self.check("backup_keep_days: 60", "backup_keep_days: 3"))

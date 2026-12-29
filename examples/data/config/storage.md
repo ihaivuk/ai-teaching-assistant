@@ -38,7 +38,8 @@ annual_grades_file: "annual-grades_{school_year}.md"   # річні оцінки
 student_cards_dir: "grades/cards/{school_year}"   # картки учнів з річними оцінками, .docx (student_card.py)
 student_card_file: "Картка_{class}_{name}.docx"   # картка учня в student_cards_dir; {name} — ПІБ через «_»; перезаписується
 class_supervisors_file: "class-supervisors_{school_year}.md"   # класні керівники на навчальний рік (class_supervisors.py)
-backup_keep_all_days: 7             # резервні копії кожного з двох видів: усі копії за стільки останніх днів
+backup_keep_all_days: 7             # резервні копії кожного з двох видів: копії за стільки останніх днів
+backup_keep_minutes: 60             # але з копій, зроблених за одні стільки хвилин (60 — за годину), лише найновіша
 backup_keep_days: 60                # і ще по одній (найновішій) на день за стільки днів; старіші видаляються, найновіша копія лишається завжди
 print_per_computer: "кабінет"      # колонка «Друк»: по копії на комп'ютер кабінету (classroom.md computers), один раз на урок паралелі
 print_per_student: "учень"         # колонка «Друк»: по копії на кожного учня класів уроку (teacher.yaml students)

@@ -470,9 +470,9 @@ def check_storage(path=None):
         err(path, "topic_max must be a number")
     if "backup_keep" in fm:
         err(path, "backup_keep is replaced by backup_keep_all_days and backup_keep_days (days, not copies)")
-    for key in ("backup_keep_all_days", "backup_keep_days"):
+    for key in ("backup_keep_all_days", "backup_keep_days", "backup_keep_minutes"):
         if key in fm and not (str(fm[key]).isdigit() and int(fm[key]) > 0):
-            err(path, f"{key} must be a positive number of days (got '{fm[key]}')")
+            err(path, f"{key} must be a positive number of {key.rpartition('_')[2]} (got '{fm[key]}')")
     if str(fm.get("backup_keep_all_days", "7")).isdigit() and str(fm.get("backup_keep_days", "60")).isdigit() \
             and int(fm.get("backup_keep_days", 60)) < int(fm.get("backup_keep_all_days", 7)):
         err(path, "backup_keep_days must not be less than backup_keep_all_days")
