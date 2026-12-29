@@ -36,7 +36,7 @@ from datetime import datetime
 from pathlib import Path
 
 import lessons as L
-import profiles as P
+from lib import storage as ST
 
 STAMP = "%Y-%m-%d_%H%M%S"
 PART = ".part"   # a copy being written: .<set>_<stamp>.zip.part
@@ -44,34 +44,17 @@ PART = ".part"   # a copy being written: .<set>_<stamp>.zip.part
 SETS = {"records": ("logs_dir", "individual_tests_dir", "family_tests_dir", "students_dir", "grades_dir", "staff_dir",
                     "mriia_check_dir", "mriia_backup_dir", "journal_backup_dir"),
         "lessons": ("base_dir",)}
-DATALESS = 0x40000000   # SF_DATALESS (macOS): the file's data is only in iCloud, reading it downloads it
 
 
 def settings():
     """(root folder, {set: [top folders]}, folder of the copies, what to keep)."""
-    fm, _ = P.storage()
-    root = P.find_root(fm)
-    if root is None:
-        sys.exit("Root folder not found: see root_candidates in data/config/storage.md")
+    fm, _ = ST.storage()
+    root = ST.root_or_exit(fm)
     sets = {name: list(dict.fromkeys(fm[key].split("/")[0] for key in keys if fm.get(key))) for name, keys in SETS.items()}
     target = Path.home() / fm.get("backup_dir", "Backups/ai-teaching-assistant")
     keep = {"all_days": int(fm.get("backup_keep_all_days", 7)), "days": int(fm.get("backup_keep_days", 60)),
             "minutes": int(fm.get("backup_keep_minutes", 60))}
     return root, sets, target, keep
-
-
-def is_placeholder(p):
-    """Only in iCloud, not on this Mac: an old-style '.<name>.icloud' stub or a dataless file (macOS 14+)."""
-    if p.name.startswith(".") and p.name.endswith(".icloud"):
-        return True
-    return is_dataless(p)
-
-
-def is_dataless(p):
-    try:
-        return bool(getattr(os.stat(p, follow_symlinks=False), "st_flags", 0) & DATALESS)
-    except OSError:
-        return False
 
 
 def files(root, folders):
@@ -159,7 +142,7 @@ def after_work(only=None):
 def backup_set(name, root, folders, target, keep, now, force=False):
     """Path of the new copy of a set, or None when nothing changed."""
     all_items = list(files(root, folders))
-    items = [(a, p) for a, p in all_items if not is_placeholder(p)]
+    items = [(a, p) for a, p in all_items if not ST.is_placeholder(p)]
     missing = len(all_items) - len(items)
     if missing:
         print(f"WARNING {missing} file(s) are only in iCloud, not on this Mac: not copied. "

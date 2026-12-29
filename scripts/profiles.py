@@ -16,18 +16,17 @@ Set ATA_LIB to override the root folder.
 No language-specific literals: vocabulary comes from the front matter of the data
 files, tables are read by column position. See docs/FORMAT.md.
 """
-import glob
 import json
-import os
 import re
 import sys
 import unicodedata
 from pathlib import Path
 
 import lessons as L
+from lib import markdown as MD
+from lib import storage as ST
 
 DATA = L.DATA
-STORAGE = DATA / "config/storage.md"
 MENUS = DATA / "config/menus.md"
 HEADERS = L.COMMON_PROFILES / "headers.md"
 LAYER_FIELDS = ("source_priority", "topic_from", "artifacts")
@@ -36,58 +35,6 @@ TEST_PREFIX = "test_"   # test parameters: every front matter field with this pr
 
 def read(path):
     return path.read_text(encoding="utf-8")
-
-
-def table(text):
-    """Header cells and data rows of the first markdown table."""
-    lines = [ln for ln in text.splitlines() if ln.startswith("|") and not re.match(r"^\|\s*:?-", ln)]
-    cells = [[c.strip() for c in ln.strip().strip("|").split("|")] for ln in lines]
-    return (cells[0], cells[1:]) if cells else ([], [])
-
-
-def sections(text):
-    """List items grouped under '## heading'."""
-    out, current = {}, None
-    body = re.sub(r"^---\n.*?\n---\n", "", text, flags=re.S)
-    for line in body.splitlines():
-        m = re.match(r"^##\s+(.+?)\s*$", line)
-        if m:
-            current = m[1]
-            out.setdefault(current, [])
-            continue
-        m = re.match(r"^\s*[-*]\s+(.+)$", line)
-        if m and current:
-            out[current].append(m[1])
-    return out
-
-
-def storage():
-    """Storage front matter and artifacts: name -> title, file, place, print rule ('' - not printed)."""
-    text = read(STORAGE)
-    _, rows = table(text)
-    return L.frontmatter(text), {r[0]: {"title": r[1], "file": r[2], "place": r[3], "print": r[4] if len(r) > 4 else ""} for r in rows}
-
-
-REPO_PREFIX = "@repo/"   # root candidate inside the code repository (examples), not under the home folder
-
-
-def candidate_path(pattern):
-    """A root candidate as a path: relative to the repository with REPO_PREFIX, else to the home folder."""
-    if pattern.startswith(REPO_PREFIX):
-        return L.REPO / pattern[len(REPO_PREFIX):]
-    return Path.home() / pattern
-
-
-def find_root(fm=None):
-    """Root folder holding the materials, or None."""
-    fm = fm or storage()[0]
-    if os.environ.get("ATA_LIB"):
-        return Path(os.environ["ATA_LIB"])
-    for pattern in fm["root_candidates"]:
-        for hit in sorted(glob.glob(str(candidate_path(pattern)))):
-            if (Path(hit) / fm["root_marker"]).is_dir():
-                return Path(hit)
-    return None
 
 
 def locate(who, sem=None):
@@ -115,7 +62,7 @@ def resolve_headers(grade, band, artifacts):
     """Header fields per artifact: the most specific row wins (artifact first, then scope)."""
     text = read(HEADERS)
     every = L.frontmatter(text)["all_marker"]
-    columns, rows = table(text)
+    columns, rows = MD.table(text)
     out = {}
     for artifact in (a for a in artifacts if a not in NO_HEADERS):
         best, best_score = None, -1
@@ -138,7 +85,7 @@ def resolve_classroom():
     """Classroom settings with only the rows that apply to the operating systems in use."""
     text = read(L.CLASSROOM)
     fm = L.frontmatter(text)
-    columns, rows = table(text)
+    columns, rows = MD.table(text)
     active = set(fm.get("os", []))
 
     def applies(cell):
@@ -148,14 +95,14 @@ def resolve_classroom():
     programs = [dict(zip(columns, r)) for r in rows if applies(r[2])]
     return {"os": fm.get("os", []), "primary_os": fm.get("primary_os"), "ui_language": fm.get("ui_language"),
             "computers": fm.get("computers"), "internet": fm.get("internet"),
-            "programs": programs, "notes": sections(text)}
+            "programs": programs, "notes": MD.sections(text)}
 
 
 def menus(program=None):
     """Rows of config/menus.md for the operating systems in use (optionally of one program); 'verified' is the date or ''."""
     if not MENUS.exists():
         return []
-    columns, rows = table(read(MENUS))
+    columns, rows = MD.table(read(MENUS))
     fm = L.frontmatter(read(L.CLASSROOM))
     active = set(fm.get("os", []))
     out = []
@@ -175,12 +122,12 @@ def resolve(who):
     band = next((p.stem for p in layers if p.stem.startswith("band-")), None)
     fields = L.profile_fields(grade)
     general = L.frontmatter(read(L.COMMON_PROFILES / "common.md")).get("general_section")
-    _, artifacts = storage()
+    _, artifacts = ST.storage()
     by_title = {v["title"]: k for k, v in artifacts.items()}
     by_title[general] = "general"
     rules = {}
     for layer in layers:
-        for title, items in sections(read(layer)).items():
+        for title, items in MD.sections(read(layer)).items():
             key = by_title.get(title, title)
             rules.setdefault(key, []).extend({"layer": layer.stem, "text": t} for t in items)
     return {"grade": grade, "classes": pfm["classes"], "band": band, "layers": [p.stem for p in layers],
@@ -223,10 +170,8 @@ class Layout:
 
     def __init__(self, sem):
         self.sem = sem
-        self.fm, self.artifacts = storage()
-        self.root = find_root(self.fm)
-        if self.root is None:
-            sys.exit("Root folder not found: see root_candidates in data/config/storage.md")
+        self.fm, self.artifacts = ST.storage()
+        self.root = ST.root_or_exit(self.fm)
         self.groups = occurrences(sem)
 
     @staticmethod
@@ -341,10 +286,7 @@ def main():
         for r in rows:
             print(f"{r['program']} [{r['os']}] {r['action']}: {r['steps']}  ({r['verified'] or 'NOT VERIFIED'})")
     elif args == ["root"]:
-        root = find_root()
-        if root is None:
-            sys.exit("Root folder not found: see root_candidates in data/config/storage.md")
-        print(root)
+        print(ST.root_or_exit())
     elif len(args) == 3 and args[0] == "paths" and args[2].isdigit():
         p = paths(args[1], int(args[2]), sem)
         if as_json:

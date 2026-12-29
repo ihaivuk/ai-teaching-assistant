@@ -67,8 +67,9 @@ from datetime import date
 from pathlib import Path
 
 import lessons as L
-import pack_check as PC
 import profiles as P
+from lib import storage as ST
+from lib import texts as TX
 
 LEVELS = ("easy", "medium", "hard")
 LESSON, UNIT, FAMILY, INDIVIDUAL = "lesson", "unit", "family", "individual"
@@ -222,7 +223,7 @@ def test_folder(sem, pfm, last_lesson, test_name, individual_id=None, student=No
     """Folder of a test: in the folder of the lesson it belongs to (storage.md tests_dir); with individual_id (the id
     of an individual test) apart from the lessons (storage.md individual_tests_dir); the student it is made for ends its name."""
     layout = P.Layout(sem)
-    fm, _ = P.storage()
+    fm, _ = ST.storage()
     grade = f"{int(pfm['grade']):02d}"
     separate = layout.separate_dir(pfm, last_lesson)  # a parallel kept apart: the test goes into its lesson folder
     if separate:
@@ -259,7 +260,7 @@ def family_brief(who, target=None, sem=None):
     lo = max(floor_all, target - target * tol // 100)
     hi = max(floor_all, target + -(-target * tol // 100))
     layout = P.Layout(sem)
-    fm, _ = P.storage()
+    fm, _ = ST.storage()
     if not fm.get("family_tests_dir"):
         sys.exit("No family_tests_dir in data/config/storage.md")
     # apart from the lesson folders: family_tests_dir of storage.md (family-tests/<semester>/grade-NN/)
@@ -504,13 +505,13 @@ def check(test, b, settings):
     student_text = " ".join([test.get("title", "")] + [s.get("title", "") for s in test.get("sections", [])]
                           + [str(t) for s in test.get("sections", []) for t in s.get("topics") or []]
                           + [str(q.get("text", "")) for q in qs] + [str(o) for q in qs for o in q.get("options") or []])
-    if PC.SECTION_SIGN in student_text:
+    if TX.SECTION_SIGN in student_text:
         errors.append("textbook references (paragraph sign) in the test")
-    found = PC.class_and_date_mentions(student_text)
+    found = TX.class_and_date_mentions(student_text)
     if found:
         errors.append("class names or dates in the test: " + ", ".join(found))
     classroom_fm = L.frontmatter(L.CLASSROOM.read_text(encoding="utf-8"))
-    programs = PC.program_problems(student_text, classroom_fm, settings)
+    programs = TX.program_problems(student_text, classroom_fm, settings)
     if programs:
         errors.append("programs not in the classroom: " + ", ".join(programs))
     # every kind: each question stands on its own and the order is shuffled (test-kinds.md reference_phrases)
@@ -843,7 +844,7 @@ def main():
             sys.exit("Fix the test first (quiz.py check)")
         if errors:   # the form was made from this test already: the key must match it
             print(f"Warning: {len(errors)} check error(s) (quiz.py check), the key follows the form made earlier")
-        out = b["files"]["key"] if "files" in b else Path(args[1]).parent / P.storage()[0].get("test_key_file", "key.docx")
+        out = b["files"]["key"] if "files" in b else Path(args[1]).parent / ST.storage()[0].get("test_key_file", "key.docx")
         print("Wrote", build_key(test, b, Path(out)))
     else:
         sys.exit(__doc__)

@@ -27,6 +27,7 @@ from xml.sax.saxutils import escape
 
 import lessons as L
 import profiles as P
+from lib import storage as ST
 
 MRIIA = L.DATA / "config/mriia.md"
 SHEET = "xl/worksheets/sheet1.xml"
@@ -130,8 +131,8 @@ def export(who, sem=None, write=True):
             problems.append(f"lesson {r['n']}: topic longer than {cfg['topic_max']} characters")
     if len(rows) > cfg["rows"]:
         problems.append(f"{len(rows)} rows, the template has {cfg['rows']}")
-    fm, _ = P.storage()
-    root = P.find_root(fm)
+    fm, _ = ST.storage()
+    root = ST.find_root(fm)
     notes = []   # what a dry run could not check; a real run stops on it
     folder = fm["track_plan_dir"].format(semester=sem, track=L.TRACK) if L.TRACK else fm["plan_dir"].format(semester=sem)
     name = fm["plan_file"].format(grade=f"{int(pfm['grade']):02d}", semester=sem)

@@ -15,6 +15,7 @@ import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
 import gforms as G  # noqa: E402
 import quiz as Q  # noqa: E402
 from test_quiz import make_family, make_semester  # noqa: E402
+from lib import storage as ST  # noqa: E402
 
 SEM = "2026-27-s1"
 NAMES = {"form_title": "{kind}, {grade}: {title}", "file_name": "{grade}. L{lesson:02d}. {kind}. {title}"}
@@ -281,7 +282,7 @@ class Token(unittest.TestCase):
                       f'"$(python3 scripts/profiles.py root)/lessons/{SEM}/base/grade-05/lesson-10/test-unit-2/test.json"', msg)
 
     def test_mac_command_keeps_flags_and_outside_paths(self):
-        with mock.patch.object(G.P, "find_root", return_value=None):
+        with mock.patch.object(ST, "find_root", return_value=None):
             self.assertEqual(G.mac_command(["create", "/x/test.json", "--replace"]),
                              f'cd {G.MAC_REPO} && python3 scripts/gforms.py create "/x/test.json" --replace')
 

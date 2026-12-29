@@ -35,12 +35,12 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from xml.sax.saxutils import escape
 
-import drive_sync as D
 import lessons as L
-import profiles as P
 import students as S
+from lib import drive as DR
+from lib import pdf as PDF
+from lib import storage as ST
 
 CONFIG = L.DATA / "config/evacuation-lists.md"
 DEFAULTS = {"evacuation_dir": "students/evacuation/{semester}", "evacuation_file": "evacuation_{class}.pdf",
@@ -50,18 +50,12 @@ REQUIRED = ("title", "subtitle", "instruction", "own_heading", "other_note", "co
 LAYOUT = 3          # raise when the page layout in this script changes: every file becomes outdated
 MARK = "ata-evacuation-"
 PAGE_MM = (210, 297)
-PT_MM = 25.4 / 72
-SOFFICE_MAC = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
 # font sizes, pt
 TITLE_PT, SUB_PT, NOTE_PT, HEAD_PT, NAME_PT, NUM_PT, FOOT_PT, MADE_PT = 15, 10, 8, 11, 11, 10, 11, 7.5
 HEADER_ROW_MM, SIGN_ROW_MM, NOTE_ROW_MM = 5.5, 9, 4.5
 TRY_TALLER = 1.05  # rows a bit taller than the estimate first; lower (then fewer empty ones) while the page overflows
 STEP_MM = 0.2
-BOLD, ITALIC, BG = ' fo:font-weight="bold"', ' fo:font-style="italic"', ' fo:background-color="{}"'
-
-
-def tool(name, mac=None):
-    return shutil.which(name) or next((p for p in (mac, f"/opt/homebrew/bin/{name}") if p and Path(p).exists()), None)
+BG = ' fo:background-color="{}"'
 
 
 def config():
@@ -82,7 +76,7 @@ def config():
 
 
 def places(sem, root):
-    fm = P.storage()[0]
+    fm = ST.storage()[0]
     cfg = {k: fm.get(k) or v for k, v in DEFAULTS.items()}
     folder = root / cfg["evacuation_dir"].format(semester=sem)
     pattern = re.compile("^" + re.escape(cfg["evacuation_file"]).replace(re.escape("{class}"), "(.+)") + "$")
@@ -96,24 +90,8 @@ def fingerprint(cls, info, cfg, teacher, subject):
     return hashlib.sha256(json.dumps(src, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 
-def pdf_info(path):
-    """{"pages": n, "keywords": text} of a PDF (pdfinfo)."""
-    pdfinfo = tool("pdfinfo")
-    if not pdfinfo:
-        sys.exit("pdfinfo is needed (brew install poppler)")
-    r = subprocess.run([pdfinfo, str(path)], capture_output=True, text=True)
-    out = {"pages": 0, "keywords": ""}
-    for line in r.stdout.splitlines():
-        key, _, value = line.partition(":")
-        if key == "Pages":
-            out["pages"] = int(value.strip() or 0)
-        elif key == "Keywords":
-            out["keywords"] = value.strip()
-    return out
-
-
 def made_from(path):
-    m = re.search(re.escape(MARK) + r"([0-9a-f]{16})", pdf_info(path)["keywords"])
+    m = re.search(re.escape(MARK) + r"([0-9a-f]{16})", PDF.info(path)["keywords"])
     return m[1] if m else None
 
 
@@ -124,21 +102,21 @@ def all_state(path, class_paths):
         return "incomplete"
     if not path.exists():
         return "missing"
-    if path.stat().st_mtime < max(f.stat().st_mtime for f in files) or pdf_info(path)["pages"] != len(files):
+    if path.stat().st_mtime < max(f.stat().st_mtime for f in files) or PDF.info(path)["pages"] != len(files):
         return "outdated"
     return "current"
 
 
 def build_all(sv):
     """Join the class files into the file of all classes (pdfunite); its path."""
-    pdfunite = tool("pdfunite")
+    pdfunite = PDF.tool("pdfunite")
     if not pdfunite:
         sys.exit("pdfunite is needed (brew install poppler)")
     out = Path(sv["all"]["path"])
     with tempfile.TemporaryDirectory() as tmp:
         joined = Path(tmp) / "all.pdf"
         r = subprocess.run([pdfunite, *[c["path"] for c in sv["classes"]], str(joined)], capture_output=True, text=True)
-        if r.returncode != 0 or pdf_info(joined)["pages"] != len(sv["classes"]):
+        if r.returncode != 0 or PDF.info(joined)["pages"] != len(sv["classes"]):
             sys.exit("pdfunite failed: " + r.stderr.strip())
         shutil.copy(joined, out)
     return out
@@ -173,11 +151,11 @@ def survey(sem=None, root=None):
 
 def drive_plan(sv, drive=None):
     """(Drive copies folder or None, states of the files of the lists folder against their Drive copies)."""
-    fm, _ = D.settings()
-    drive = drive or D.find_drive(fm)
+    fm, _ = DR.settings()
+    drive = drive or DR.find_drive(fm)
     if drive is None:
         return None, []
-    return drive, D.plan_evacuation(sv["semester"], sv["root"], drive, fm.get("skip", [])) or []
+    return drive, DR.plan_evacuation(sv["semester"], sv["root"], drive, fm.get("skip", [])) or []
 
 
 def drive_report(drive, items, dry_run=False):
@@ -186,12 +164,12 @@ def drive_report(drive, items, dry_run=False):
         print("Google Drive folder not found (data/config/drive-copy.md): not copied; drive_sync.py copies them later")
         return
     if not dry_run:
-        D.apply(items)
-        fm, readme = D.settings()
-        D.write_readme(drive, fm, readme)
-    print(f"Google Drive: {D.summary(items) or 'nothing to copy'}{' (dry run)' if dry_run else ''}  {drive}")
+        DR.apply(items)
+        fm, readme = DR.settings()
+        DR.write_readme(drive, fm, readme)
+    print(f"Google Drive: {DR.summary(items) or 'nothing to copy'}{' (dry run)' if dry_run else ''}  {drive}")
     for i in items:
-        if i["state"] in D.REPORT:
+        if i["state"] in DR.REPORT:
             print(f"  {i['state']}: {i['dst'].relative_to(drive)}")
 
 
@@ -202,11 +180,11 @@ def fill(template, **values):
 
 def lines_of(text, pt, width_mm):
     """A rough count of lines a text takes (average letter width - half the font size)."""
-    return max(1, math.ceil(len(text) * pt * 0.5 * PT_MM / width_mm))
+    return max(1, math.ceil(len(text) * pt * 0.5 * PDF.PT_MM / width_mm))
 
 
 def line_mm(pt):
-    return pt * PT_MM * 1.2
+    return pt * PDF.PT_MM * 1.2
 
 
 def clamp_row(cfg, h):
@@ -237,33 +215,25 @@ def layout(cls, info, cfg, subject, today):
     return h, max(n, cfg["blank_rows_min"], int((free - n * h) // h))
 
 
-def x(s):
-    return escape(str(s), {'"': "&quot;"})
-
-
-def para(style, text):
-    return f'<text:p text:style-name="{style}">{x(text)}</text:p>'
-
-
 def table(name, cfg, rows):
     """A table of the four columns: a header row, then rows of (number, name, row style); the name may be empty.
     A row with the number None is a note across the table (its text in the name), in small print."""
     out = [f'<table:table table:name="{name}" table:style-name="T">']
     out += [f'<table:table-column table:style-name="C{i}"/>' for i in range(4)]
     out.append('<table:table-header-rows><table:table-row table:style-name="RH">')
-    out += [f'<table:table-cell table:style-name="CH" office:value-type="string">{para("PH", c)}</table:table-cell>'
+    out += [f'<table:table-cell table:style-name="CH" office:value-type="string">{PDF.para("PH", c)}</table:table-cell>'
             for c in cfg["columns"]]
     out.append("</table:table-row></table:table-header-rows>")
     for num, name_, row_style in rows:
         out.append(f'<table:table-row table:style-name="{row_style}">')
         if num is None:
             out.append(f'<table:table-cell table:style-name="CB" table:number-columns-spanned="4" office:value-type="string">'
-                       f'{para("PO", name_)}</table:table-cell>')
+                       f'{PDF.para("PO", name_)}</table:table-cell>')
             out += ["<table:covered-table-cell/>"] * 3
             out.append("</table:table-row>")
             continue
-        out.append(f'<table:table-cell table:style-name="CB" office:value-type="string">{para("PN", num)}</table:table-cell>')
-        out.append(f'<table:table-cell table:style-name="CB" office:value-type="string">{para("PC", name_)}</table:table-cell>')
+        out.append(f'<table:table-cell table:style-name="CB" office:value-type="string">{PDF.para("PN", num)}</table:table-cell>')
+        out.append(f'<table:table-cell table:style-name="CB" office:value-type="string">{PDF.para("PC", name_)}</table:table-cell>')
         out += ['<table:table-cell table:style-name="CB" office:value-type="string"><text:p text:style-name="PC"/></table:table-cell>'] * 2
         out.append("</table:table-row>")
     out.append("</table:table>")
@@ -276,7 +246,7 @@ def page(cls, info, cfg, teacher, subject, today, blank, fp, row_h):
     top, side = cfg["page_margin_mm"]
     width = PAGE_MM[0] - 2 * side
     sign = cfg["sign_labels"]
-    font = x(cfg["font"])
+    font = PDF.x(cfg["font"])
     cols = "".join(f'<style:style style:name="C{i}" style:family="table-column"><style:table-column-properties '
                    f'style:column-width="{w}mm"/></style:style>' for i, w in enumerate(cfg["column_mm"]))
     sign_w = [16, 52, 13, 42, 11, width - 16 - 52 - 13 - 42 - 11]
@@ -287,7 +257,7 @@ def page(cls, info, cfg, teacher, subject, today, blank, fp, row_h):
         return (f'<style:style style:name="{name}" style:family="paragraph"><style:paragraph-properties '
                 f'fo:text-align="{align}" fo:margin-top="{before}mm" fo:margin-bottom="{after}mm"/>'
                 f'<style:text-properties style:font-name="F" fo:font-size="{pt}pt" fo:color="{color}"'
-                f'{BOLD if bold else ""}{ITALIC if italic else ""}/></style:style>')
+                f'{PDF.BOLD if bold else ""}{PDF.ITALIC if italic else ""}/></style:style>')
 
     def row(name, mm):
         return (f'<style:style style:name="{name}" style:family="table-row"><style:table-row-properties '
@@ -328,21 +298,21 @@ def page(cls, info, cfg, teacher, subject, today, blank, fp, row_h):
         f'style:width="{width}mm" table:align="left"/></style:style>',
     ])
     sign_row = "".join(
-        f'<table:table-cell table:style-name="SL" office:value-type="string">{para("PL", label + ":")}</table:table-cell>'
+        f'<table:table-cell table:style-name="SL" office:value-type="string">{PDF.para("PL", label + ":")}</table:table-cell>'
         f'<table:table-cell table:style-name="SB" office:value-type="string"><text:p text:style-name="PL"/></table:table-cell>'
         for label in sign)
     body = "".join([
-        para("PT", t["title"]), para("PS", t["subtitle"]), para("PI", t["instruction"]),
-        para("PH2", t["own_heading"]),
+        PDF.para("PT", t["title"]), PDF.para("PS", t["subtitle"]), PDF.para("PI", t["instruction"]),
+        PDF.para("PH2", t["own_heading"]),
         # one table: the subgroup, then empty rows for the other subgroup, numbered on
         table("list", cfg, [(i, n, "RO") for i, n in enumerate(info["students"], 1)]
               + [(None, t["other_note"], "RN")]
               + [(i, "", "RB") for i in range(info["count"] + 1, info["count"] + blank + 1)]),
-        f'<text:p text:style-name="PF">{x(cfg["teacher_label"])} <text:span text:style-name="B">{x(teacher)}</text:span></text:p>',
+        f'<text:p text:style-name="PF">{PDF.x(cfg["teacher_label"])} <text:span text:style-name="B">{PDF.x(teacher)}</text:span></text:p>',
         '<table:table table:name="sign" table:style-name="TS">',
         "".join(f'<table:table-column table:style-name="SC{i}"/>' for i in range(6)),
         f'<table:table-row table:style-name="RS">{sign_row}</table:table-row></table:table>',
-        para("PM", t["made_line"]),
+        PDF.para("PM", t["made_line"]),
     ])
     ns = ('xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
           'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" '
@@ -354,7 +324,7 @@ def page(cls, info, cfg, teacher, subject, today, blank, fp, row_h):
           'xmlns:dc="http://purl.org/dc/elements/1.1/"')
     return (f'<?xml version="1.0" encoding="UTF-8"?>\n<office:document {ns} office:version="1.3" '
             f'office:mimetype="application/vnd.oasis.opendocument.text">'
-            f'<office:meta><dc:title>{x(t["title"])}</dc:title><meta:keyword>{MARK}{fp}</meta:keyword></office:meta>'
+            f'<office:meta><dc:title>{PDF.x(t["title"])}</dc:title><meta:keyword>{MARK}{fp}</meta:keyword></office:meta>'
             f'<office:font-face-decls><style:font-face style:name="F" svg:font-family="{font}" '
             f'style:font-family-generic="swiss"/></office:font-face-decls>'
             f'<office:styles><style:default-style style:family="paragraph"><style:text-properties style:font-name="F" '
@@ -363,16 +333,6 @@ def page(cls, info, cfg, teacher, subject, today, blank, fp, row_h):
             f'fo:font-weight="bold"/></style:style></office:automatic-styles>'
             f'<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="PM"/>'
             f'</office:master-styles><office:body><office:text>{body}</office:text></office:body></office:document>')
-
-
-def convert(sources, tmp):
-    """PDFs of the flat ODF documents (one LibreOffice run for all)."""
-    soffice = tool("soffice", SOFFICE_MAC)
-    if not soffice:
-        sys.exit("LibreOffice (soffice) is needed")
-    subprocess.run([soffice, f"-env:UserInstallation=file://{tmp}/lo", "--headless", "--convert-to", "pdf",
-                    "--outdir", str(tmp), *map(str, sources)], capture_output=True, timeout=600)
-    return {src: src.with_suffix(".pdf") for src in sources}
 
 
 def build(sv, classes=None, force=False, today=None):
@@ -396,13 +356,13 @@ def build(sv, classes=None, force=False, today=None):
                 src.write_text(page(c["class"], data["classes"][c["class"]], cfg, sv["teacher"], sv["subject"], today,
                                     blank, c["fingerprint"], h), encoding="utf-8")
                 sources[src] = c
-            pdfs = convert(list(sources), tmp)
+            pdfs = PDF.convert(list(sources), tmp)
             again = []
             for src, c in sources.items():
                 pdf = pdfs[src]
                 if not pdf.exists():
                     sys.exit(f"LibreOffice could not make the page of {c['class']}")
-                pages = pdf_info(pdf)["pages"]
+                pages = PDF.info(pdf)["pages"]
                 h, blank = size[c["class"]]
                 if pages == 1:
                     out = Path(c["path"])

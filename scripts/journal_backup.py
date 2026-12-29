@@ -30,8 +30,8 @@ from pathlib import Path
 import backup_lessons
 import journal_fill as J
 import lessons as L
-import profiles as P
-import publish_prep
+from lib import config as LC
+from lib import storage as ST
 
 STAMP = "%Y-%m-%d_%H%M%S"
 SEMESTER = re.compile(r"\d{4}-\d{2}-s\d$")
@@ -39,10 +39,8 @@ SEMESTER = re.compile(r"\d{4}-\d{2}-s\d$")
 
 def settings():
     """(root folder, storage front matter)."""
-    fm, _ = P.storage()
-    root = P.find_root(fm)
-    if root is None:
-        sys.exit("Root folder not found: see root_candidates in data/config/storage.md")
+    fm, _ = ST.storage()
+    root = ST.root_or_exit(fm)
     return root, fm
 
 
@@ -107,7 +105,7 @@ def take(src, title=None, now=None):
     root, fm = settings()
     fmt = J.load_format()
     sem = semester_of(title or fmt["source_title"])
-    known = list(publish_prep.teacher_config()[0])
+    known = list(LC.teacher_config()[0])
     try:
         state, found = inspect(src, known, fmt)
     except Exception as e:  # noqa: BLE001 - any reader error means a broken file

@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
 import prepare_day as PD  # noqa: E402
 import publish_prep as PP  # noqa: E402
+from lib import config as LC  # noqa: E402
 from test_prepare_day import Pack  # noqa: E402
 
 A, B, V, G = "\u0410", "\u0411", "\u0412", "\u0413"  # class letters
@@ -18,7 +19,7 @@ HOMEWORK = "Write three rules. Draw a poster."
 
 class Config(unittest.TestCase):
     def test_classes_and_rules(self):
-        classes, rules = PP.teacher_config()
+        classes, rules = LC.teacher_config()
         self.assertEqual(len(classes), 14)
         self.assertEqual(classes["5-" + V]["mriia_epy_id"], "10007")
         self.assertEqual(rules["mriia_publish_confirmation"], "per_lesson")
@@ -40,7 +41,7 @@ class Entries(Pack):
 
     def setUp(self):
         super().setUp()
-        self.reviewed = PP.teacher_config()[1]["publish_requires_status"]
+        self.reviewed = LC.teacher_config()[1]["publish_requires_status"]
         self.edit_lesson("status: draft", f"status: {self.reviewed}")
         e = self.build("2026-11-05")
         self.files = e["files"]
@@ -74,7 +75,7 @@ class Entries(Pack):
         self.assertEqual(self.entry()["blockers"], ["not_reviewed"])
 
     def test_no_review_rule(self):
-        with mock.patch.object(PP, "teacher_config", return_value=(PP.teacher_config()[0], {})):
+        with mock.patch.object(LC, "teacher_config", return_value=(LC.teacher_config()[0], {})):
             self.assertIn("no_review_rule", self.entry()["blockers"])
 
     def test_stale_pack(self):
@@ -146,9 +147,9 @@ class Entries(Pack):
         self.assertEqual(self.entry()["blockers"], ["pack_incomplete", "nothing"])
 
     def test_no_journal_ids(self):
-        classes, rules = PP.teacher_config()
+        classes, rules = LC.teacher_config()
         classes["5-" + V] = {"mriia_epy_id": None}
-        with mock.patch.object(PP, "teacher_config", return_value=(classes, rules)):
+        with mock.patch.object(LC, "teacher_config", return_value=(classes, rules)):
             self.assertEqual(self.entry()["blockers"], ["no_mriia_ids"])
 
     def test_other_classes_of_the_day(self):

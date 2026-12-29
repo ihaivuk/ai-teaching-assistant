@@ -48,10 +48,13 @@ import tempfile
 from pathlib import Path
 
 import lessons as L
-import pack_check as PC
 import profiles as P
 import quiz as Q
 import short_links as SL
+from lib import drive as DR
+from lib import pdf as PDF
+from lib import storage as ST
+from lib import texts as TX
 
 CONFIG = L.DATA / "config/test-links.md"
 KINDS = (Q.LESSON, Q.UNIT)          # tests of a lesson for the whole class: the document of the day folder
@@ -105,7 +108,7 @@ def target(entry):
 
 
 def note_path(test_path):
-    fm, _ = P.storage()
+    fm, _ = ST.storage()
     if not fm.get("test_note_file"):
         sys.exit("No test_note_file in data/config/storage.md")
     return Path(test_path).parent / fm["test_note_file"]
@@ -118,7 +121,7 @@ def links(tests):
 def doc_state(path, tests):
     if not path.exists():
         return "missing"
-    text = re.sub(r"\s+", "", PC.text_of(path))
+    text = re.sub(r"\s+", "", TX.text_of(path))
     return "current" if all(u and u in text for u in links(tests)) else "outdated"
 
 
@@ -149,7 +152,7 @@ def fields(t, root, loaded=None):
     test, b = loaded or Q.load_loose(t["test_path"])
     qs = Q.questions(test)
     unit = b.get("unit") or [None, ""]
-    fm, _ = P.storage()
+    fm, _ = ST.storage()
     rel = lambda p: Path(p).relative_to(root).as_posix() if root and Path(p).is_relative_to(root) else str(p)
     sources = b.get("sources") or []
     st = student_of(test)
@@ -273,13 +276,13 @@ def write(entry, replace=False, dry=False):
         return st, "would write"
     path = target(entry)
     path.parent.mkdir(parents=True, exist_ok=True)
-    Q.build_doc(day_document(entry, tests, root=P.find_root()), path)
+    Q.build_doc(day_document(entry, tests, root=ST.find_root()), path)
     return st, "written"
 
 
 # ---------- the board file: short links in large print ----------
 def board_name():
-    fm, arts = P.storage()
+    fm, arts = ST.storage()
     return arts[BOARD]["file"] if BOARD in arts else ""
 
 
@@ -299,8 +302,7 @@ def board_fingerprint(pages, cfg):
 
 
 def board_made_from(path):
-    import evacuation_lists as EV   # imports drive_sync, which imports prepare_day, which imports this module
-    m = re.search(re.escape(BOARD_MARK) + r"([0-9a-f]{16})", EV.pdf_info(path)["keywords"])
+    m = re.search(re.escape(BOARD_MARK) + r"([0-9a-f]{16})", PDF.info(path)["keywords"])
     return m[1] if m else None
 
 
@@ -323,17 +325,16 @@ def board_state(entry, tests=None, cfg=None):
 
 def board_odf(pages, fp, cfg):
     """The flat ODF text document of the board file: a page per test, centred, the link on one line."""
-    import evacuation_lists as EV
     width = BOARD_MM[0] - 2 * BOARD_MARGIN_MM
     longest = max(len(p["link"]) for p in pages) or 1
-    link_pt = min(LINK_PT_MAX, int(width / (longest * CHAR_EM * EV.PT_MM)))
+    link_pt = min(LINK_PT_MAX, int(width / (longest * CHAR_EM * PDF.PT_MM)))
 
     def pstyle(name, pt, bold=False, color="#000000", before=0, page_break=False):
         brk = ' fo:break-before="page"' if page_break else ""
         return (f'<style:style style:name="{name}" style:family="paragraph"><style:paragraph-properties '
                 f'fo:text-align="center" fo:margin-top="{before}mm" fo:margin-bottom="0mm"{brk}/>'
                 f'<style:text-properties style:font-name="F" fo:font-size="{pt}pt" fo:color="{color}"'
-                f'{EV.BOLD if bold else ""}/></style:style>')
+                f'{PDF.BOLD if bold else ""}/></style:style>')
 
     styles = "".join([
         f'<style:page-layout style:name="PM"><style:page-layout-properties fo:page-width="{BOARD_MM[0]}mm" '
@@ -343,8 +344,8 @@ def board_odf(pages, fp, cfg):
         pstyle("PT", TITLE_PT, color="#333333", before=TOP_MM), pstyle("PB", TITLE_PT, color="#333333", before=TOP_MM, page_break=True),
         pstyle("PO", OPEN_PT, before=18), pstyle("PL", link_pt, bold=True, before=6),
         pstyle("PH", HINT_PT, color="#444444", before=16)])
-    body = "".join(EV.para("PT" if i == 0 else "PB", p["title"]) + EV.para("PO", p["open"]) + EV.para("PL", p["link"])
-                   + EV.para("PH", p["hint"]) for i, p in enumerate(pages))
+    body = "".join(PDF.para("PT" if i == 0 else "PB", p["title"]) + PDF.para("PO", p["open"]) + PDF.para("PL", p["link"])
+                   + PDF.para("PH", p["hint"]) for i, p in enumerate(pages))
     ns = ('xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
           'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" '
           'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
@@ -352,10 +353,10 @@ def board_odf(pages, fp, cfg):
           'xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" '
           'xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" '
           'xmlns:dc="http://purl.org/dc/elements/1.1/"')
-    font = EV.x(cfg.get("board_font") or "Liberation Sans")
+    font = PDF.x(cfg.get("board_font") or "Liberation Sans")
     return (f'<?xml version="1.0" encoding="UTF-8"?>\n<office:document {ns} office:version="1.3" '
             f'office:mimetype="application/vnd.oasis.opendocument.text">'
-            f'<office:meta><dc:title>{EV.x(pages[0]["title"])}</dc:title><meta:keyword>{BOARD_MARK}{fp}</meta:keyword></office:meta>'
+            f'<office:meta><dc:title>{PDF.x(pages[0]["title"])}</dc:title><meta:keyword>{BOARD_MARK}{fp}</meta:keyword></office:meta>'
             f'<office:font-face-decls><style:font-face style:name="F" svg:font-family="{font}" '
             f'style:font-family-generic="swiss"/></office:font-face-decls>'
             f'<office:styles><style:default-style style:family="paragraph"><style:text-properties style:font-name="F" '
@@ -367,17 +368,16 @@ def board_odf(pages, fp, cfg):
 
 def build_board(pages, cfg, out):
     """The board PDF by LibreOffice; replaces out only when it has a page per test. Returns None or the problem."""
-    import evacuation_lists as EV
-    if not EV.tool("soffice", EV.SOFFICE_MAC):
+    if not PDF.office():
         return "no LibreOffice (soffice)"
     fp = board_fingerprint(pages, cfg)
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "board.fodt"
         src.write_text(board_odf(pages, fp, cfg), encoding="utf-8")
-        pdf = EV.convert([src], Path(tmp))[src]
+        pdf = PDF.convert([src], Path(tmp))[src]
         if not pdf.exists():
             return "LibreOffice made no PDF"
-        pages_made = EV.pdf_info(pdf)["pages"]
+        pages_made = PDF.info(pdf)["pages"]
         if pages_made != len(pages):
             return f"{pages_made} pages instead of {len(pages)}: shorten board_title or board_hint"
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -405,7 +405,7 @@ def write_note(test_path, replace=False, dry=False):
         return st, "kept" if st == "outdated" else "-"
     if dry:
         return st, "would write"
-    Q.build_doc(note_document(test_item(test_path), root=P.find_root()), note_path(test_path))
+    Q.build_doc(note_document(test_item(test_path), root=ST.find_root()), note_path(test_path))
     return st, "written"
 
 
@@ -445,8 +445,7 @@ def drive_lines(test_path):
     t = test_item(test_path)
     if not t or L.TRACK or t["kind"] not in NOTE_KINDS:
         return []
-    import drive_sync as DS   # imports prepare_day, which imports this module
-    return DS.copy_test_docs(Q.load_loose(test_path)[1]["semester"])
+    return DR.copy_test_docs(Q.load_loose(test_path)[1]["semester"])
 
 
 def main():

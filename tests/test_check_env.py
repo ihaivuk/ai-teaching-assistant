@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
 import build_plugin  # noqa: E402
 import check_env as C  # noqa: E402
+from lib import drive as DR  # noqa: E402
 
 
 class Base(unittest.TestCase):
@@ -195,10 +196,21 @@ class Account(Base):
         self.assertEqual(self.detail("separate skills"), "also installed outside the plugin: mriia-core")
 
 
+class OutsideCopy(Base):
+    def test_no_disk_warns(self):
+        C.check_outside_copy("tmutil: No destinations configured.")
+        self.assertEqual(self.status("copy outside this Mac"), "WARN")
+        self.assertIn("encrypted", self.hint("copy outside this Mac"))
+
+    def test_disk(self):
+        C.check_outside_copy("====\nName          : Backup disk\nKind          : Local\nID            : X\n")
+        self.assertEqual(self.status("copy outside this Mac"), "OK")
+        self.assertIn("Backup disk", self.detail("copy outside this Mac"))
+
+
 class Drive(Base):
     def run_check(self, drive):
-        import drive_sync as D
-        with mock.patch.object(D, "find_drive", lambda fm: drive):
+        with mock.patch.object(DR, "find_drive", lambda fm: drive):
             C.check_drive()
 
     def test_not_found_warns(self):

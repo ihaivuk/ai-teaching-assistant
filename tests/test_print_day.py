@@ -9,7 +9,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
 import print_day as PR  # noqa: E402
+from lib import pdf as PDF  # noqa: E402
 from test_prepare_day import Pack  # noqa: E402
+from lib import config as LC  # noqa: E402
 
 A, B, V, G = "\u0410", "\u0411", "\u0412", "\u0413"
 
@@ -68,9 +70,9 @@ class Plan(Pack):
         self.build("2026-11-05")
         self.edit_lesson("revision: 1", "revision: 1\nextra_artifacts: [assessment]")
         Path(self.entry("2026-11-05")["files"]["assessment"]).write_text("x", encoding="utf-8")
-        classes, rules = PR.publish_prep.teacher_config()
+        classes, rules = LC.teacher_config()
         classes["5-" + V] = dict(classes["5-" + V], students=None)
-        with mock.patch.object(PR.publish_prep, "teacher_config", return_value=(classes, rules)):
+        with mock.patch.object(LC, "teacher_config", return_value=(classes, rules)):
             row = self.rows("2026-11-05")["assessment"]
         self.assertEqual(row[4], 0)
         self.assertIn("no students count", row[5])
@@ -89,7 +91,7 @@ class Plan(Pack):
         self.assertEqual(PR.build("2026-11-09", [("f", "practice", "t", None, 0, "x")]), [])
 
 
-@unittest.skipUnless(PR.tool("soffice", PR.SOFFICE_MAC) and PR.tool("pdfunite"), "LibreOffice and pdfunite needed")
+@unittest.skipUnless(PDF.tool("soffice", PDF.SOFFICE_MAC) and PDF.tool("pdfunite"), "LibreOffice and pdfunite needed")
 class Build(Pack):
     def test_copies_in_one_pdf(self):
         e = self.build("2026-11-04")
@@ -105,7 +107,7 @@ class Build(Pack):
         self.assertEqual(out.parent, Path(e["dir"]))
         self.assertTrue(out.exists())
         import subprocess
-        info = subprocess.run([PR.tool("pdfinfo"), str(out)], capture_output=True, text=True).stdout
+        info = subprocess.run([PDF.tool("pdfinfo"), str(out)], capture_output=True, text=True).stdout
         self.assertIn("Pages:           12", info)
 
 

@@ -34,7 +34,7 @@ import sys
 from pathlib import Path
 
 import lessons as L
-import publish_prep
+from lib import config as LC
 
 REPORTS = L.DATA / "config/reports.md"
 TOPIC_PREFIX = 40
@@ -51,7 +51,7 @@ def expect(start, end, only=()):
     problem = L.missing_schedule(L.date(start)) or L.missing_schedule(L.date(end))
     if problem:  # otherwise every lesson of that term would look extra in Mriia
         sys.exit(problem)
-    classes, _ = publish_prep.teacher_config()
+    classes, _ = LC.teacher_config()
     out = {"from": start, "to": end, "classes": []}
     terms = [s for s, a, b in L.semesters() if not (L.date(end) < a or L.date(start) > b)]
     for cls, ids in sorted(classes.items()):
@@ -89,7 +89,7 @@ def timetable_week(today=None, sem=None):
 def timetable_ids(only=(), today=None, sem=None):
     """Week and Mriia journal ids for timetable.js."""
     fm, slots, _, start, end = timetable_week(today, sem)
-    classes, _ = publish_prep.teacher_config()
+    classes, _ = LC.teacher_config()
     taught = {s["class"] for s in slots}
     ids = [[c, int(v["mriia_epy_id"])] for c, v in classes.items()
            if v.get("mriia_epy_id") and c in taught and (not only or c in only)]
@@ -119,7 +119,7 @@ def timetable(mriia, today=None, sem=None):
     """
     today = today or dt.date.today()
     fm, slots, off, start, end = timetable_week(today, sem)
-    classes, _ = publish_prep.teacher_config()
+    classes, _ = LC.teacher_config()
     n_of = {t[:5]: n for n, t in fm["_times"].items()}
     days = fm["_days"]
     groups, checked = {}, []

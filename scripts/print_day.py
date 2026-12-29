@@ -23,13 +23,9 @@ from pathlib import Path
 import lessons as L
 import prepare_day as PD
 import profiles as P
-import publish_prep
-
-SOFFICE_MAC = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
-
-
-def tool(name, mac=None):
-    return shutil.which(name) or next((p for p in (mac, f"/opt/homebrew/bin/{name}") if p and Path(p).exists()), None)
+from lib import config as LC
+from lib import pdf as PDF
+from lib import storage as ST
 
 
 def lesson_days(entry, groups):
@@ -56,9 +52,9 @@ def prints(grade):
 
 def plan(date):
     """[(day folder name, artifact, title, path or None, copies, note)] for a date."""
-    fm, artifacts = P.storage()
+    fm, artifacts = ST.storage()
     computers = int(L.frontmatter(L.CLASSROOM.read_text(encoding="utf-8")).get("computers", 0) or 0)
-    students = {c: v.get("students") for c, v in publish_prep.teacher_config()[0].items()}
+    students = {c: v.get("students") for c, v in LC.teacher_config()[0].items()}
     layout = P.Layout(L.semester_for(L.date(date)))
     out = []
     for entry in P.day(date):
@@ -117,17 +113,15 @@ def leftover(date, items):
 
 def build_one(out, todo):
     """One PDF with every document of todo repeated by its copies."""
-    soffice, pdfunite = tool("soffice", SOFFICE_MAC), tool("pdfunite")
-    if not soffice or not pdfunite:
+    pdfunite = PDF.tool("pdfunite")
+    if not PDF.office() or not pdfunite:
         sys.exit("LibreOffice (soffice) and pdfunite (brew install poppler) are needed")
     with tempfile.TemporaryDirectory() as tmp:
         pdfs = []
         for n, (folder, name, title, path, copies, note) in enumerate(todo):
             src = Path(tmp) / f"d{n}{path.suffix}"
             shutil.copy(path, src)
-            subprocess.run([soffice, f"-env:UserInstallation=file://{tmp}/lo", "--headless", "--convert-to", "pdf",
-                            "--outdir", tmp, str(src)], capture_output=True, timeout=300)
-            pdf = Path(tmp) / f"d{n}.pdf"
+            pdf = PDF.convert([src], tmp, timeout=300)[src]
             if not pdf.exists():
                 sys.exit(f"LibreOffice could not convert {path}")
             pdfs += [str(pdf)] * copies

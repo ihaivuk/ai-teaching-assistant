@@ -15,7 +15,6 @@ document. Output: JSON. Set ATA_LIB to override the root folder.
 import datetime as dt
 import json
 import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -23,9 +22,9 @@ from xml.sax.saxutils import escape
 
 import annual_grades as A
 import class_supervisors as C
-import evacuation_lists as E
 import lessons as L
-import profiles as P
+from lib import pdf as PDF
+from lib import storage as ST
 
 CONFIG = L.DATA / "config" / "student-card.md"
 DEFAULTS = {"student_cards_dir": "grades/cards/{school_year}", "student_card_file": "card_{class}_{name}.docx"}
@@ -33,7 +32,7 @@ TITLE_PT, TEXT_PT, SMALL_PT = 15, 11, 9
 
 
 def settings():
-    fm = P.storage()[0]
+    fm = ST.storage()[0]
     return {k: fm.get(k) or v for k, v in DEFAULTS.items()}
 
 
@@ -172,7 +171,7 @@ def document(t, card):
     for name, pt, bold, before, after in pstyles:
         styles += (f'<style:style style:name="{name}" style:family="paragraph"><style:paragraph-properties '
                    f'fo:margin-top="{before}" fo:margin-bottom="{after}"/><style:text-properties fo:font-size="{pt}pt"'
-                   f'{E.BOLD if bold else ""}{E.ITALIC if name == "PM" else ""}/></style:style>')
+                   f'{PDF.BOLD if bold else ""}{PDF.ITALIC if name == "PM" else ""}/></style:style>')
     styles += (f'<style:page-layout style:name="PM1"><style:page-layout-properties fo:page-width="210mm" '
                f'fo:page-height="297mm" fo:margin-top="{top}mm" fo:margin-bottom="{top}mm" fo:margin-left="{side}mm" '
                f'fo:margin-right="{side}mm"/></style:page-layout>')
@@ -199,15 +198,10 @@ def document(t, card):
 
 def to_docx(fodt_text, dest):
     """Write the .docx made by LibreOffice from the flat ODF text to dest."""
-    soffice = E.tool("soffice", E.SOFFICE_MAC)
-    if not soffice:
-        sys.exit("LibreOffice (soffice) is needed")
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "card.fodt"
         src.write_text(fodt_text, encoding="utf-8")
-        subprocess.run([soffice, f"-env:UserInstallation=file://{tmp}/lo", "--headless", "--convert-to",
-                        "docx:MS Word 2007 XML", "--outdir", tmp, str(src)], capture_output=True, timeout=300)
-        made = src.with_suffix(".docx")
+        made = PDF.convert([src], tmp, "docx:MS Word 2007 XML", timeout=300)[src]
         if not made.exists():
             sys.exit("LibreOffice did not make the .docx")
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -230,7 +224,7 @@ def pick(name, cls=None, year=None):
 def run(name, cls=None, year=None, absences=True, dry_run=False, today=None):
     info, student = pick(name, cls, year)
     cfg, card = settings(), config()
-    root = P.find_root()
+    root = ST.find_root()
     folder = root / fill(cfg["student_cards_dir"], school_year=info["school_year"])
     dest = folder / file_name(cfg, student)
     t = texts(student, info, card, today or dt.date.today(), absences)

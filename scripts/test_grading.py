@@ -45,10 +45,10 @@ from pathlib import Path
 
 import gforms as G
 import lessons as L
-import profiles as P
 import quiz as Q
 import students as S
 import test_analysis as TA
+from lib import storage as ST
 
 GRADING_FILE = G.GRADING_FILE
 GRADING_CONFIG = L.DATA / "config/grading.md"
@@ -266,7 +266,7 @@ def results(data):
 
 
 def results_path(test_path):
-    name = P.storage()[0].get("test_results_file", "results.xlsx")
+    name = ST.storage()[0].get("test_results_file", "results.xlsx")
     return Path(test_path).parent / name
 
 

@@ -41,8 +41,8 @@ import sys
 
 import class_supervisors as C
 import lessons as L
-import profiles as P
 import students as S
+from lib import storage as ST
 
 DEFAULTS = {"grades_dir": "grades", "annual_grades_file": "annual-grades_{school_year}.md"}
 DASHES = "-\u2013\u2014"
@@ -50,7 +50,7 @@ CELL_RE = re.compile(r"^(.*?)\s*\(([^()]*)\)\s*$")
 
 
 def settings():
-    fm = P.storage()[0]
+    fm = ST.storage()[0]
     return {k: fm.get(k) or v for k, v in DEFAULTS.items()}
 
 
@@ -172,9 +172,7 @@ def with_now(s, shift):
 
 def open_year(year=None):
     """(root, school year, front matter, students, years since then, the common part of the output)."""
-    root = P.find_root()
-    if not root:
-        sys.exit("Root folder not found: see root_candidates in data/config/storage.md")
+    root = ST.root_or_exit()
     cfg = settings()
     years = find_years(root, cfg)
     if not years:
@@ -206,9 +204,7 @@ def select(students, arg, shift=None, now=False):
 
 def run(cmd, arg, year=None, now=False):
     if cmd == "years":
-        root = P.find_root()
-        if not root:
-            sys.exit("Root folder not found: see root_candidates in data/config/storage.md")
+        root = ST.root_or_exit()
         cfg = settings()
         years = find_years(root, cfg)
         if not years:

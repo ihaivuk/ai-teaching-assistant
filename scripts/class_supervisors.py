@@ -47,7 +47,7 @@ import sys
 from pathlib import Path
 
 import lessons as L
-import profiles as P
+from lib import storage as ST
 
 SUPERSCRIPTS = "\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079"
 APOSTROPHES = "\u2019\u02bc`\u00b4"
@@ -57,7 +57,7 @@ DEFAULTS = {"staff_dir": "staff", "class_supervisors_file": "class-supervisors_{
 
 
 def settings():
-    fm = P.storage()[0]
+    fm = ST.storage()[0]
     return {k: fm.get(k) or v for k, v in DEFAULTS.items()}
 
 
@@ -269,9 +269,7 @@ def with_subjects(item, people):
 
 
 def run(cmd, arg, year=None):
-    root = P.find_root()
-    if not root:
-        sys.exit("Root folder not found: see root_candidates in data/config/storage.md")
+    root = ST.root_or_exit()
     cfg = settings()
     years, staff_path = find_files(root, cfg)
     wanted = year or school_year()
@@ -388,9 +386,7 @@ def subject_matches(query, name):
 
 
 def run_teachers(cls_arg, subject=None):
-    root = P.find_root()
-    if not root:
-        sys.exit("Root folder not found: see root_candidates in data/config/storage.md")
+    root = ST.root_or_exit()
     cfg = settings()
     path = find_load(root, cfg)
     if not path:

@@ -12,8 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
 import annual_grades as A  # noqa: E402
-import evacuation_lists as E  # noqa: E402
 import student_card as SC  # noqa: E402
+from lib import pdf as PDF  # noqa: E402
 
 GRADES = """---
 school_year: 2025-26
@@ -119,7 +119,7 @@ class StudentCard(unittest.TestCase):
         self.assertFalse(out["written"])
         self.assertFalse((self.root / "grades" / "cards").exists())
 
-    @unittest.skipUnless(E.tool("soffice", E.SOFFICE_MAC), "LibreOffice is needed")
+    @unittest.skipUnless(PDF.tool("soffice", PDF.SOFFICE_MAC), "LibreOffice is needed")
     def test_docx_written(self):
         out = SC.run("\u0417\u0440\u0430\u0437\u043a\u043e", today=TODAY)
         path = self.root / out["file"]

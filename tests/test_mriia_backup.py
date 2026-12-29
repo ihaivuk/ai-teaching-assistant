@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
 import mriia_backup as B  # noqa: E402
+from lib import config as LC  # noqa: E402
 
 CLS = "5-\u0412"
 OTHER = "9-\u0411"
@@ -82,7 +83,7 @@ class Backup(unittest.TestCase):
         self.down.mkdir()
         self.since = int(time.time()) - 10
         patches = [mock.patch.object(B, "settings", lambda: (self.root, FM, self.down)),
-                   mock.patch.object(B.publish_prep, "teacher_config", lambda: (CLASSES, {})),
+                   mock.patch.object(LC, "teacher_config", lambda: (CLASSES, {})),
                    mock.patch.object(B, "export_settings", lambda: EXPORT)]
         for p in patches:
             p.start()

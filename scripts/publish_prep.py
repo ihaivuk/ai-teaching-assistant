@@ -33,19 +33,11 @@ from pathlib import Path
 import lessons as L
 import pack_check as PC
 import prepare_day as PD
-import profiles as P
+from lib import config as LC
+from lib import storage as ST
 
-CONFIG = L.MAIN_TEACHER   # rules; the classes: L.TEACHER (of the track with ATA_TRACK)
 TITLE_LIMIT = 100
 OWN_PLACES = ("study_notes", "homework", "homework_file")   # published in their own Mriia fields, not as lesson files
-
-
-def teacher_config():
-    """(class -> {group, mriia_epy_id, mriia_class_id, students}, rules) from teacher.yaml: the classes of the
-    current lessons (main or the ATA_TRACK track), the rules of the main file."""
-    classes = {c: {k: v for k, v in row.items() if k not in ("class", "line")}
-               for c, row in L.read_teacher(L.TEACHER)["classes"].items()}
-    return classes, L.read_teacher(CONFIG)["sections"].get("rules", {})
 
 
 def next_lesson(cls, day):
@@ -61,11 +53,11 @@ def next_lesson(cls, day):
 
 
 def entries(date, only=None):
-    classes, rules = teacher_config()
+    classes, rules = LC.teacher_config()
     required = rules.get("publish_requires_status")
     day = L.date(date)
     semester = L.semester_for(day)
-    titles = {k: v["title"] for k, v in P.storage()[1].items()}
+    titles = {k: v["title"] for k, v in ST.storage()[1].items()}
     out = []
     for item in PD.status(date):
         files = item["files"]

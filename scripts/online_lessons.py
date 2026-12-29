@@ -37,14 +37,14 @@ import re
 import sys
 
 import lessons as L
-import publish_prep
+from lib import config as LC
 
 ACTIONS = ("ok", "add_link", "replace_link", "remove_link", "general", "not_editable", "other_time", "missing", "not_collected")
 
 
 def online_link():
     """online_lesson_link from teacher.yaml, or None."""
-    for line in publish_prep.CONFIG.read_text(encoding="utf-8").splitlines():
+    for line in LC.RULES.read_text(encoding="utf-8").splitlines():
         m = re.match(r"^online_lesson_link:\s*(\S*)", line)
         if m:
             return m[1] or None
@@ -64,7 +64,7 @@ def expect(start, end=None, only=None):
     if L.pick_semester(None, end) != sem:
         sys.exit(f"{start}..{end} spans two semesters: run once per semester")
     fm, slots, off, plans = L.load_semester(sem)
-    ids, _ = publish_prep.teacher_config()
+    ids, _ = LC.teacher_config()
     classes = sorted({s["class"] for s in slots})
     if only:
         unknown = [c for c in only if c not in classes]

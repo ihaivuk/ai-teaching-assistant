@@ -759,7 +759,7 @@ def check_workbook_plan(plan, grade):
 
 
 # ---------- code ----------
-CODE_GLOBS = ("scripts/*.py", "scripts/pre-commit*", "scripts/apps_script/*", "skills/*/scripts/*", "tests/*.py")
+CODE_GLOBS = ("scripts/*.py", "scripts/lib/*.py", "scripts/pre-commit*", "scripts/apps_script/*", "skills/*/scripts/*", "tests/*.py")
 
 
 def code_files():

@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
 import names_check as N  # noqa: E402
+from lib import storage as ST  # noqa: E402
 
 # made-up students: surname, first name
 SUR, FIRST = "\u0412\u0438\u0433\u0430\u0434\u0435\u043d\u043a\u043e", "\u041f\u0435\u0442\u0440\u043e"
@@ -67,7 +68,7 @@ class Repository(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
         for p in (mock.patch.dict(os.environ, env, clear=True), mock.patch.object(N, "REPO", self.repo),
-                  mock.patch.object(N.P, "find_root", lambda *a: self.root)):
+                  mock.patch.object(ST, "find_root", lambda *a: self.root)):
             p.start()
             self.addCleanup(p.stop)
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
@@ -135,7 +136,7 @@ class Repository(unittest.TestCase):
     def test_without_lists_a_warning_only(self):
         self.add("notes/plan.md", f"{SUR} {FIRST}\n")
         for root in (None, self.root / "empty"):
-            with mock.patch.object(N.P, "find_root", lambda *a: root):
+            with mock.patch.object(ST, "find_root", lambda *a: root):
                 code, out = self.run_main("--staged")
             self.assertEqual(code, 0)
             self.assertIn("names are not checked", out)

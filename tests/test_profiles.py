@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
 import lessons as L  # noqa: E402
 import profiles as P  # noqa: E402
+from lib import storage as ST  # noqa: E402
 
 A, B, V, G = "\u0410", "\u0411", "\u0412", "\u0413"  # class letters
 SEM = "2026-27-s1"  # reference data below belongs to this semester
@@ -72,7 +73,7 @@ class Settings(unittest.TestCase):
     def test_board_file_not_in_the_settings(self):
         # the board file of test_links.py has no header: adding it must not change the settings hash of prepared days
         s = P.resolve("5-" + V)
-        self.assertIn("test_board", P.storage()[1])
+        self.assertIn("test_board", ST.storage()[1])
         self.assertNotIn("test_board", s["headers"])
         self.assertIn("test_links", s["headers"])
 
@@ -222,12 +223,12 @@ class DayWithMove(WithExceptions):
 
 class RootCandidates(unittest.TestCase):
     def test_repo_prefix_resolves_inside_the_repository(self):
-        self.assertEqual(P.candidate_path("@repo/examples/files"), P.L.REPO / "examples/files")
-        self.assertEqual(P.candidate_path("mnt/*"), Path.home() / "mnt/*")
+        self.assertEqual(ST.candidate_path("@repo/examples/files"), P.L.REPO / "examples/files")
+        self.assertEqual(ST.candidate_path("mnt/*"), Path.home() / "mnt/*")
 
     def test_examples_root_stays_inside_the_repository(self):
         with mock.patch.dict(os.environ, {"ATA_LIB": ""}):
-            root = P.find_root()
+            root = ST.find_root()
         self.assertEqual(root, P.L.REPO / "examples/files")
 
 

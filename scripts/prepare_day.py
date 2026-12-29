@@ -49,6 +49,7 @@ import lessons as L
 import pack_check as PC
 import profiles as P
 import test_links as TL
+from lib import storage as ST
 
 COLUMNS = ["date", "slots", "classes", "folder", "lesson_revision", "rendered", "lesson_hash", "settings_hash"]
 VOLATILE = ("status", "revision", "data_commit", "updated")  # lesson.md fields outside the content
@@ -197,7 +198,7 @@ def record(entry, rendered=None, origin=None, backup=True):
     rows = [r for r in read_rows(entry["base_files"]["pack"]) if r["date"] != entry["date"]]
     built = origin or {"lesson_revision": meta.get("revision", ""), "lesson_hash": lesson_hash(entry["base_files"]["lesson"]),
                        "settings_hash": settings_hash(entry["classes"][0])}
-    rows.append({"date": entry["date"], "slots": P.storage()[0].get("slot_separator", "+").join(map(str, entry["slots"])), "classes": ", ".join(entry["classes"]),
+    rows.append({"date": entry["date"], "slots": ST.storage()[0].get("slot_separator", "+").join(map(str, entry["slots"])), "classes": ", ".join(entry["classes"]),
                  "folder": Path(entry["dir"]).name, "rendered": rendered,
                  **{k: built.get(k, "") for k in ("lesson_revision", "lesson_hash", "settings_hash")}})
     write_pack(entry, meta, rows)

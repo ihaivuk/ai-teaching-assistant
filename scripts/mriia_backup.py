@@ -46,15 +46,15 @@ from pathlib import Path
 
 import backup_lessons
 import lessons as L
-import profiles as P
-import publish_prep
+from lib import config as LC
+from lib import storage as ST
+from lib import trash as TR
 
 BASE_URL = "https://school.mriia.gov.ua"
 INDEX = "backup.json"
 MRIIA = L.DATA / "config/mriia.md"
 TEACHER = L.MAIN_TEACHER
 CLOCK_SLACK = 2          # seconds: file times are rounded
-TRASH = Path.home() / ".Trash"
 
 
 def export_settings():
@@ -69,10 +69,8 @@ def export_name(pattern, subject, cls, ids):
 
 def settings():
     """(root, storage front matter, downloads folder or None)."""
-    fm, _ = P.storage()
-    root = P.find_root(fm)
-    if root is None:
-        sys.exit("Root folder not found: see root_candidates in data/config/storage.md")
+    fm, _ = ST.storage()
+    root = ST.root_or_exit(fm)
     downloads = None
     for pattern in fm.get("downloads_candidates", ["Downloads"]):
         hits = [Path(h) for h in sorted(glob.glob(str(Path.home() / pattern))) if Path(h).is_dir()]
@@ -92,7 +90,7 @@ def file_name(fm, cls):
 
 def classes(only=()):
     """[(class, ids)] with Mriia IDs, in teacher.yaml order; [classes without IDs]."""
-    known, _ = publish_prep.teacher_config()
+    known, _ = LC.teacher_config()
     unknown = [c for c in only if c not in known]
     if unknown:
         sys.exit(f"Unknown class: {', '.join(unknown)} (see data/config/teacher.yaml)")
@@ -289,20 +287,6 @@ def prune_plan(day=None):
     return out
 
 
-def to_trash(path, label, trash=None):
-    """Move a file or folder to the Trash under a unique name."""
-    trash = trash or TRASH
-    if not trash.is_dir():
-        sys.exit(f"Trash folder {trash} not found: nothing moved")
-    dest = trash / label
-    n = 1
-    while dest.exists():
-        n += 1
-        dest = trash / f"{label}_{n}"
-    shutil.move(str(path), str(dest))
-    return dest
-
-
 def prune(day=None, trash=None):
     """Move what prune_plan lists to the Trash; the plan."""
     root, fm, _ = settings()
@@ -310,12 +294,12 @@ def prune(day=None, trash=None):
     for s in plan_:
         sem = s["semester"]
         for d in s["empty"]:
-            to_trash(folder(root, fm, sem, d), f"mriia-backup_{sem}_{d}", trash)
+            TR.to_trash(folder(root, fm, sem, d), f"mriia-backup_{sem}_{d}", trash)
         for d, f in s["remove"]:
             if d in s["empty"]:
                 continue
             target = folder(root, fm, sem, d)
-            to_trash(target / f, f"mriia-backup_{sem}_{d}_{f}", trash)
+            TR.to_trash(target / f, f"mriia-backup_{sem}_{d}_{f}", trash)
             index = read_index(target)
             index = {c: r for c, r in index.items() if r.get("file") != f}
             (target / INDEX).write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

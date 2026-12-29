@@ -12,7 +12,7 @@ Groups (what needs them):
   xlsx       .xlsx files: the openpyxl package of requirements.txt (test results, plan export, journal fill and check,
              Mriia backups, student lists)
   repo       working on the repositories: pre-commit and pre-push hooks of the code, pre-commit hook of data/, plugin checks
-  backup     dated copies of the iCloud folders outside iCloud (scripts/backup_lessons.py)
+  backup     dated copies of the iCloud folders outside iCloud (scripts/backup_lessons.py), a copy outside this Mac (Time Machine)
   drive      copies of lesson packs on Google Drive (scripts/drive_sync.py): Google Drive for Desktop
   forms      Google Forms (scripts/gforms.py): OAuth client, sign-in and Apps Script deployment in ~/.config/ai-teaching-assistant/google
   access     Claude Code may open the iCloud and Google Drive folders without asking
@@ -37,7 +37,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import build_plugin  # noqa: E402
 import lessons as L  # noqa: E402
-import profiles as P  # noqa: E402
+from lib import drive as DR
+from lib import storage as ST
 
 MIN_PYTHON = (3, 9)
 EXTRA_DIRS = ["/opt/homebrew/bin", "/usr/local/bin"]
@@ -121,8 +122,8 @@ def check_core():
     code, out = run([sys.executable, str(ROOT / "scripts/validate.py")])
     summary = out.splitlines()[-1] if out else ""
     add("core", "data (validate.py)", "OK" if code == 0 else "FAIL", summary, "" if code == 0 else "run scripts/validate.py and fix the errors")
-    fm, _ = P.storage()
-    root = P.find_root(fm)
+    fm, _ = ST.storage()
+    root = ST.find_root(fm)
     if root is None:
         add("core", "iCloud root", "FAIL", "not found: " + ", ".join(fm["root_candidates"]),
             "turn on iCloud Drive and let Teaching/ai-teaching-assistant-files download; in Cowork add the folder")
@@ -259,10 +260,23 @@ def check_backup():
             "" if age <= 7 else "python3 scripts/backup_lessons.py")
 
 
+def check_outside_copy(info=None):
+    """The copies of backup_dir lie on this Mac only: Time Machine on another disk keeps them (macOS)."""
+    if info is None:
+        if platform.system() != "Darwin":
+            return
+        info = run(["tmutil", "destinationinfo"])[1]
+    names = re.findall(r"^Name\s*:\s*(.+?)\s*$", info, re.M)
+    if names:
+        add("backup", "copy outside this Mac", "OK", f"Time Machine is set up: {', '.join(names)} (the last backup: System Settings)")
+    else:
+        add("backup", "copy outside this Mac", "WARN", "no Time Machine disk: the archives and the repositories' local work are only on this Mac",
+            "docs/SETUP.md, setup on a new computer: an external disk, encrypted")
+
+
 def check_drive():
-    import drive_sync as D
-    fm, _ = D.settings()
-    drive = D.find_drive(fm)
+    fm, _ = DR.settings()
+    drive = DR.find_drive(fm)
     if drive is None:
         add("drive", "Google Drive folder", "WARN", "Google Drive for Desktop folder not found: lesson packs are not copied to Drive",
             "install Google Drive for Desktop and sign in, or fix parent_candidates in data/config/drive-copy.md")
@@ -291,10 +305,9 @@ def covered(folder, allowed):
 def check_access(root=None, drive=None, allowed=None):
     """Whether the folders the project works in are open to Claude Code without a prompt each time."""
     if root is None:
-        root = P.find_root()
+        root = ST.find_root()
     if drive is None:
-        import drive_sync as D
-        drive = D.find_drive(D.settings()[0])
+        drive = DR.find_drive(DR.settings()[0])
     allowed = allowed_dirs() if allowed is None else allowed
     for name, folder in (("iCloud root", root), ("Google Drive folder", drive)):
         if folder is None:
@@ -350,7 +363,7 @@ def check_account(sync=None):
 
 
 def main():
-    for check in (check_core, check_data, check_materials, check_render, check_xlsx, check_repo, check_backup, check_drive, check_forms, check_access, check_account):
+    for check in (check_core, check_data, check_materials, check_render, check_xlsx, check_repo, check_backup, check_outside_copy, check_drive, check_forms, check_access, check_account):
         check()
     print(f"Environment check: {platform.node()}, macOS {platform.mac_ver()[0] or '?'}")
     group = None

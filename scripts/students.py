@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 import lessons as L
-import profiles as P
+from lib import storage as ST
 
 DEFAULTS = {"students_dir": "students", "students_file": "students_{semester}.md"}
 DASHES = "-" + chr(0x2013)
@@ -37,15 +37,12 @@ def norm_class(s):
 
 
 def config():
-    fm = P.storage()[0]
+    fm = ST.storage()[0]
     return {k: fm.get(k) or v for k, v in DEFAULTS.items()}
 
 
 def root_folder():
-    root = P.find_root()
-    if not root:
-        sys.exit("Root folder not found: python3 scripts/check_env.py, docs/SETUP.md")
-    return root
+    return ST.root_or_exit()
 
 
 def lists_path(sem, root=None):

@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
 import plan_export as K  # noqa: E402
 import profiles as P  # noqa: E402
+from lib import storage as ST  # noqa: E402
 
 SEM = "2026-27-s1"
 
@@ -55,7 +56,7 @@ class Export(unittest.TestCase):
         self.env = mock.patch.dict(os.environ, {"ATA_LIB": str(self.root)})
         self.env.start()
         self.cfg = K.settings()
-        self.template = self.root / P.storage()[0]["plan_template"]
+        self.template = self.root / ST.storage()[0]["plan_template"]
         make_template(self.template, self.cfg["header"])
 
     def tearDown(self):
@@ -115,7 +116,7 @@ class Export(unittest.TestCase):
             K.export("11", SEM)
 
     def test_dry_run_without_root_notes_it(self):
-        with mock.patch.object(P, "find_root", return_value=None):
+        with mock.patch.object(ST, "find_root", return_value=None):
             r = K.export("11", SEM, write=False)
             self.assertTrue(r["notes"])
             self.assertTrue(r["file"].endswith("mriia-plan-import_grade-11.xlsx"))

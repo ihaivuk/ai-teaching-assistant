@@ -22,8 +22,8 @@ from pathlib import Path
 
 import annual_grades as G
 import lessons as L
-import profiles as P
 import students as S
+from lib import storage as ST
 
 REPO = L.REPO / "data"   # the real data/, never ATA_DATA
 MARK = "names-check: ok"
@@ -143,7 +143,7 @@ def main(argv):
     if not (REPO / ".git").exists():
         print(f"names check: no data repository in {REPO}")
         return 0
-    root = P.find_root()
+    root = ST.find_root()
     names, own = known_names(root) if root else (set(), set())
     if not names:
         print("WARNING names check: no lists of students in iCloud (python3 scripts/check_env.py): names are not checked")

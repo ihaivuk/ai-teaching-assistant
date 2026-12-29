@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
 import backup_lessons as B  # noqa: E402
+from lib import storage as ST  # noqa: E402
 
 
 class Backup(unittest.TestCase):
@@ -57,12 +58,12 @@ class Backup(unittest.TestCase):
     def test_folders_of_the_sets(self):
         self.patch.stop()
         try:
-            with mock.patch.object(B.P, "find_root", lambda fm=None: self.root):
+            with mock.patch.object(ST, "find_root", lambda fm=None: self.root):
                 sets = B.settings()[1]
             self.assertEqual(sets, {"records": ["logs", "individual-tests", "family-tests", "students", "grades", "staff", "mriia-check", "backups"],
                                     "lessons": ["lessons"]})
             # every top folder of storage.md is copied or left out on purpose
-            tops = {v.split("/")[0] for k, v in B.P.storage()[0].items() if k.endswith("_dir") and k != "backup_dir"}
+            tops = {v.split("/")[0] for k, v in ST.storage()[0].items() if k.endswith("_dir") and k != "backup_dir"}
             self.assertEqual(tops - {f for folders in sets.values() for f in folders}, {"materials", "mriia-plan-import", "reports"})
         finally:
             self.patch.start()
@@ -189,8 +190,8 @@ class Backup(unittest.TestCase):
         self.assertEqual(list(self.target.glob("*.part")), [])
 
     def test_dataless_files_reported_not_copied(self):
-        real = B.is_dataless
-        with mock.patch.object(B, "is_dataless", lambda p: p.name == "lesson.md" or real(p)):
+        real = ST.is_dataless
+        with mock.patch.object(ST, "is_dataless", lambda p: p.name == "lesson.md" or real(p)):
             out = self.run_backup()
         self.assertNotIn("lessons/a/lesson.md", zipfile.ZipFile(out).namelist())
         self.assertIn("1 file(s) are only in iCloud", self.output)

@@ -41,10 +41,10 @@ import tempfile
 from pathlib import Path
 
 import lessons as L
-import mriia_backup
 import pdf_to_md as PM
-import profiles as P
 import textbook_index as TI
+from lib import storage as ST
+from lib import trash as TR
 
 PDF_TO_MD = Path(__file__).resolve().parent / "pdf_to_md.py"
 EMPTY_PAGE = 50          # characters: a page with fewer has no usable text layer
@@ -53,13 +53,11 @@ FIRST_PAGES = 8          # pages shown by 'check' for the title data
 
 def settings():
     """(storage front matter, root folder)."""
-    fm, _ = P.storage()
+    fm, _ = ST.storage()
     for key in ("textbooks_dir", "textbooks_md_dir", "textbook_name"):
         if key not in fm:
             sys.exit(f"No {key} in data/config/storage.md")
-    root = P.find_root(fm)
-    if root is None:
-        sys.exit("Root folder not found: see root_candidates in data/config/storage.md")
+    root = ST.root_or_exit(fm)
     return fm, root
 
 
@@ -284,7 +282,7 @@ def run(pdf, grade, title, options, replace=False, trash=None):
                  % (title_grade(grade), "\n  ".join(f"{k}: {p}" for k, p in there)))
     for kind, path in there:
         if kind in ("pdf", "markdown"):
-            moved = mriia_backup.to_trash(path, path.name, trash)   # a unique name in the Trash
+            moved = TR.to_trash(path, path.name, trash)   # a unique name in the Trash
             print(f"to Trash: {path} -> {moved}")
     target = root / fm["textbooks_dir"] / f"{title}.pdf"
     if in_place(pdf, fm, root, title):   # already in place under its name: only converted

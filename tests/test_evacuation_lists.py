@@ -15,6 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
 import evacuation_lists as E  # noqa: E402
 import students as S  # noqa: E402
+from lib import pdf as PDF  # noqa: E402
+from lib import drive as DR  # noqa: E402
 
 SEM = "2026-27-s1"
 A = chr(0x410)              # Cyrillic capital A
@@ -151,12 +153,12 @@ class AllClasses(Root):
         self.assertEqual(E.all_state(every, [a, b]), "missing")
         every.write_bytes(b"%PDF")
         os.utime(every, (a.stat().st_atime, a.stat().st_mtime + 10))
-        with mock.patch.object(E, "pdf_info", lambda p: {"pages": 2, "keywords": ""}):
+        with mock.patch.object(PDF, "info", lambda p: {"pages": 2, "keywords": ""}):
             self.assertEqual(E.all_state(every, [a, b]), "current")
             os.utime(b, (b.stat().st_atime, every.stat().st_mtime + 10))   # a class was rewritten after it
             self.assertEqual(E.all_state(every, [a, b]), "outdated")
         os.utime(every, (a.stat().st_atime, b.stat().st_mtime + 10))
-        with mock.patch.object(E, "pdf_info", lambda p: {"pages": 3, "keywords": ""}):
+        with mock.patch.object(PDF, "info", lambda p: {"pages": 3, "keywords": ""}):
             self.assertEqual(E.all_state(every, [a, b]), "outdated")       # another number of classes
 
     def test_not_an_extra_class(self):
@@ -191,18 +193,18 @@ class Drive(Root):
 
     def test_no_drive(self):
         self.write({C5A: ("1", ["Petrenko Ivan"])})
-        with mock.patch.object(E.D, "find_drive", lambda fm: None):
+        with mock.patch.object(DR, "find_drive", lambda fm: None):
             self.assertEqual(E.drive_plan(E.survey(SEM)), (None, []))
         with redirect_stdout(io.StringIO()) as out:
             E.drive_report(None, [])
         self.assertIn("not found", out.getvalue())
 
 
-@unittest.skipUnless(E.tool("soffice", E.SOFFICE_MAC) and E.tool("pdfinfo"), "LibreOffice and pdfinfo are needed")
+@unittest.skipUnless(PDF.tool("soffice", PDF.SOFFICE_MAC) and PDF.tool("pdfinfo"), "LibreOffice and pdfinfo are needed")
 class Build(Root):
     def setUp(self):
         super().setUp()
-        patch = mock.patch.object(E.D, "find_drive", lambda fm: None)
+        patch = mock.patch.object(DR, "find_drive", lambda fm: None)
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -215,7 +217,7 @@ class Build(Root):
         sv = E.survey(SEM)
         self.assertEqual([c["state"] for c in sv["classes"]], ["current", "current"])
         for c in sv["classes"]:
-            self.assertEqual(E.pdf_info(c["path"])["pages"], 1)
+            self.assertEqual(PDF.info(c["path"])["pages"], 1)
         self.assertEqual(E.build(sv, today=TODAY), [])                     # nothing changed: nothing written
         self.write({C5A: ("1", many), C5B: ("2", ["Koval Oleh", "Melnyk Iryna"])})
         sv = E.survey(SEM)
@@ -228,7 +230,7 @@ class Build(Root):
             self.assertEqual(E.main(["build", "--semester", SEM]), 0)
         sv = E.survey(SEM)
         self.assertIn("all classes new: 2 pages", out.getvalue())
-        self.assertEqual(E.pdf_info(sv["all"]["path"])["pages"], 2)
+        self.assertEqual(PDF.info(sv["all"]["path"])["pages"], 2)
         self.assertEqual(sv["all"]["state"], "current")
         with redirect_stdout(io.StringIO()) as out:
             E.main(["build", "--semester", SEM])

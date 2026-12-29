@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
 import profiles as P  # noqa: E402
 import quiz as Q  # noqa: E402
+from lib import storage as ST  # noqa: E402
 
 V = "\u0412"
 SEM = "2026-27-s1"
@@ -402,8 +403,8 @@ class Individual(Base):
         self.assertEqual(b["counts"]["total"], 20)
 
     def test_folder_needs_the_setting(self):
-        fm, artifacts = P.storage()
-        with mock.patch.object(P, "storage", lambda: ({k: v for k, v in fm.items() if k != "individual_tests_dir"}, artifacts)):
+        fm, artifacts = ST.storage()
+        with mock.patch.object(ST, "storage", lambda: ({k: v for k, v in fm.items() if k != "individual_tests_dir"}, artifacts)):
             with self.assertRaises(SystemExit):
                 Q.brief("9", "individual", 15, SEM, base="lesson", day="2026-12-07")
             Q.brief("9", "lesson", 15, SEM)   # a class test does not need it

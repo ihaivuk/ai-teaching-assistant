@@ -89,11 +89,12 @@ import webbrowser
 from datetime import date
 from pathlib import Path
 
-import drive_sync as DS
 import lessons as L
 import profiles as P
 import quiz as Q
 import test_links as TL
+from lib import drive as DR
+from lib import storage as ST
 
 CONFIG = Path.home() / ".config/ai-teaching-assistant/google"
 CREDENTIALS = CONFIG / "credentials.json"
@@ -369,7 +370,7 @@ def add_registry_row(b, test, form):
     lessons_cell = ", ".join(str(s["lesson"]) for s in b["sources"])
     n = len(Q.questions(test))
     row = (f"| {b['grade']}/{b['id']} | {date.today().isoformat()} | {', '.join(b['classes'])} | {lessons_cell} | {n} | "
-           f"{form['formId']} | {form['responderUri']} | {fm.get('state_created', 'created')} | {Q.registry_folder(b).relative_to(P.find_root())} |")
+           f"{form['formId']} | {form['responderUri']} | {fm.get('state_created', 'created')} | {Q.registry_folder(b).relative_to(ST.find_root())} |")
     key = f"| {b['grade']}/{b['id']} |"
     lines = path.read_text(encoding="utf-8").rstrip("\n").split("\n")
     old = [i for i, line in enumerate(lines) if line.startswith(key)]
@@ -544,8 +545,8 @@ def make_template(kind):
     title = f"{Q.labels().get('form_template', 'Template')}: {k['name']} ({k['color_name']})"
     form_id = api("POST", API, {"info": {"title": title, "documentTitle": title}})["formId"]
     set_template(kind, form_id)
-    fm, _ = DS.settings()
-    root = DS.find_drive(fm)
+    fm, _ = DR.settings()
+    root = DR.find_drive(fm)
     filed = ("no-drive", None) if root is None or not fm.get("templates_forms_dir") else \
         move_form(form_id, root / fm["templates_forms_dir"], root)
     return form_id, k, filed
@@ -681,8 +682,8 @@ def print_settings(st, test_path):
 def form_dir(b, root=None):
     """Drive folder for the form: forms_dir of drive-copy.md in the Drive root (a track, ATA_TRACK:
     track_forms_dir; a family test: family_forms_dir, apart from the other tests); None without Drive for Desktop."""
-    fm, _ = DS.settings()
-    root = root or DS.find_drive(fm)
+    fm, _ = DR.settings()
+    root = root or DR.find_drive(fm)
     key = "track_forms_dir" if L.TRACK else "family_forms_dir" if b.get("kind") == Q.FAMILY else "forms_dir"
     if root is None or not fm.get(key):
         return None
@@ -712,7 +713,7 @@ def file_form(test_path, wait=DRIVE_WAIT, root=None, home=None):
     target = form_dir(b, root)
     if target is None:
         return "no-drive", None
-    return move_form(form_id, target, root or DS.find_drive(DS.settings()[0]), wait, home)
+    return move_form(form_id, target, root or DR.find_drive(DR.settings()[0]), wait, home)
 
 
 def move_form(form_id, target, drive_root, wait=DRIVE_WAIT, home=None):
@@ -723,7 +724,7 @@ def move_form(form_id, target, drive_root, wait=DRIVE_WAIT, home=None):
     # new forms land in the My Drive root, an ancestor of the Drive root; never look above the home folder;
     # a copy of a template lands next to the template
     places = [a for a in drive_root.parents if home in a.parents]
-    fm, _ = DS.settings()
+    fm, _ = DR.settings()
     if fm.get("templates_forms_dir"):
         places.append(drive_root / fm["templates_forms_dir"])
     deadline = time.time() + wait
@@ -755,7 +756,7 @@ def registry_tests(sem=None):
     path = registry_path(L.pick_semester(sem))
     if not path.exists():
         sys.exit(f"No registry {path}")
-    root = P.find_root()
+    root = ST.find_root()
     return [str(Q.find_folder(root / r[-1]) / "test.json") for r in L.table_rows(path.read_text(encoding="utf-8")) if r and r[-1]]
 
 
@@ -868,8 +869,8 @@ def all_tests(sem=None):
     """test.json of every test of the semester: the lesson folders (lesson and unit tests), the family and
     individual tests and the registry rows."""
     sem = L.pick_semester(sem)
-    root = P.find_root()
-    fm, _ = P.storage()
+    root = ST.find_root()
+    fm, _ = ST.storage()
     found = set()
     for key, depth in (("tests_dir", "grade-*/lesson-*/*/test.json"), ("family_tests_dir", "grade-*/test.json"),
                        ("individual_tests_dir", "grade-*/*/test.json")):
@@ -924,7 +925,7 @@ def test_status(test_path, root=None):
     target = form_dir(b, root)
     if target is not None and not find_stub(info["formId"], [target]):
         out.append("not filed on Google Drive: " + run.format("file"))
-    fm, _ = P.storage()
+    fm, _ = ST.storage()
     if fm.get("test_key_file") and not (folder / fm["test_key_file"]).exists():
         out.append(f"no {fm['test_key_file']}: python3 scripts/quiz.py key {quoted}")
     if b["kind"] in TL.NOTE_KINDS:
@@ -946,7 +947,7 @@ def test_status(test_path, root=None):
 def status(sem=None):
     """[(test.json, id, problems)] of every test of the semester; id: the test folder without the semester
     (lessons/grade-05/lesson-10/test-unit-2, family-tests/grade-04)."""
-    out, root = [], P.find_root()
+    out, root = [], ST.find_root()
     for path in all_tests(sem):
         parts = Path(path).parent.relative_to(root).parts
         tid = "/".join(x for i, x in enumerate(parts) if i != 1 and x != "base")
@@ -1026,7 +1027,7 @@ def mac_command(args):
     """The same gforms.py command for the Terminal on the teacher's Mac; the test path relative to the iCloud root."""
     test = args[1]
     try:
-        rel = Path(test).resolve().relative_to(P.find_root().resolve()).as_posix()
+        rel = Path(test).resolve().relative_to(ST.find_root().resolve()).as_posix()
         test = f'"$(python3 scripts/profiles.py root)/{rel}"'
     except (AttributeError, OSError, ValueError):
         test = f'"{test}"'

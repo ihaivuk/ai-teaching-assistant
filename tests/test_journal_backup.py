@@ -16,6 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
 import journal_backup as B  # noqa: E402
+from lib import storage as ST  # noqa: E402
+from lib import config as LC  # noqa: E402
 
 C5, C9 = "5-\u0412", "9-\u0410"           # classes of examples/data
 FM = {"journal_backup_dir": "backups/journal/{semester}", "journal_backup_file": "journal_{semester}_{time}.xlsx"}
@@ -58,7 +60,7 @@ class Take(unittest.TestCase):
         self.src = Path(self.tmp.name, "journals.xlsx")
         self.known = [C5, C9]
         for p in (mock.patch.object(B, "settings", lambda: (self.root, FM)),
-                  mock.patch.object(B.publish_prep, "teacher_config", lambda: ({c: {} for c in self.known}, {}))):
+                  mock.patch.object(LC, "teacher_config", lambda: ({c: {} for c in self.known}, {}))):
             p.start()
             self.addCleanup(p.stop)
 
@@ -170,7 +172,7 @@ class Take(unittest.TestCase):
 
 class Settings(unittest.TestCase):
     def test_example_settings(self):
-        fm = B.P.storage()[0]
+        fm = ST.storage()[0]
         self.assertEqual({k: fm[k] for k in FM}, FM)
         self.assertEqual(B.semester_of(B.J.load_format()["source_title"]), "2026-27-s1")
 
