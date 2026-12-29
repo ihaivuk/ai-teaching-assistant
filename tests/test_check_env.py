@@ -55,13 +55,16 @@ class FindTool(Base):
 
 
 class Hook(Base):
-    def check(self, hook_text):
-        hook = self.tmp / "pre-commit"
+    attr, name, source = "HOOK", "pre-commit", C.HOOK_SOURCE
+
+    def check(self, hook_text, mode=0o755):
+        hook = self.tmp / self.name
         if hook_text is not None:
             hook.write_bytes(hook_text)
-        with mock.patch.object(C, "HOOK", hook):
+            hook.chmod(mode)
+        with mock.patch.object(C, self.attr, hook):
             C.check_repo()
-        return self.status("pre-commit hook")
+        return self.status(f"{self.name} hook")
 
     def test_missing(self):
         self.assertEqual(self.check(None), "WARN")
@@ -70,7 +73,14 @@ class Hook(Base):
         self.assertEqual(self.check(b"#!/bin/sh\npython3 scripts/validate.py\n"), "WARN")
 
     def test_current(self):
-        self.assertEqual(self.check(C.HOOK_SOURCE.read_bytes()), "OK")
+        self.assertEqual(self.check(self.source.read_bytes()), "OK")
+
+    def test_not_executable(self):
+        self.assertEqual(self.check(self.source.read_bytes(), 0o644), "WARN")
+
+
+class PushHook(Hook):
+    attr, name, source = "PUSH_HOOK", "pre-push", C.PUSH_HOOK_SOURCE
 
 
 class DataRepository(Base):

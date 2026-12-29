@@ -1,8 +1,12 @@
 """Tests for scripts/public_check.py: private values and general patterns are found, examples pass."""
+import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -190,6 +194,95 @@ class ClassDates(unittest.TestCase):
         self.assertFalse(C.is_text("scripts/lessons.py"))
         self.assertFalse(C.is_text("tests/test_lessons.py"))
         self.assertFalse(C.is_text("skills/mriia-day-brief/evals/brief-workbook-topic/case.yaml"))  # tagged examples-data
+
+
+class Push(unittest.TestCase):
+    """The pre-push hook in a temporary clone with a bare remote: real git, nothing leaves the temporary folder."""
+
+    CLASSES = "teacher: Madeupname Zed\nparallels:\n  - {class: 5-A, group: 1, students: 11, mriia_epy_id: 54321, mriia_class_id: 4321}\n"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work, self.remote = Path(tmp.name, "work"), Path(tmp.name, "remote.git")
+        # the tests also run inside a git hook, which sets GIT_* variables of the real repository
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        patch = mock.patch.dict(os.environ, env, clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        subprocess.run(["git", "init", "-q", "--bare", str(self.remote)], check=True)
+        subprocess.run(["git", "init", "-q", "-b", "main", str(self.work)], check=True)
+        for key, value in (("user.name", "T"), ("user.email", "t@example.org")):
+            self.git("config", key, value)
+        self.git("remote", "add", "origin", str(self.remote))
+        (self.work / "scripts").mkdir()
+        for name in ("public_check.py", "lessons.py", "pre-push"):
+            shutil.copy(C.REPO / "scripts" / name, self.work / "scripts")
+        shutil.copy(C.REPO / "scripts/pre-push", self.work / ".git/hooks/pre-push")
+        self.write("data/config/teacher.yaml", self.CLASSES)
+        self.write(".gitignore", "/data/\n__pycache__/\n")
+        self.commit("start")
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.work), *args], capture_output=True, text=True, check=True).stdout
+
+    def write(self, rel, text):
+        (self.work / rel).parent.mkdir(parents=True, exist_ok=True)
+        (self.work / rel).write_text(text, encoding="utf-8")
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+
+    def push(self, *args):
+        r = subprocess.run(["git", "-C", str(self.work), "push", "-q", "origin", *args], capture_output=True, text=True)
+        heads = subprocess.run(["git", "-C", str(self.remote), "branch", "--format=%(refname:short)"], capture_output=True, text=True).stdout.split()
+        return r.returncode == 0, heads, r.stdout + r.stderr
+
+    def test_clean_history_goes_through(self):
+        ok, heads, out = self.push("main")
+        self.assertEqual((ok, heads), (True, ["main"]), out)
+
+    def test_backup_branch_is_refused_also_with_all(self):
+        self.git("branch", "backup/history")
+        for args in (["backup/history"], ["backup/history:refs/heads/other"], ["--all"]):
+            ok, heads, out = self.push(*args)
+            self.assertEqual((ok, heads), (False, []), out)
+            self.assertIn("never pushed", out)
+
+    def test_private_value_removed_by_a_later_commit_is_found(self):
+        self.write("notes.md", "journal 54321\n")
+        self.commit("value")
+        self.write("notes.md", "journal\n")
+        self.commit("value removed")
+        ok, heads, out = self.push("main")
+        self.assertEqual((ok, heads), (False, []))
+        self.assertIn("Mriia journal ID", out)
+
+    def test_real_classes_in_an_old_example_are_found(self):
+        self.write("data/config/teacher.yaml", "teacher: Madeupname Zed\nparallels:\n  - {class: 5-A, group: 1, students: 11}\n")
+        self.write("examples/data/config/teacher.yaml", "teacher: Madeupname Zed\nparallels:\n  - {class: 5-A, group: 1, students: 11}\n")
+        self.commit("copy of the real classes")
+        self.write("examples/data/config/teacher.yaml", "teacher: Madeupname Zed\nparallels:\n  - {class: 8-B, group: 2, students: 14}\n")
+        self.commit("made up")
+        ok, heads, out = self.push("main:refs/heads/renamed")
+        self.assertEqual((ok, heads), (False, []))
+        self.assertIn("examples/data/config/teacher.yaml", out)
+
+    def test_published_commits_are_not_checked_again(self):
+        self.push("main")
+        self.write("data/config/teacher.yaml", self.CLASSES + "# start\n")
+        self.write("more.md", "text\n")
+        self.commit("more")
+        with mock.patch.object(C, "REPO", self.work):
+            log = C.git("log", "--format=%s", "main", "--not", "--remotes=origin").decode().split()
+        self.assertEqual(log, ["more"])
+        self.assertTrue(self.push("main")[0])
+
+    def test_deleting_a_remote_branch_is_allowed(self):
+        self.push("main:refs/heads/topic")
+        self.assertEqual(self.push(":refs/heads/topic")[:2], (True, []))
 
 
 if __name__ == "__main__":

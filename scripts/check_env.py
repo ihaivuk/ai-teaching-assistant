@@ -11,8 +11,8 @@ Groups (what needs them):
   render     checking files as PDF/images: LibreOffice, poppler
   xlsx       .xlsx files: the openpyxl package of requirements.txt (test results, plan export, journal fill and check,
              Mriia backups, student lists)
-  repo       working on the repositories: pre-commit hooks of the code and of data/, plugin checks
-  backup     dated copies of lessons/ and logs/ outside iCloud (scripts/backup_lessons.py)
+  repo       working on the repositories: pre-commit and pre-push hooks of the code, pre-commit hook of data/, plugin checks
+  backup     dated copies of the iCloud folders outside iCloud (scripts/backup_lessons.py)
   drive      copies of lesson packs on Google Drive (scripts/drive_sync.py): Google Drive for Desktop
   forms      Google Forms (scripts/gforms.py): OAuth client, sign-in and Apps Script deployment in ~/.config/ai-teaching-assistant/google
   access     Claude Code may open the iCloud and Google Drive folders without asking
@@ -47,6 +47,7 @@ NODE_DEPENDENCIES = json.loads((ROOT / "package.json").read_text(encoding="utf-8
 NODE_PACKAGES = sorted(NODE_DEPENDENCIES)
 POPPLER = [("pdfinfo", "page counts"), ("pdftoppm", "page images"), ("pdfunite", "print files 00_*.pdf")]
 HOOK = ROOT / ".git/hooks/pre-commit"
+PUSH_HOOK, PUSH_HOOK_SOURCE = ROOT / ".git/hooks/pre-push", ROOT / "scripts/pre-push"
 HOOK_SOURCE = ROOT / "scripts/pre-commit"
 DATA_HOOK_SOURCE = ROOT / "scripts/pre-commit-data"
 DATA_CLONE = "git clone <URL of the private data repository> data   (docs/SETUP.md, setup on a new computer)"
@@ -204,14 +205,11 @@ def check_forms(config=None):
 
 
 def check_repo():
-    if not HOOK.exists():
-        add("repo", "pre-commit hook", "WARN", "not installed",
-            "cp scripts/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit")
-    elif HOOK.read_bytes() != HOOK_SOURCE.read_bytes():
-        add("repo", "pre-commit hook", "WARN", "differs from scripts/pre-commit",
-            "cp scripts/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit")
-    else:
-        add("repo", "pre-commit hook", "OK", "same as scripts/pre-commit")
+    for name, hook, source in (("pre-commit", HOOK, HOOK_SOURCE), ("pre-push", PUSH_HOOK, PUSH_HOOK_SOURCE)):
+        problem = ("not installed" if not hook.exists() else f"differs from scripts/{name}" if hook.read_bytes() != source.read_bytes()
+                   else "" if os.access(hook, os.X_OK) else "not executable: git skips it")
+        add("repo", f"{name} hook", "WARN" if problem else "OK", problem or f"same as scripts/{name}",
+            f"cp scripts/{name} .git/hooks/{name} && chmod +x .git/hooks/{name}" if problem else "")
     data_hook = L.DATA / ".git/hooks/pre-commit"
     hint = "cp scripts/pre-commit-data data/.git/hooks/pre-commit && chmod +x data/.git/hooks/pre-commit"
     if (L.DATA / ".git").is_dir():
@@ -248,16 +246,17 @@ def check_backup():
     import backup_lessons as B
     import datetime as dt
     try:
-        _, _, target, _ = B.settings()
+        _, sets, target, _ = B.settings()
     except SystemExit:
         return
-    newest = B.copies(target)
-    if not newest:
-        add("backup", "lessons backup", "WARN", f"no copies in {target}", "python3 scripts/backup_lessons.py")
-        return
-    age = (dt.datetime.now() - dt.datetime.fromtimestamp(newest[-1].stat().st_mtime)).days
-    add("backup", "lessons backup", "OK" if age <= 7 else "WARN", f"{len(newest)} copies, newest {age} day(s) old: {newest[-1].name}",
-        "" if age <= 7 else "python3 scripts/backup_lessons.py")
+    for name in sets:
+        newest = B.copies(target, name)
+        if not newest:
+            add("backup", f"{name} backup", "WARN", f"no copies in {target}", "python3 scripts/backup_lessons.py")
+            continue
+        age = (dt.datetime.now() - dt.datetime.fromtimestamp(newest[-1].stat().st_mtime)).days
+        add("backup", f"{name} backup", "OK" if age <= 7 else "WARN", f"{len(newest)} copies, newest {age} day(s) old: {newest[-1].name}",
+            "" if age <= 7 else "python3 scripts/backup_lessons.py")
 
 
 def check_drive():

@@ -6,7 +6,7 @@ Usage:
   python3 scripts/prepare_day.py copy 2026-11-09            # create the day folders that can be copied
   python3 scripts/prepare_day.py record 5-B 9 2026-11-09 [--not-rendered]
         # rendered: yes only if LibreOffice opens every .docx/.pptx of the day folder;
-        # then a dated copy of lessons/ and logs/ (scripts/backup_lessons.py)
+        # then dated copies of the iCloud folders that changed (scripts/backup_lessons.py)
 
 Without ATA_TRACK, 'status' ends with a line per track that has lessons on that day
 ('track <name>: <classes> lesson <N>'): a reminder only, the track is prepared separately
@@ -206,13 +206,8 @@ def record(entry, rendered=None, origin=None, backup=True):
 
 
 def backup_after_record():
-    """A dated copy of lessons/ and logs/ after a record (once per command); a failure never stops the record."""
-    try:
-        out = backup_lessons.backup()
-        if out:
-            print(f"backup: {out}")
-    except (OSError, SystemExit) as e:
-        print(f"backup: not made ({e})")
+    """Dated copies after a record (once per command); a failure never stops the record."""
+    backup_lessons.after_work()
 
 
 def track_lessons(date):

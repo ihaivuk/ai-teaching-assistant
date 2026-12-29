@@ -1,7 +1,7 @@
 ---
 name: mriia-core
 description: Спільне ядро скілів для Мрії (school.mriia.gov.ua) — дані з репозиторію ai-teaching-assistant, уроки дня, ID журналів, пошук уроку в Мрії, протокол «превʼю → так → запис» і журнал дій. Інші mriia-* скіли читають його першим. Українською.
-version: 0.1.33
+version: 0.1.34
 ---
 
 # mriia-core — ядро скілів для Мрії
@@ -137,6 +137,8 @@ python3 scripts/lessons.py on 2026-11-13 --json
 ```
 
 Без ПІБ учнів і без вмісту ДЗ.
+
+Після останнього рядка цієї роботи (не після кожного) у Claude Code — копія журналу дій поза iCloud: `python3 scripts/backup_lessons.py records`. У Cowork — не запускай: копії лежать на Mac вчителя.
 
 ## 7. База знань про Мрію
 

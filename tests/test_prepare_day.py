@@ -476,7 +476,7 @@ class Rendered(Pack):
 
 class BackupAfterRecord(Pack):
     def test_record_makes_a_copy(self):
-        with mock.patch.object(PD.backup_lessons, "backup", return_value=Path("/x/lessons_1.zip")) as b, mock.patch("sys.stdout"):
+        with mock.patch.object(PD.backup_lessons, "backup", return_value=[Path("/x/lessons_1.zip")]) as b, mock.patch("sys.stdout"):
             PD.record(self.build("2026-11-05"))
         b.assert_called_once()
 

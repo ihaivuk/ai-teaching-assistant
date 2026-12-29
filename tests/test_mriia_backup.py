@@ -1,4 +1,6 @@
 """Tests for scripts/mriia_backup.py on temporary folders (fake exports, no student data)."""
+import contextlib
+import io
 import json
 import os
 import sys
@@ -41,6 +43,34 @@ def export(path, sheets=SHEETS, rows=3):
         for i in range(rows - 1):
             ws.append([i + 1, "student", 10])
     wb.save(path)
+
+
+class TakeCommand(unittest.TestCase):
+    """The command line of take: one JSON line on stdout, then a copy of the records outside iCloud."""
+
+    def run_main(self, **take):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(sys, "argv", ["x", "take", CLS, "--since", "1"]), mock.patch.object(B, "take", **take), \
+                mock.patch.object(B.backup_lessons, "backup", return_value=[Path("/x/records_1.zip")]) as copy, \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                B.main()
+                code = 0
+            except SystemExit as e:
+                code = e.code
+        return code, out.getvalue(), err.getvalue(), copy
+
+    def test_copy_after_take(self):
+        code, out, err, copy = self.run_main(return_value={"class": CLS})
+        self.assertEqual((code, json.loads(out)), (0, {"class": CLS}))
+        self.assertIn("records_1.zip", err)
+        copy.assert_called_once_with(only=["records"])
+
+    def test_no_copy_while_waiting(self):
+        code, out, _, copy = self.run_main(side_effect=B.Wait("nothing new"))
+        self.assertEqual(code, 2)
+        self.assertTrue(out.startswith("WAIT"))
+        copy.assert_not_called()
 
 
 class Backup(unittest.TestCase):

@@ -1,14 +1,23 @@
 #!/usr/bin/env python3
-"""Dated zip copies of the lesson packs, the individual tests and the Mriia action log, outside iCloud.
+"""Dated zip copies of the iCloud folders with the teacher's work, outside iCloud.
 
 Usage:
-  python3 scripts/backup_lessons.py            # make a copy if something changed
+  python3 scripts/backup_lessons.py            # make a copy of every set that changed
+  python3 scripts/backup_lessons.py records    # only this set (records or lessons)
   python3 scripts/backup_lessons.py --list     # list copies
   python3 scripts/backup_lessons.py --force    # make a copy even without changes
 
+Two sets, each in archives of its own, so that a change in the small one does not copy the big one:
+  records_<stamp>.zip  a few MB: the Mriia action log, individual and family tests, student lists, grades,
+                       staff lists, Mriia check documents, Mriia journal copies. Holds student names and grades:
+                       stays on this Mac, readable by its owner only
+  lessons_<stamp>.zip  lesson packs
+Not copied: materials/ (big, the teacher has the originals) and files made again by a script (plan imports, reports).
+Made automatically by prepare_day.py record and copy (both sets) and mriia_backup.py take (records).
+
 iCloud only syncs: a deleted or overwritten file is gone on every device. The copies
 go to backup_dir from data/config/storage.md (a path from the home folder, outside
-iCloud). Kept: every copy of the last backup_keep_all_days days, then the newest copy of
+iCloud). The made-up files of examples/ are never copied. Kept for each set: every copy of the last backup_keep_all_days days, then the newest copy of
 each day up to backup_keep_days days back, and always the newest copy; older ones are deleted.
 A copy is skipped when the files (path, size, modification time) are the same as in the
 newest copy. A copy is written under a temporary name and renamed when complete, so a broken
@@ -25,25 +34,28 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
+import lessons as L
 import profiles as P
 
 STAMP = "%Y-%m-%d_%H%M%S"
-PREFIX = "lessons_"
-PART = ".part"   # a copy being written: .lessons_<stamp>.zip.part
+PART = ".part"   # a copy being written: .<set>_<stamp>.zip.part
+# set -> fields of storage.md with its folders (the top folder of each path); the small set first
+SETS = {"records": ("logs_dir", "individual_tests_dir", "family_tests_dir", "students_dir", "grades_dir", "staff_dir",
+                    "mriia_check_dir", "mriia_backup_dir"),
+        "lessons": ("base_dir",)}
 DATALESS = 0x40000000   # SF_DATALESS (macOS): the file's data is only in iCloud, reading it downloads it
 
 
 def settings():
+    """(root folder, {set: [top folders]}, folder of the copies, what to keep)."""
     fm, _ = P.storage()
     root = P.find_root(fm)
     if root is None:
         sys.exit("Root folder not found: see root_candidates in data/config/storage.md")
-    folders = [fm["base_dir"].split("/")[0], fm.get("logs_dir", "logs")]
-    if fm.get("individual_tests_dir"):
-        folders.append(fm["individual_tests_dir"].split("/")[0])
+    sets = {name: list(dict.fromkeys(fm[key].split("/")[0] for key in keys if fm.get(key))) for name, keys in SETS.items()}
     target = Path.home() / fm.get("backup_dir", "Backups/ai-teaching-assistant")
     keep = {"all_days": int(fm.get("backup_keep_all_days", 7)), "days": int(fm.get("backup_keep_days", 60))}
-    return root, folders, target, keep
+    return root, sets, target, keep
 
 
 def is_placeholder(p):
@@ -77,21 +89,22 @@ def fingerprint(items):
     return h.hexdigest()[:16]
 
 
-def copies(target):
-    return sorted(target.glob(PREFIX + "*.zip")) if target.is_dir() else []
+def copies(target, name="lessons"):
+    """Copies of a set, oldest first."""
+    return sorted(target.glob(f"{name}_*.zip")) if target.is_dir() else []
 
 
 def copy_time(path):
-    """Time of a copy from its name lessons_<stamp>.zip, or None."""
+    """Time of a copy from its name <set>_<stamp>.zip, or None."""
     try:
-        return datetime.strptime(path.stem[len(PREFIX):], STAMP)
+        return datetime.strptime(path.stem.partition("_")[2], STAMP)
     except ValueError:
         return None
 
 
-def last_fingerprint(target):
-    """Fingerprint of the newest readable copy; None if there is none (a broken copy is skipped)."""
-    for path in reversed(copies(target)):
+def last_fingerprint(target, name="lessons"):
+    """Fingerprint of the newest readable copy of a set; None if there is none (a broken copy is skipped)."""
+    for path in reversed(copies(target, name)):
         try:
             with zipfile.ZipFile(path) as z:
                 return json.loads(z.read("backup.json")).get("fingerprint")
@@ -119,25 +132,46 @@ def to_remove(paths, now, keep):
     return out
 
 
-def backup(force=False, now=None):
-    """Path of the new copy, or None when nothing changed."""
-    root, folders, target, keep = settings()
+def backup(force=False, now=None, only=None):
+    """Paths of the new copies: of the sets that changed (only: names of the sets to look at)."""
+    root, sets, target, keep = settings()
+    if root.resolve().is_relative_to(L.REPO.resolve()):   # examples/files
+        return []
+    now = now or datetime.now()
+    made = [backup_set(name, root, folders, target, keep, now, force) for name, folders in sets.items() if not only or name in only]
+    return [p for p in made if p]
+
+
+def after_work(only=None):
+    """Copies at the end of another script's work: says what was written, a failure never stops that script."""
+    try:
+        for path in backup(only=only) or []:
+            print(f"backup: {path}")
+    except (OSError, SystemExit) as e:
+        print(f"backup: not made ({e})")
+
+
+def backup_set(name, root, folders, target, keep, now, force=False):
+    """Path of the new copy of a set, or None when nothing changed."""
     all_items = list(files(root, folders))
     items = [(a, p) for a, p in all_items if not is_placeholder(p)]
     missing = len(all_items) - len(items)
     if missing:
         print(f"WARNING {missing} file(s) are only in iCloud, not on this Mac: not copied. "
-              "In Finder: right click the lessons folder > Download Now, then run again.")
-    fp = fingerprint(items)
-    if not force and fp == last_fingerprint(target):
+              f"In Finder: right click {', '.join(folders)} > Download Now, then run again.")
+    if not items:   # an empty copy would take the place of the newest good one
+        print(f"WARNING {name}: no files in {', '.join(folders)} of {root}: not copied")
         return None
-    now = now or datetime.now()
+    fp = fingerprint(items)
+    if not force and fp == last_fingerprint(target, name):
+        return None
     target.mkdir(parents=True, exist_ok=True)
-    for stale in target.glob("." + PREFIX + "*" + PART):   # left by a run that broke off
+    for stale in target.glob(f".{name}_*{PART}"):   # left by a run that broke off
         stale.unlink()
-    out = target / f"{PREFIX}{now.strftime(STAMP)}.zip"
+    out = target / f"{name}_{now.strftime(STAMP)}.zip"
     part = target / f".{out.name}{PART}"
     try:
+        part.touch(mode=0o600)   # names and grades: for the owner of this Mac only
         with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as z:
             for arc, p in items:
                 z.write(p, arc)
@@ -146,24 +180,29 @@ def backup(force=False, now=None):
     finally:
         if part.exists():
             part.unlink()
-    for old in to_remove(copies(target), now, keep):
+    for old in to_remove(copies(target, name), now, keep):
         old.unlink()
     return out
 
 
 def main():
+    only = [a for a in sys.argv[1:] if a not in ("--list", "--force")]
+    if [a for a in only if a not in SETS]:
+        sys.exit(__doc__)
     if "--list" in sys.argv:
-        _, _, target, _ = settings()
-        for c in copies(target):
-            print(f"{c.name}  {c.stat().st_size // 1024} KB")
-        print(f"{len(copies(target))} copies in {target}")
+        _, sets, target, _ = settings()
+        for name in only or sets:
+            for c in copies(target, name):
+                print(f"{c.name}  {c.stat().st_size // 1024} KB")
+            print(f"{name}: {len(copies(target, name))} copies in {target}")
         return
-    out = backup(force="--force" in sys.argv)
-    if out is None:
-        print("No changes since the last copy.")
-    else:
-        count = len(zipfile.ZipFile(out).namelist()) - 1
+    made = backup(force="--force" in sys.argv, only=only)
+    for out in made:
+        with zipfile.ZipFile(out) as z:
+            count = len(z.namelist()) - 1
         print(f"Wrote {out} ({count} files, {out.stat().st_size // 1024} KB)")
+    if not made:
+        print("No changes since the last copy.")
 
 
 if __name__ == "__main__":

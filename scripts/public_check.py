@@ -4,6 +4,7 @@
 Usage:
   python3 scripts/public_check.py              # files tracked by git in the code repository
   python3 scripts/public_check.py --staged     # files staged for the next commit (pre-commit hook)
+  python3 scripts/public_check.py --push REMOTE   # the commits a push would publish (pre-push hook: refs on stdin)
   python3 scripts/public_check.py --stdin      # any text stream, e.g. git log -p --all | ...
   python3 scripts/public_check.py FILE...      # given files
 
@@ -22,12 +23,18 @@ is never checked here. Two kinds of findings:
   ("9-A") or a real parallel ("9 klas...") next to a date, such as "a lesson of the 9th class
   appeared on 04.12" (not with --stdin; eval cases tagged examples-data use made-up data and
   are skipped).
+--push looks at every commit the remote does not have yet, not only at the last one: its changes (general
+patterns and exact values) and its examples/data (copies of the real teaching load). Branches backup/*
+(old history with the real classes) are refused whatever they hold.
 A line with the mark "public-check: fake" is skipped: made-up values in the tests of this script.
 Exit code 1 when anything is found.
 """
+import io
 import re
 import subprocess
 import sys
+import tarfile
+import tempfile
 from pathlib import Path
 
 import lessons as L   # read_teacher only: the paths here are given, never L.DATA
@@ -40,6 +47,7 @@ OWN_FILES = ("config/teacher.yaml", "config/classroom.md", "config/journal-book.
              "config/test-salt.md", "schedule", "exceptions", "tests")
 SAME_CLASSES = 3  # this many classes with the real group and student count make a finding
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+NEVER_PUSHED = "refs/heads/backup/"
 TEXT_DIRS = ("skills/", "docs/")  # and README*.md anywhere: texts checked for facts about the real classes
 UPPER = "\u0410-\u042f\u0406\u0407\u0404\u0490"
 # "9-A" (a class with its letter) or "9 klas..." / "3 i 4 klas..." (a parallel), Cyrillic letters
@@ -293,10 +301,56 @@ def stream_scan(text, values, author=""):
     return out
 
 
+def git(*args):
+    """Output of git in the code repository; a git error stops the check (and the push)."""
+    r = subprocess.run(["git", "-C", str(REPO), *args], capture_output=True)
+    if r.returncode:
+        sys.exit(f"git {args[0]}: {r.stderr.decode('utf-8', 'replace').strip()}")
+    return r.stdout
+
+
+def commit_examples(commit, data=PRIVATE):
+    """example_copies of the examples/data of a commit."""
+    if not git("ls-tree", commit, "examples/data"):
+        return []
+    with tempfile.TemporaryDirectory() as tmp:
+        with tarfile.open(fileobj=io.BytesIO(git("archive", commit, "examples/data"))) as tar:
+            for member in tar.getmembers():
+                if member.isfile():
+                    target = Path(tmp, member.name)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(tar.extractfile(member).read())
+        return [(f"{commit[:10]} {where.replace(tmp + '/', '')}", no, what, value)
+                for where, no, what, value in example_copies(data, Path(tmp, "examples/data"))]
+
+
+def push_findings(refs, remote, values, author="", data=PRIVATE):
+    """Findings in what a push would publish; refs: lines "<local ref> <commit> <remote ref> <remote commit>"."""
+    out, seen = [], set()
+    for line in refs:
+        if not line.strip():
+            continue
+        local, commit, target, _ = line.split()
+        if set(commit) == {"0"}:   # a branch deleted on the remote: nothing is published
+            continue
+        if any(ref.startswith(NEVER_PUSHED) for ref in (local, target)):
+            out.append((local, 0, "branch that is never pushed", target))
+            continue
+        new = [commit, "--not", f"--remotes={remote}"]
+        out += stream_scan(git("log", "-p", "-m", *new).decode("utf-8", "replace"), values, author)
+        for c in git("rev-list", *new, "--", *(f"examples/data/{f}" for f in OWN_FILES)).decode().split():
+            if c not in seen:
+                seen.add(c)
+                out += commit_examples(c, data)
+    return out
+
+
 def main(argv):
     values, author = private_values(), author_email()
     classes, parallels = real_classes()
-    if "--stdin" in argv:
+    if argv[:1] == ["--push"] and len(argv) >= 2:
+        findings = push_findings(sys.stdin.read().splitlines(), argv[1], values, author)
+    elif "--stdin" in argv:
         findings = stream_scan(sys.stdin.read(), values, author)
     else:
         staged = "--staged" in argv

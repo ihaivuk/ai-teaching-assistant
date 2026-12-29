@@ -1,0 +1,8 @@
+#!/bin/sh
+# Git pre-push hook of the code repository (public): stops a push that would publish private data.
+# Install (run yourself): cp scripts/pre-push .git/hooks/pre-push && chmod +x .git/hooks/pre-push
+# Every commit the remote does not have yet is checked, and branches backup/* are never pushed: they hold
+# the history from before the repository became public.
+python3 scripts/public_check.py --push "$1" && exit 0
+echo "Push stopped by .git/hooks/pre-push: private data must not go to the public repository." >&2
+exit 1

@@ -31,7 +31,9 @@ data/config/storage.md; export_file, export_sheets in data/config/mriia.md (the 
 holds no class name inside: the class is known by the file name only). The exports hold student names, grades and attendance: they stay
 in the iCloud root folder only and the output of this script never shows cell values.
 backup.json in each date folder records what was taken (class, file, sheets, size).
+After take a dated copy of the records outside iCloud is made (scripts/backup_lessons.py).
 """
+import contextlib
 import datetime as dt
 import glob
 import json
@@ -42,6 +44,7 @@ import time
 import warnings
 from pathlib import Path
 
+import backup_lessons
 import lessons as L
 import profiles as P
 import publish_prep
@@ -340,6 +343,8 @@ def main():
         except Wait as w:
             print(f"WAIT {w}")
             sys.exit(2)
+        with contextlib.redirect_stdout(sys.stderr):   # stdout is one JSON line
+            backup_lessons.after_work(only=["records"])
     elif cmd == "status":
         s = status(day)
         print(f"{s['semester']}  {s['date']}  {s['folder']}")

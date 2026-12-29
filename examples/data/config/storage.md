@@ -18,7 +18,7 @@ textbooks_dir: materials/textbooks          # підручники PDF, один
 textbooks_md_dir: "materials/textbooks-md/grade-{grade}"   # підручник у Markdown: файл на параграф і index.md (pdf_to_md.py)
 textbook_name: "Інформатика {grade} клас — {authors} ({publisher}, {year})"   # назва підручника: ім'я PDF без .pdf, поле book у Markdown і textbook у покажчику; {authors} — «Й. Ривкінд, Т. Лисенко»
 logs_dir: logs
-backup_dir: Backups/ai-teaching-assistant   # резервні копії lessons/, individual-tests/ і logs/ (шлях від домашньої папки, поза iCloud)
+backup_dir: Backups/ai-teaching-assistant   # резервні копії на цьому Mac (backup_lessons.py; шлях від домашньої папки, поза iCloud): records_*.zip — журнал дій, тести, списки, оцінки, копії журналів; lessons_*.zip — lessons/
 reports_dir: reports                # звіти .xlsx (mriia-journal-export)
 mriia_backup_dir: "backups/mriia/{semester}/{date}"   # копії журналів з Мрії (mriia-grades-backup): експорт .xlsx з ПІБ, оцінками й відвідуванням — лише тут, не в репозиторії й не на Google Drive; після кінця навчального року старі — в Кошик (`mriia_backup.py prune`)
 mriia_backup_file: "Журнал_{class}.xlsx"   # файл копії журналу класу в папці дня
@@ -38,7 +38,7 @@ annual_grades_file: "annual-grades_{school_year}.md"   # річні оцінки
 student_cards_dir: "grades/cards/{school_year}"   # картки учнів з річними оцінками, .docx (student_card.py)
 student_card_file: "Картка_{class}_{name}.docx"   # картка учня в student_cards_dir; {name} — ПІБ через «_»; перезаписується
 class_supervisors_file: "class-supervisors_{school_year}.md"   # класні керівники на навчальний рік (class_supervisors.py)
-backup_keep_all_days: 7             # резервні копії: усі копії за стільки останніх днів
+backup_keep_all_days: 7             # резервні копії кожного з двох видів: усі копії за стільки останніх днів
 backup_keep_days: 60                # і ще по одній (найновішій) на день за стільки днів; старіші видаляються, найновіша копія лишається завжди
 print_per_computer: "кабінет"      # колонка «Друк»: по копії на комп'ютер кабінету (classroom.md computers), один раз на урок паралелі
 print_per_student: "учень"         # колонка «Друк»: по копії на кожного учня класів уроку (teacher.yaml students)

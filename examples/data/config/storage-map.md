@@ -26,7 +26,7 @@ updated: 2026-12-15
 | Місце | Де | Що там |
 | --- | --- | --- |
 | Репозиторій | `~/Projects/ai-teaching-assistant` | Дані навчального процесу, скрипти, скіли; без матеріалів з авторським правом і без ПІБ |
-| Резервні копії | `~/Backups/ai-teaching-assistant/` | zip-копії `lessons/`, `individual-tests/` і `logs/` з iCloud на цьому Mac (`backup_dir`, `backup_keep_all_days` і `backup_keep_days` у `storage.md`) |
+| Резервні копії | `~/Backups/ai-teaching-assistant/` | zip-копії папок iCloud на цьому Mac (`backup_dir`, `backup_keep_all_days` і `backup_keep_days` у `storage.md`): `lessons_*.zip` — `lessons/`; `records_*.zip` — `logs/`, `individual-tests/`, `family-tests/`, `students/`, `grades/`, `staff/`, `mriia-check/`, `backups/`. У `records_*.zip` є ПІБ і оцінки (рішення вчителя 29.12.2026): архіви лишаються на цьому Mac, їх може читати лише його власник; не пересилати й не класти в репозиторій, у хмару чи на Google Drive. `materials/` не копіюються |
 | Тимчасова папка розмови | scratchpad Claude | Файли з ПІБ і оцінками на одну розмову (`mriia-journal-fill`, `mriia-thematic-fill`, `mriia-semester-grades`, `mriia-groups-check`, `mriia-check`) |
 
 ## Навчальний рік і семестр
@@ -49,7 +49,7 @@ updated: 2026-12-15
 4. **Напрям — лише iCloud → Google Drive.** Копії з Drive не беруться як джерело і назад автоматично не копіюються. Правку, зроблену на Drive, вчитель переносить в iCloud вручну (`drive_sync.py` показує такий файл як конфлікт).
 5. **Нове місце — спершу в карту.** Для нового виду файлу, якому немає місця, скіл нічого не створює, а пропонує вчителю рядок у цій карті (і поле в `storage.md` чи `drive-copy.md`); пише лише після згоди.
 6. **Корінь iCloud** — лише папки з карти. Корінь Google Drive — лише `README_CLASSROOM.docx`, `lessons/`, `journal/`, `forms/`, `apps-script/`, `students/` (лише `students/evacuation/`), `family-tests/` і `individual-tests/` (лише нотатки й картки з посиланням).
-7. **ПІБ і оцінки** — лише там, де в колонці «ПІБ і оцінки» стоїть «так», і в тимчасовій папці розмови. Ніколи — у репозиторії, `logs/`, `reports/` і в `lessons/` (ні в iCloud, ні на Google Drive), крім папок тестів у `base/` (і в папках тестів у папці уроку напряму `<track>`).
+7. **ПІБ і оцінки** — лише там, де в колонці «ПІБ і оцінки» стоїть «так», в архівах `records_*.zip` резервних копій на Mac і в тимчасовій папці розмови. Ніколи — у репозиторії, `logs/`, `reports/` і в `lessons/` (ні в iCloud, ні на Google Drive), крім папок тестів у `base/` (і в папках тестів у папці уроку напряму `<track>`).
 8. **Що бачать інші.** Корінь Google Drive цілком не поширюється (`share_root: false`). За потреби вчитель відкриває окремі папки чи файли: учням — файли чи папку `class/` уроку, колегам — потрібні уроки. `teacher/` учням не відкривають, `journal/`, `forms/`, `apps-script/`, `students/`, `family-tests/` і `individual-tests/` нікому не відкривають (учні отримують посилання на заповнення форми, а не доступ до файлу). Доступи змінює лише вчитель: скіли й скрипти доступів не змінюють.
 9. **Нічого не видаляти.** Скіли й скрипти не видаляють файлів у сховищах і без згоди не перезаписують наявного. Старе — в Кошик, лише окремою командою після згоди вчителя (`mriia_backup.py prune --yes`).
 10. **Назви.** Папки й службові файли — латиницею, англійською (`lessons/`, `pack.md`, `00_day_note.docx`); файли, які бачать учні й вчитель, — українською (`Практичне_завдання.docx`). Заповнювачі в шаблонах — `<semester>`, `<date>`, `<grade>`.

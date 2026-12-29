@@ -31,7 +31,8 @@ class Backup(unittest.TestCase):
         (self.root / "materials/book.pdf").write_text("big", encoding="utf-8")
         (self.root / "lessons/.DS_Store").write_text("", encoding="utf-8")
         self.keep = {"all_days": 2, "days": 5}
-        self.patch = mock.patch.object(B, "settings", lambda: (self.root, ["lessons", "logs"], self.target, self.keep))
+        self.sets = {"lessons": ["lessons", "logs"]}
+        self.patch = mock.patch.object(B, "settings", lambda: (self.root, self.sets, self.target, self.keep))
         self.patch.start()
         self.clock = datetime(2026, 11, 15, 10, 0, 0)
 
@@ -42,9 +43,10 @@ class Backup(unittest.TestCase):
     def run_backup(self, **kw):
         self.clock += timedelta(minutes=1)
         with redirect_stdout(io.StringIO()) as out:
-            path = B.backup(now=self.clock, **kw)
+            made = B.backup(now=self.clock, **kw)
         self.output = out.getvalue()
-        return path
+        self.assertLessEqual(len(made), 1)
+        return made[0] if made else None
 
     def test_first_copy_holds_lessons_and_logs_only(self):
         out = self.run_backup()
@@ -52,13 +54,64 @@ class Backup(unittest.TestCase):
         self.assertEqual(sorted(names), ["backup.json", "lessons/a/lesson.md", "logs/log.md"])
         self.assertEqual(json.loads(zipfile.ZipFile(out).read("backup.json"))["files"], 2)
 
-    def test_individual_tests_are_copied(self):
+    def test_folders_of_the_sets(self):
         self.patch.stop()
         try:
             with mock.patch.object(B.P, "find_root", lambda fm=None: self.root):
-                self.assertEqual(B.settings()[1], ["lessons", "logs", "individual-tests"])
+                sets = B.settings()[1]
+            self.assertEqual(sets, {"records": ["logs", "individual-tests", "family-tests", "students", "grades", "staff", "mriia-check", "backups"],
+                                    "lessons": ["lessons"]})
+            # every top folder of storage.md is copied or left out on purpose
+            tops = {v.split("/")[0] for k, v in B.P.storage()[0].items() if k.endswith("_dir") and k != "backup_dir"}
+            self.assertEqual(tops - {f for folders in sets.values() for f in folders}, {"materials", "mriia-plan-import", "reports"})
         finally:
             self.patch.start()
+
+    def two_sets(self):
+        self.sets.clear()
+        self.sets.update(records=["logs"], lessons=["lessons"])
+
+    def test_only_the_changed_set_is_copied(self):
+        self.two_sets()
+        self.assertEqual([p.name.split("_")[0] for p in B.backup(now=self.clock)], ["records", "lessons"])
+        f = self.root / "logs/log.md"
+        f.write_text("another line", encoding="utf-8")
+        later = self.clock + timedelta(hours=1)
+        made = B.backup(now=later)
+        self.assertEqual([p.name for p in made], ["records_2026-11-15_110000.zip"])
+        self.assertEqual(sorted(zipfile.ZipFile(made[0]).namelist()), ["backup.json", "logs/log.md"])
+        self.assertEqual((len(B.copies(self.target, "records")), len(B.copies(self.target))), (2, 1))
+
+    def test_one_set_on_request(self):
+        self.two_sets()
+        self.assertEqual([p.name.split("_")[0] for p in B.backup(now=self.clock, only=["records"])], ["records"])
+
+    def test_old_copies_of_a_set_do_not_touch_the_other(self):
+        self.two_sets()
+        B.backup(now=datetime(2026, 1, 1, 10))
+        B.backup(now=self.clock, only=["records"], force=True)
+        self.assertEqual([len(B.copies(self.target, n)) for n in ("records", "lessons")], [1, 1])
+
+    def test_copy_is_readable_by_the_owner_only(self):
+        self.assertEqual(self.run_backup().stat().st_mode & 0o777, 0o600)
+
+    def test_empty_folders_never_replace_a_good_copy(self):
+        good = self.run_backup()
+        self.sets["lessons"] = ["gone"]
+        self.assertIsNone(self.run_backup(force=True))
+        self.assertIn("no files", self.output)
+        self.assertEqual(B.copies(self.target), [good])
+
+    def test_made_up_files_of_the_examples_are_not_copied(self):
+        with mock.patch.object(B.L, "REPO", self.root.parent):
+            self.assertIsNone(self.run_backup(force=True))
+        self.assertFalse(self.target.exists())
+
+    def test_after_work_never_stops_the_caller(self):
+        for error in (OSError("disk full"), SystemExit("Root folder not found")):
+            with mock.patch.object(B, "backup", side_effect=error), redirect_stdout(io.StringIO()) as out:
+                B.after_work()
+            self.assertIn("backup: not made", out.getvalue())
 
     def test_no_changes_no_copy(self):
         self.run_backup()
