@@ -3,7 +3,7 @@ main_storage: iCloud Drive         # основне сховище: корінь
 helper_storage: Google Drive       # допоміжне сховище: корінь — папка ai-teaching-assistant-classroom
 share_root: false                  # корінь Google Drive цілком не поширюється; лише окремі папки чи файли за потреби (рішення вчителя 28.11.2026)
 verified: 2026-11-28               # коли карту звірено з папками на Mac
-updated: 2026-12-15
+updated: 2026-12-29
 ---
 
 # Сховища проєкту
@@ -36,7 +36,7 @@ updated: 2026-12-15
 | Що | Формат | Приклад | Де вже так |
 | --- | --- | --- | --- |
 | Навчальний рік | `YYYY-YY` — рік початку й дві останні цифри року кінця | `2026-27` | `data/calendar/2026-27.md` |
-| Семестр | `YYYY-YY-sN` — навчальний рік і номер семестру | `2026-27-s1`, `2026-27-s2` | `data/schedule/`, `data/exceptions/`, `data/thematic-plan/`, `data/tests/`, iCloud `lessons/`, `family-tests/`, `individual-tests/`, `mriia-plan-import/`, `backups/mriia/`, Google Drive `lessons/`, `journal/`, `forms/` |
+| Семестр | `YYYY-YY-sN` — навчальний рік і номер семестру | `2026-27-s1`, `2026-27-s2` | `data/schedule/`, `data/exceptions/`, `data/thematic-plan/`, `data/tests/`, iCloud `lessons/`, `family-tests/`, `individual-tests/`, `mriia-plan-import/`, `backups/mriia/`, `backups/journal/`, Google Drive `lessons/`, `journal/`, `forms/` |
 | Паралель | `grade-NN` — дві цифри | `grade-05`, `grade-11` | `data/thematic-plan/<semester>/`, iCloud `lessons/<semester>/base/`, `family-tests/<semester>/`, `individual-tests/<semester>/`, `mriia-plan-import/<semester>/`, Google Drive `forms/<semester>/`, `forms/<semester>/family/` |
 
 Папки по навчальних роках і семестрах мають назву семестру: вона вже містить рік, тож окремої папки року немає. Інших написань («2026-2027», «26-27», «I семестр») у назвах і полях не буває; у тексті для людей рік і семестр пишуть словами.
@@ -85,6 +85,7 @@ updated: 2026-12-15
 | `logs/` | Журнал дій у Мрії `mriia-actions-YYYY-MM.md`, лише дописувати | `mriia-*` | ні | ні |
 | `reports/` | Звіти `.xlsx` звірки журналів Мрії; папка з'являється з першим звітом | `mriia-journal-export` | ні | ні |
 | `backups/mriia/<semester>/<date>/` | Копії журналів з Мрії: `Журнал_<class>.xlsx` і `backup.json`; після кінця навчального року — в Кошик | `mriia_backup.py` (`mriia-grades-backup`) | так | ніколи |
+| `backups/journal/<semester>/` | Копії ЧЖ — таблиці `journal_<semester>` з Google Drive: `journal_<semester>_<time>.xlsx` (`journal_backup_dir`, `journal_backup_file` у `storage.md`), нова лише коли таблиця змінилася; наявні не перезаписуються й не видаляються (рішення вчителя 29.12.2026) | `journal_backup.py` (`mriia-journal-fill`, `mriia-grades-backup` та інші скіли, що читають ЧЖ) | так | ніколи |
 | `staff/` | Списки людей школи з ПІБ (`staff_dir`, файли — `staff_file`, `class_supervisors_file`, `teaching_load_file` у `storage.md`); читає `class_supervisors.py` (скіл `class-supervisors`) | вчитель; Claude на прохання вчителя | так (ПІБ) | ніколи |
 | `staff/staff_<date>.md` | Список співробітників школи (ПІБ і предмети) — знімок станом на `<date>` (поле `as_of`); поточний — найновіший | вчитель | так (ПІБ) | ніколи |
 | `staff/class-supervisors_<school-year>.md` | Класні керівники на навчальний рік; `verified: false` — перенесено з попереднього року, може бути частково не актуалізовано | вчитель | так (ПІБ) | ніколи |

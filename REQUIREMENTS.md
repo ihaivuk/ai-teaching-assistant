@@ -152,7 +152,7 @@ Required for: the whole project. Check: `core`.
 
 ### `openpyxl`
 
-Required for: `test_grading.py`, `plan_export.py`, `journal_fill.py`, `journal_check.py`, `mriia_backup.py`, `mriia-check`, `mriia-groups-check`. Check: `xlsx`.
+Required for: `test_grading.py`, `plan_export.py`, `journal_fill.py`, `journal_check.py`, `mriia_backup.py`, `journal_backup.py`, `mriia-check`, `mriia-groups-check`. Check: `xlsx`.
 
 - **Why:** the only third-party Python package; .xlsx is the format of Mriia's exports and templates, of Google Sheets exports and of the reports for the teacher.
 - **Used for:** reading and writing .xlsx files in these scripts.

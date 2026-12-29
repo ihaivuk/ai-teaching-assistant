@@ -9,11 +9,11 @@ Usage:
 
 Two sets, each in archives of its own, so that a change in the small one does not copy the big one:
   records_<stamp>.zip  a few MB: the Mriia action log, individual and family tests, student lists, grades,
-                       staff lists, Mriia check documents, Mriia journal copies. Holds student names and grades:
+                       staff lists, Mriia check documents, copies of the Mriia journals and of the journal table. Holds student names and grades:
                        stays on this Mac, readable by its owner only
   lessons_<stamp>.zip  lesson packs
 Not copied: materials/ (big, the teacher has the originals) and files made again by a script (plan imports, reports).
-Made automatically by prepare_day.py record and copy (both sets) and mriia_backup.py take (records).
+Made automatically by prepare_day.py record and copy (both sets), mriia_backup.py take and journal_backup.py take (records).
 
 iCloud only syncs: a deleted or overwritten file is gone on every device. The copies
 go to backup_dir from data/config/storage.md (a path from the home folder, outside
@@ -42,7 +42,7 @@ STAMP = "%Y-%m-%d_%H%M%S"
 PART = ".part"   # a copy being written: .<set>_<stamp>.zip.part
 # set -> fields of storage.md with its folders (the top folder of each path); the small set first
 SETS = {"records": ("logs_dir", "individual_tests_dir", "family_tests_dir", "students_dir", "grades_dir", "staff_dir",
-                    "mriia_check_dir", "mriia_backup_dir"),
+                    "mriia_check_dir", "mriia_backup_dir", "journal_backup_dir"),
         "lessons": ("base_dir",)}
 DATALESS = 0x40000000   # SF_DATALESS (macOS): the file's data is only in iCloud, reading it downloads it
 

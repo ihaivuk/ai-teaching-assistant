@@ -30,6 +30,9 @@ class Base(unittest.TestCase):
     def detail(self, name):
         return next(r["detail"] for r in C.rows if r["name"] == name)
 
+    def hint(self, name):
+        return next(r["hint"] for r in C.rows if r["name"] == name)
+
 
 class FindTool(Base):
     def test_outside_path(self):
@@ -129,9 +132,35 @@ class Account(Base):
             (root / "skills" / name / "SKILL.md").write_text(f"---\nname: {name}\ndescription: d\nversion: {v}\n---\n")
         return manifest
 
-    def run_check(self):
+    def run_check(self, sync=True):
         with mock.patch.object(C, "SYNCED", self.tmp / "synced"), mock.patch.object(C, "SYNCED_SKILLS", self.tmp / "skills"):
-            C.check_account()
+            C.check_account(sync)
+
+    def test_sync_setting(self):
+        files = [self.tmp / "local.json", self.tmp / "user.json"]
+        self.assertTrue(C.plugins_sync_here(files))
+        files[0].write_text('{"permissions": {}}')
+        files[1].write_text("not json")
+        self.assertTrue(C.plugins_sync_here(files))
+        files[0].write_text('{"syncClaudeAiPlugins": false}')
+        self.assertFalse(C.plugins_sync_here(files))
+
+    def test_project_settings_do_not_turn_sync_off(self):
+        files = [self.tmp / n for n in ("local.json", "project.json", "user.json")]
+        files[1].write_text('{"syncClaudeAiPlugins": false}')
+        with mock.patch.object(C, "CLAUDE_SETTINGS", files):
+            self.assertTrue(C.plugins_sync_here())
+
+    def test_sync_here(self):
+        self.synced_copy("0.0.1", {})
+        self.run_check(sync=True)
+        self.assertEqual(self.status("plugin sync here"), "WARN")
+        self.assertNotIn("another folder", self.hint("plugin in account"))
+        C.rows.clear()
+        self.run_check(sync=False)
+        self.assertEqual(self.status("plugin sync here"), "OK")
+        self.assertEqual(self.status("plugin in account"), "WARN")
+        self.assertIn("another folder", self.hint("plugin in account"))
 
     def test_no_copy(self):
         self.run_check()

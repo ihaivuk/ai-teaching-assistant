@@ -47,6 +47,7 @@ data/
 
    ```json
    {
+     "syncClaudeAiPlugins": false,
      "permissions": {
        "additionalDirectories": [
          "/Users/<user>/Library/Mobile Documents/com~apple~CloudDocs/Teaching/ai-teaching-assistant-files",
@@ -65,6 +66,8 @@ data/
      }
    }
    ```
+
+   `syncClaudeAiPlugins: false` — у цьому проєкті не завантажуються плагіни з акаунта claude.ai: скіли тут ідуть із самого репозиторію (`.claude/skills`), а плагін для Cowork повторював би їх, часто старішими. Інші плагіни акаунта в цьому проєкті теж не видно; в інших папках усе як було.
 
    `allow` — сайти, на яких Claude in Chrome працює без окремого запиту (Мрія, Google Drive, Apps Script); у репозиторії їх немає, щоб клон не давав цього доступу сам.
 

@@ -18,10 +18,12 @@ textbooks_dir: materials/textbooks          # підручники PDF, один
 textbooks_md_dir: "materials/textbooks-md/grade-{grade}"   # підручник у Markdown: файл на параграф і index.md (pdf_to_md.py)
 textbook_name: "Інформатика {grade} клас — {authors} ({publisher}, {year})"   # назва підручника: ім'я PDF без .pdf, поле book у Markdown і textbook у покажчику; {authors} — «Й. Ривкінд, Т. Лисенко»
 logs_dir: logs
-backup_dir: Backups/ai-teaching-assistant   # резервні копії на цьому Mac (backup_lessons.py; шлях від домашньої папки, поза iCloud): records_*.zip — журнал дій, тести, списки, оцінки, копії журналів; lessons_*.zip — lessons/
+backup_dir: Backups/ai-teaching-assistant   # резервні копії на цьому Mac (backup_lessons.py; шлях від домашньої папки, поза iCloud): records_*.zip — журнал дій, тести, списки, оцінки, копії журналів з Мрії й ЧЖ; lessons_*.zip — lessons/
 reports_dir: reports                # звіти .xlsx (mriia-journal-export)
 mriia_backup_dir: "backups/mriia/{semester}/{date}"   # копії журналів з Мрії (mriia-grades-backup): експорт .xlsx з ПІБ, оцінками й відвідуванням — лише тут, не в репозиторії й не на Google Drive; після кінця навчального року старі — в Кошик (`mriia_backup.py prune`)
 mriia_backup_file: "Журнал_{class}.xlsx"   # файл копії журналу класу в папці дня
+journal_backup_dir: "backups/journal/{semester}"   # копії ЧЖ — таблиці journal_<semester> з Google Drive (journal_backup.py): .xlsx з ПІБ, оцінками й відвідуванням — лише тут, не в репозиторії й не на Google Drive; нічого не перезаписується
+journal_backup_file: "journal_{semester}_{time}.xlsx"   # файл копії ЧЖ; {time} — коли зроблено, YYYY-MM-DD_HHMMSS
 downloads_candidates: ["Downloads", "mnt/Downloads"]   # куди Chrome зберігає завантаження (шляхи від домашньої папки: Mac, Cowork); звідси скрипт забирає експорт
 mriia_check_dir: "mriia-check/{semester}"   # документи звірки з Мрією (mriia-check: склад груп, розклад тижня), по семестрах; до 09.12.2026 — mriia-lists-check, до 07.12.2026 — у корені
 mriia_check_file: "Звірка_з_Мрією_{date}.docx"   # інструкція адміністратору Мрії зі звірки в mriia_check_dir; {date} — день створення, YYYY-MM-DD
@@ -48,7 +50,7 @@ plan_template: materials/templates/mriia-plan-template.xlsx   # порожній
 plan_dir: "mriia-plan-import/{semester}"        # заповнені шаблони КТП для імпорту в Мрію (до 09.12.2026 — thematic-plan/)
 track_plan_dir: "mriia-plan-import/{semester}/{track}"   # заповнені шаблони КТП напряму (ATA_TRACK), окремо від основних
 plan_file: "mriia-plan-import_grade-{grade}.xlsx"   # {grade} — дві цифри; до 09.12.2026 — КТП_<grade>_клас.xlsx
-updated: 2026-12-15
+updated: 2026-12-29
 ---
 
 # Де лежать матеріали

@@ -307,7 +307,24 @@ def check_access(root=None, drive=None, allowed=None):
                 f'add "{folder}" to permissions.additionalDirectories in {LOCAL_SETTINGS} (or answer the prompt with "always")')
 
 
-def check_account():
+def plugins_sync_here(files=None):
+    """False when syncClaudeAiPlugins turns off the plugins synced from the account: Claude Code reads it from the local
+    and the user settings, not from .claude/settings.json."""
+    for f in files or (CLAUDE_SETTINGS[0], CLAUDE_SETTINGS[2]):
+        try:
+            if json.loads(Path(f).read_text(encoding="utf-8")).get("syncClaudeAiPlugins") is False:
+                return False
+        except (OSError, ValueError):
+            continue
+    return True
+
+
+def check_account(sync=None):
+    sync = plugins_sync_here() if sync is None else sync
+    add("account", "plugin sync here", "WARN" if sync else "OK",
+        "the account plugin is loaded next to skills/: every skill twice, the second one maybe older" if sync
+        else "off in this project: only skills/ is used",
+        f'add "syncClaudeAiPlugins": false to {LOCAL_SETTINGS}' if sync else "")
     manifest, skills, _ = build_plugin.check()
     copy = synced_plugin(manifest["name"])
     if copy is None:
@@ -323,7 +340,8 @@ def check_account():
         same = theirs == manifest["version"] and not differ
         add("account", "plugin in account", "OK" if same else "WARN",
             f"{theirs}" + ("" if same else f", repository {manifest['version']}; " + "; ".join(differ)),
-            "" if same else "build and upload the plugin again")
+            "" if same else "build and upload the plugin again"
+            + ("" if sync else " (uploaded already? sync is off here: a session in another folder refreshes this copy)"))
     names = {n for n, _ in skills}
     stale = sorted(p.parent.name for p in SYNCED_SKILLS.glob("*/*/SKILL.md") if p.parent.name in names) if SYNCED_SKILLS.is_dir() else []
     if stale:
