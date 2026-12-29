@@ -8,14 +8,14 @@
 | Запит | Що повертає (ключові поля) |
 | --- | --- |
 | `/api/v2/profile/me` | профіль вчителя |
-| `/api/v2/diary/teachers/me/subjects` | `items[]`: `educationalPlanYearId`, `classId`, `className`, `classGroupName`, `disciplineName`, `teachers[]` |
+| `/api/v2/diary/teachers/me/subjects` | `items[]`: `educationalPlanYearId`, `classId`, `className`, `classGroupName`, `disciplineName`, `teachers[]`; список може бути **неповним**: журнал класу сімейної форми, який вчитель відкриває й редагує, тут відсутній (29.12.2026, `journal.md`, «Журнали сімейної форми») |
 | `/api/v2/diary/teachers/me/substitutes` | заміни |
 | `/api/v2/educational-plan-years/{epy}/navigation?classId={classId}` | `subjectJournals[]`, `specialJournals[]` (зауваження, БЖД, екскурсії) |
 | `/api/v2/educational-plan-years/{epy}/info` | класи журналу |
 | `/api/v2/lesson-planning/educational-plan-years/{epy}` | `items[]`: `lessonId`, `day`, `startTime`, `endTime`, `topics[]` (`lessonTopicId`, `name`), `homeworks[]` (`homeworkId`, `homework` — текст, `fileCount`; ДЗ, задані на цьому уроці), `summativeColumns[]`, `isEditable`, `isExpired` |
 | `/api/v2/class-lessons/{lessonId}/details` | `day`, `lessonNumber`, `startTime`, `className`, `classGroupName`, `canEdit`, `isExpired`; формат уроку (28.11.2026): `isOnline` — підсумок, `generalLessonLink` — покликання на всі уроки журналу, `singleLessonLink` — на цей урок (важить більше), `isMarkedAsOffline` — «Провести цей урок офлайн» за загального покликання (скіл `mriia-online-lessons`) |
 | `/api/v2/class-lessons/{lessonId}/topics` | теми уроку |
-| `/api/v2/class-lessons/{lessonId}/columns` | колонки оцінювання (`name`, `isAutoCreated`, `hasScore`) |
+| `/api/v2/class-lessons/{lessonId}/columns` | колонки оцінювання (`name`, `isAutoCreated`, `hasScore`; 29.12.2026: `id`, `isSummative`, `recommendationTypeCode`, `recommendedToScoreTypeName` — куди йдуть оцінки колонки, `columns.md`) |
 | `/api/v2/class-lessons/{lessonId}/homeworks` | `items[]`: `id`, `lessonDay`, `deadline`, `description`, `receivedCount`, `totalCount`, `completedCount`, `filesCount`, `isAssessed`; і ДЗ цього уроку (`lessonDay` = дата уроку), і ДЗ попередніх уроків із дедлайном на цю дату |
 | `/api/v2/class-lessons/{lessonId}/homework-tests` | тести в ДЗ |
 | `/api/v2/class-lessons/{lessonId}/materials` | `files[]` (`id`, `name`, `size` — рядок «0.20 MB», `fileSize` — байти, `fileUrl`, `showToPupil`, `lastModify`; `fileUrl` не виводь), `materials[]` (конспекти: `id`, `name`, `status` — `Published`, `lastModify`), `note`, `tests[]`, `lms[]` |
