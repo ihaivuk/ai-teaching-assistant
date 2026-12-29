@@ -3,6 +3,9 @@
 A fake semester 2 is built in a temporary folder: a copy of the semester 1 schedule with
 the dates of semester 2 (calendar: 2027-01-11..2027-05-31) and, if needed, a small plan.
 """
+import contextlib
+import datetime as dt
+import io
 import os
 import re
 import shutil
@@ -111,6 +114,46 @@ class ChoosingSemester(TwoSemesters):
         self.assertEqual(L.take_option(["class", "5-A", "--semester", S2, "--json"], "--semester"),
                          (S2, ["class", "5-A", "--json"]))
         self.assertEqual(L.take_option(["on", "x"], "--semester"), (None, ["on", "x"]))
+
+
+class MissingSchedule(unittest.TestCase):
+    """The example data: the calendar has semester 2 (2027-01-11..2027-05-31), the schedule folder does not."""
+
+    def test_given_date_in_the_term_stops(self):
+        for day in ("2027-01-11", "2027-02-01", "2027-03-23", "2027-05-31"):
+            with self.assertRaises(SystemExit) as e:
+                L.semester_for(L.date(day))
+            self.assertIn(f"{S2}.md", str(e.exception))
+
+    def test_dates_outside_the_term_as_before(self):
+        for day in ("2026-08-20", "2026-12-18", "2026-12-25", "2027-01-10", "2027-07-01"):
+            self.assertEqual(L.semester_for(L.date(day)), S1, day)
+
+    def test_day_commands_do_not_call_it_a_free_day(self):
+        with self.assertRaises(SystemExit) as e:
+            P.day("2027-01-14")
+        self.assertIn(f"{S2}.md", str(e.exception))
+
+    def test_today_by_default_warns_once_and_goes_on(self):
+        class Today(dt.date):
+            @classmethod
+            def today(cls):
+                return cls(2027, 2, 1)
+        err = io.StringIO()
+        with mock.patch.object(L.dt, "date", Today), mock.patch.object(L, "_warned", set()), contextlib.redirect_stderr(err):
+            self.assertEqual([L.semester_for(), L.pick_semester()], [S1, S1])
+        self.assertEqual(err.getvalue().count("WARNING"), 1)
+        self.assertIn(f"{S2}.md", err.getvalue())
+
+    def test_term_ids_follow_the_calendar(self):
+        self.assertEqual([(sem, start.isoformat()) for sem, _, start, _ in L.calendar_terms()],
+                         [(S1, "2026-09-01"), (S2, "2027-01-11")])
+
+
+class ScheduleAdded(TwoSemesters):
+    def test_nothing_is_missing(self):
+        for day in ("2026-11-15", "2026-12-25", "2027-01-11", "2027-05-31"):
+            self.assertIsNone(L.missing_schedule(L.date(day)), day)
 
 
 class NumberingWithoutPlan(TwoSemesters):

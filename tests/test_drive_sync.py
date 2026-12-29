@@ -195,6 +195,13 @@ class Run(unittest.TestCase):
         self.assertIn(f"evacuation lists {sem}: new 1", out)
         self.assertEqual(self.run_sync("2026-11-23", "2026-11-23")[0], {"same": 3})
 
+    def test_days_of_a_term_without_schedule_are_skipped(self):
+        sem = D.L.semester_for(D.L.date("2026-12-18"))
+        self.assertEqual(D.semesters_of("2026-12-18", "2027-01-12"), [sem])
+        self.assertEqual(D.semesters_of("2027-01-11", "2027-01-12"), [])  # not filed under the past semester
+        put(D.evacuation_folder(self.root, sem) / "list_5-A.pdf")
+        self.assertEqual(self.run_sync("2027-01-11", "2027-01-11")[0], {})
+
     def test_only_notes_and_board_files_of_the_tests(self):
         sem = D.L.semester_for(D.L.date("2026-11-23"))
         fm, artifacts = D.P.storage()

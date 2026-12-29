@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _data  # noqa: E402,F401  (examples/data before the scripts are imported)
 import journal_check as J  # noqa: E402
 import lessons as L  # noqa: E402
+import test_semesters as TS  # noqa: E402
 
 A, B, V, G = "\u0410", "\u0411", "\u0412", "\u0413"  # class letters
 COLLECT = Path(__file__).resolve().parent.parent / "skills/mriia-journal-export/scripts/collect.js"
@@ -45,6 +46,12 @@ class Expect(unittest.TestCase):
         self.assertEqual([r[:3] for r in rows], [["2026-11-05", "11:05", 9], ["2026-11-12", "11:05", 10]])
         self.assertTrue(all(len(r[3]) <= J.TOPIC_PREFIX for r in rows))
         self.assertEqual([r[0] for r in out["classes"][1][2]], ["2026-11-03", "2026-11-10", "2026-11-12"])
+
+    def test_term_without_schedule_stops(self):
+        for start, end in (("2027-01-11", "2027-01-15"), ("2026-12-14", "2027-01-15")):
+            with self.assertRaises(SystemExit) as e:
+                J.expect(start, end)
+            self.assertIn("2026-27-s2.md", str(e.exception))
 
     def test_all_classes(self):
         out = J.expect("2026-11-11", "2026-11-11")
@@ -89,8 +96,8 @@ class Analyse(unittest.TestCase):
 
     def test_exception_rows_for_moves(self):
         r = self.report([row("9-" + G, "2026-11-12", "missing", 15, 0, [], t="09:10"), row("9-" + G, "2026-11-09", "extra", None, t="08:15")])
-        lines, path = J.exception_rows(r)
-        self.assertEqual(len(lines), 1)
+        (path, lines), = J.exception_rows(r)
+        self.assertEqual((path.name, len(lines)), ("2026-27-s1.md", 1))
         cells = [c.strip() for c in lines[0].strip("|").split("|")]
         self.assertEqual((cells[0], cells[1], cells[2], cells[4], cells[5]), ("2026-11-12", "2", "9-" + G, "2026-11-09", "1"))
 
@@ -106,6 +113,33 @@ class Analyse(unittest.TestCase):
             first = wb[labels["sheet_schedule"]]
             self.assertEqual(first.cell(2, 1).value, labels["missing"])
             self.assertEqual(first.cell(1, 2).value, labels["class"])
+
+
+class ExceptionRowsOfTwoSemesters(TS.TwoSemesters):
+    """Rows go to the file of the lesson's semester, with its action word and its bell times, whatever today is."""
+
+    def setUp(self):
+        super().setUp()
+        s2 = L.schedule_path(TS.S2)
+        text = s2.read_text(encoding="utf-8")
+        self.assertIn("| 09:10", text)
+        s2.write_text(text.replace("| 09:10", "| 09:20"), encoding="utf-8")
+        for sem in (TS.S1, TS.S2):
+            (L.EXCEPTIONS / f"{sem}.md").write_text(f'---\naction_move: "move-{sem}"\n---\n', encoding="utf-8")
+
+    def rows(self, *moves):
+        r = J.analyse({"from": "2026-12-01", "to": "2027-01-31", "errors": [], "rows": [
+            x for d, t, to_d, to_t in moves for x in (row("9-" + G, d, "missing", 15, 0, [], t=t), row("9-" + G, to_d, "extra", None, t=to_t))]})
+        return [(path.name, [[c.strip() for c in line.strip("|").split("|")] for line in lines]) for path, lines in J.exception_rows(r)]
+
+    def test_each_move_in_its_semester(self):
+        cls = "9-" + G
+        self.assertEqual(self.rows(("2026-12-10", "09:10", "2026-12-08", "08:15"), ("2027-01-14", "09:20", "2027-01-12", "08:15")), [
+            (f"{TS.S1}.md", [["2026-12-10", "2", cls, f"move-{TS.S1}", "2026-12-08", "1", ""]]),
+            (f"{TS.S2}.md", [["2027-01-14", "2", cls, f"move-{TS.S2}", "2027-01-12", "1", ""]])])
+
+    def test_no_moves_no_rows(self):
+        self.assertEqual(self.rows(), [])
 
 
 if __name__ == "__main__":

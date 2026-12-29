@@ -48,6 +48,9 @@ def norm(text, size=TOPIC_PREFIX):
 
 def expect(start, end, only=()):
     """Expected lessons per class in start..end (cancelled ones left out)."""
+    problem = L.missing_schedule(L.date(start)) or L.missing_schedule(L.date(end))
+    if problem:  # otherwise every lesson of that term would look extra in Mriia
+        sys.exit(problem)
     classes, _ = publish_prep.teacher_config()
     out = {"from": start, "to": end, "classes": []}
     terms = [s for s, a, b in L.semesters() if not (L.date(end) < a or L.date(start) > b)]
@@ -201,9 +204,8 @@ def show_timetable(report):
         print(f"  ERROR {e}")
 
 
-def exception_words():
-    """Action words and file name of the exceptions file of the current semester."""
-    sem = L.semester_for()
+def exception_words(sem):
+    """Action words and file name of the exceptions file of a semester."""
     path = L.EXCEPTIONS / f"{sem}.md"
     fm = L.frontmatter(path.read_text(encoding="utf-8")) if path.exists() else {}
     return fm, path
@@ -238,16 +240,20 @@ def analyse(result):
 
 
 def exception_rows(report):
-    """Suggested rows for data/exceptions/: moves only; a missing lesson may be a Mriia error."""
-    fm, path = exception_words()
-    word = fm.get("action_move", "move")
-    times = {}
-    fm_s, _ = L.load_schedule(L.schedule_path(L.semester_for()))
-    for n, t in fm_s["_times"].items():
-        times[t[:5]] = n
-    lines = [f"| {m['date']} | {times.get(m['start'], '')} | {m['class']} | {word} | {m['to_date']} | "
-             f"{times.get(m['to_start'], '') if m['to_start'] != m['start'] else ''} |  |" for m in report["moves"]]
-    return lines, path
+    """[(file, rows)]: suggested rows for data/exceptions/, by the semester of the lesson's date.
+
+    Moves only; a missing lesson may be a Mriia error."""
+    by_sem = {}
+    for m in report["moves"]:
+        by_sem.setdefault(L.semester_for(L.date(m["date"])), []).append(m)
+    out = []
+    for sem, moves in sorted(by_sem.items()):
+        fm, path = exception_words(sem)
+        word = fm.get("action_move", "move")
+        times = {t[:5]: n for n, t in L.load_schedule(L.schedule_path(sem))[0]["_times"].items()}
+        out.append((path, [f"| {m['date']} | {times.get(m['start'], '')} | {m['class']} | {word} | {m['to_date']} | "
+                           f"{times.get(m['to_start'], '') if m['to_start'] != m['start'] else ''} |  |" for m in moves]))
+    return out
 
 
 def labels():
@@ -290,8 +296,7 @@ def show(report):
             for i in items:
                 print("  " + (json.dumps(i, ensure_ascii=False) if isinstance(i, dict) else str(i)))
     print(f"\nHomework rows: {len(report['homework'])}")
-    lines, path = exception_rows(report)
-    if lines:
+    for path, lines in exception_rows(report):
         print(f"\nSuggested rows for {(path.relative_to(L.REPO) if path.is_relative_to(L.REPO) else path)} (only after the teacher's yes):")
         for line in lines:
             print("  " + line)

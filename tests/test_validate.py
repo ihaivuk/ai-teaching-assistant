@@ -57,6 +57,23 @@ class ExampleData(unittest.TestCase):
         self.assertEqual(short, ["11-" + A, "5-" + A])
 
 
+class MissingSchedules(unittest.TestCase):
+    """The example calendar has semester 2 from 2027-01-11; there is no schedule file for it."""
+
+    def found(self, today):
+        V.warnings.clear()
+        V.check_missing_schedules(L.date(today))
+        return list(V.warnings)
+
+    def test_warns_before_and_during_the_term(self):
+        for day in ("2026-12-12", "2027-01-11", "2027-05-31"):
+            self.assertEqual([w.split(":")[0].rsplit("/", 1)[-1] for w in self.found(day)], ["2026-27-s2.md"], day)
+
+    def test_silent_long_before_and_after(self):
+        for day in ("2026-11-15", "2026-12-11", "2027-06-01"):
+            self.assertEqual(self.found(day), [], day)
+
+
 class ExceptionRows(unittest.TestCase):
     rows = ""
 

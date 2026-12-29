@@ -506,6 +506,35 @@ class VerifyOtherColumn(Base):
         self.assertEqual(J.verify(pl, after), [])
         self.assertEqual(len(J.verify(pl, g)), 1)
 
+
+class VerifyAddedColumns(Base):
+    """An absence on a lesson that also has thematic, semester and adjusted columns: Mriia shows it in the current one only."""
+
+    def setUp(self):
+        super().setUp()
+        config = J.thematic_config()
+        self.g = grades([(1, M1, [])])
+        for i, short in enumerate([config["columns"][0], *config["semester"][:2]]):
+            self.g["cols"].insert(2 + i, ["2026-09-11", 1001, 3000 + i, short, True])
+        src = self.source([(P1, [None, ABS, None])])
+        self.pl = json.loads(json.dumps(J.plan(src, self.g, attendance(self.g), None, None, "2026-09-20", FMT, [SHORT])))
+
+    def after(self, *cells):
+        g = copy.deepcopy(self.g)
+        g["students"][0]["cells"] = [[j, None, "a"] for j in cells]
+        return g
+
+    def test_absence_only_in_the_current_column(self):
+        self.assertEqual([a["kind"] for a in self.pl["add"]], ["absent"])
+        self.assertEqual(J.verify(self.pl, self.after(1)), [])
+
+    def test_absence_that_was_not_entered_is_found(self):
+        self.assertEqual([p["score_group"] for p in J.verify(self.pl, self.after())], [2001])
+
+    def test_absence_in_an_added_column_is_a_difference(self):
+        self.assertEqual([p["score_group"] for p in J.verify(self.pl, self.after(1, 2))], [3000])
+
+
 class Collector(unittest.TestCase):
     def test_collector_is_read_only(self):
         js = COLLECT.read_text(encoding="utf-8")

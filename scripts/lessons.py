@@ -9,7 +9,8 @@ Usage:
 
 A semester is a schedule file data/schedule/<id>.md with its plans in
 data/thematic-plan/<id>/. 'on' takes the semester of the date; between semesters
-(holidays) the next one. Lesson numbers continue across the semesters of a year:
+(holidays) the next one. A date in a term of the calendar without a schedule file is an
+error: the file has to be added first. Lesson numbers continue across the semesters of a year:
 they start from the first number in the semester's plan (no plan yet - the last
 number of the previous semester's plan + 1).
 
@@ -434,13 +435,45 @@ def semesters():
     return sorted(out, key=lambda x: x[1])
 
 
+def calendar_terms():
+    """[(semester id, name, start, end)] of every calendar file, in date order: term N of <year>.md is <year>-sN."""
+    out = []
+    for p in (DATA / "calendar").glob("*.md"):
+        text = p.read_text(encoding="utf-8")
+        kind = frontmatter(text).get("semester_type")
+        terms = sorted((date(r[2]), date(r[3]), r[1]) for r in table_rows(text) if kind and r[0] == kind)
+        out += [(f"{p.stem}-s{n}", name, start, end) for n, (start, end, name) in enumerate(terms, 1)]
+    return sorted(out, key=lambda x: x[2])
+
+
+def missing_schedule(day):
+    """Why the lessons of a date are unknown: it is in a term of the calendar that has no schedule file. Otherwise None."""
+    for sem, name, start, end in calendar_terms():
+        if start <= day <= end and not any(a <= end and b >= start for _, a, b in semesters()):
+            return f"{day} is in '{name}' of the calendar ({start}..{end}), but it has no schedule file: add {schedule_path(sem)}"
+    return None
+
+
+_warned = set()
+
+
 def semester_for(day=None):
-    """Semester of a date (today by default): the one it falls in, else the next one, else the last."""
-    day = day or dt.date.today()
+    """Semester of a date (today by default): the one it falls in, else the next one, else the last.
+
+    A date in a term without a schedule file: an error for a given date, so that a day with lessons is not
+    reported as free or filed under another semester; a warning when the date is only today's default."""
+    given, day = day is not None, day or dt.date.today()
     terms = semesters()
     if not terms:
         sys.exit(f"No schedule files in {SCHEDULES}")
-    return next((sem for sem, _, end in terms if day <= end), terms[-1][0])
+    problem = missing_schedule(day)
+    if problem and given:
+        sys.exit(problem)
+    sem = next((sem for sem, _, end in terms if day <= end), terms[-1][0])
+    if problem and problem not in _warned:
+        _warned.add(problem)
+        print(f"WARNING {problem}. Using {sem}", file=sys.stderr)
+    return sem
 
 
 def pick_semester(sem=None, day=None):

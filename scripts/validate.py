@@ -22,6 +22,7 @@ ROOT = L.REPO
 ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TIME = re.compile(r"^(\d{2}):(\d{2})\u2013(\d{2}):(\d{2})$")
 DATE_KEYS = ("valid_from", "valid_to", "week_count_from", "updated")
+SCHEDULE_NOTICE_DAYS = 30   # how long before a term its missing schedule file is reported
 
 errors, warnings = [], []
 
@@ -146,6 +147,14 @@ def check_calendar(year):
         if b[0] <= a[1]:
             err(path, f"semesters overlap: {a[2]} / {b[2]}")
     return fm, semesters
+
+
+def check_missing_schedules(today=None):
+    """Warn about a term that has started or starts soon and has no schedule file: the scripts stop on its dates."""
+    today = today or dt.date.today()
+    for sem, name, start, end in L.calendar_terms():
+        if start - dt.timedelta(days=SCHEDULE_NOTICE_DAYS) <= today <= end and L.missing_schedule(start):
+            warn(L.schedule_path(sem), f"no schedule for '{name}' ({start}..{end}): the scripts give no lessons on its dates")
 
 
 # ---------- schedule ----------
@@ -1270,6 +1279,8 @@ def check_lessons(full=True):
                 warn(plan, f"{cls}: {have} lessons in the term, plan has {count} ({count - have} not covered)")
             elif have > count:
                 warn(plan, f"{cls}: {have} lessons in the term, plan has only {count}")
+    if full and not errors:
+        check_missing_schedules()
 
 
 if __name__ == "__main__":

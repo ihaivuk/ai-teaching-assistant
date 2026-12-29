@@ -657,9 +657,16 @@ def grade_state(grades):
     return state
 
 
+def no_absence_columns():
+    """Header short names of the columns where Mriia does not show an absence: thematic, semester and adjusted."""
+    config = thematic_config()
+    return {*config["columns"], *config["semester"]}
+
+
 def verify(pl, after_grades, after_attendance=None, stopped=False):
     """Differences between Mriia after writing and (before + planned additions).
 
+    A new absence is expected in the current-grade columns of its lesson, not in no_absence_columns().
     stopped: writing stopped before the end. A cell of a planned addition that still shows its state from
     before is returned with not_entered: True; every other difference stays a problem."""
     check_page(after_grades, "grades")
@@ -670,13 +677,14 @@ def verify(pl, after_grades, after_attendance=None, stopped=False):
     before = pl["before"]["grades"]
     was = grade_state(before)
     want = dict(was)
+    without_absence = no_absence_columns()
     for a in pl["add"]:
         if a["kind"] == "grade":
             key = (a["student_id"], a["lesson"], a["score_group"])
             want[key] = (a["value"], want.get(key, (None, False))[1])
-        else:  # an absence shows in every score column of its lesson
+        else:
             for c in before["cols"]:
-                if c[1] == a["lesson"]:
+                if c[1] == a["lesson"] and c[3] not in without_absence:
                     key = (a["student_id"], c[1], c[2])
                     want[key] = (want.get(key, (None, False))[0], True)
     have = grade_state(after_grades)

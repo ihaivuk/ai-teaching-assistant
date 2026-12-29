@@ -385,6 +385,17 @@ def summary(items):
     return ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
 
 
+def semesters_of(first, last):
+    """Semesters of a period; dates of a term without a schedule file are left out (plan_day reports them)."""
+    found = set()
+    for d in days(first, last):
+        try:
+            found.add(L.semester_for(L.date(d)))
+        except SystemExit:
+            continue
+    return sorted(found)
+
+
 def run(first, last, dry_run=False, any_state=False, drive=None, root=None):
     fm, readme = settings()
     drive = drive or find_drive(fm)
@@ -402,7 +413,7 @@ def run(first, last, dry_run=False, any_state=False, drive=None, root=None):
                 print(f"{label}: {reason}")
                 continue
             report(label, items, drive, totals, dry_run)
-    for sem in sorted({L.semester_for(L.date(d)) for d in days(first, last)}):
+    for sem in semesters_of(first, last):
         items = plan_evacuation(sem, root, drive, patterns)
         if items is not None:
             report(f"evacuation lists {sem}", items, drive, totals, dry_run)
