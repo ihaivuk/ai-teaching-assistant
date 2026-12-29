@@ -20,7 +20,7 @@ const center = (el) => { const b = el.getBoundingClientRect(); return { x: Math.
 const hits = (el) => { const b = el.getBoundingClientRect(); const u = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return !!u && (u === el || el.contains(u)); };
 for (let i = 0; i < 30 && !(typeof model !== "undefined" && model && model.Rows); i++) await new Promise((r) => setTimeout(r, 500));
 let out = { ok: false, problems, iw: window.innerWidth, scale: K };
-if (typeof model === "undefined" || !model.Rows) problems.push("no page data (model)");
+if (typeof model === "undefined" || !model || !model.Rows) problems.push("no page data (model)");
 else if (T.mode === "cell" && T.page === "grades") {
   const row = model.Rows.find((r) => r.PupilID === T.student);
   const cell = row && row.Cells.find((c) => c.ClassLessonScoreGroupID === T.group);
