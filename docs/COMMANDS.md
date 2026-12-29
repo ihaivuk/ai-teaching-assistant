@@ -100,6 +100,8 @@ run_tests.py [test_lessons ...]                    # усі тести, кіль
 names_check.py [--staged]                          # чи немає ПІБ учнів у data/ (списки — з iCloud; виводить лише місця й ініціали)
 public_check.py [--staged | FILE...]               # чи немає приватного в тому, що йде в публічний репозиторій (у pre-commit і pre-push hook — сам)
 check_env.py                                       # чи готовий цей комп'ютер: інструменти, пакети, iCloud, hook, копії, плагін
+eval_runs.py status [<skill>] [--json]             # тестові запити скілів: коли й на якій версії пройдено востаннє, що треба пройти знову
+eval_runs.py record <skill>/<case> pass|fail [<grader> ...] [--where code|cowork|eval] [--place public|private] [--model M] [--note "..."]   # записати прогін у data/evals/RUNS.md; після fail — які graders не пройдено
 build_plugin.py [--check]                          # перевірити скіли й зібрати dist/ai-teaching-assistant.plugin
 mriia_write_guard.py                               # hook Claude Code: зупиняє прямі запити на запис із JavaScript у браузері; вручну не запускається
 ```

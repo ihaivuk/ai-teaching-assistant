@@ -202,3 +202,6 @@
 
 ## curriculum/web-sources.md — хороші джерела з викладання інформатики
 Сайти, яким довіряє вчитель; веде вчитель (чи Claude на його прохання). Шапка: `columns` — `name`, `url`, `about`, `grades`, `use`, `added`; `updated`. Таблиця за позицією колонок: назва, посилання (Markdown-посилання), що там, класи (`5–10`), коли брати, дата додавання `YYYY-MM-DD`. Для значення `internet` у `source_priority` скіл `lesson-content` шукає спершу тут, а вже потім деінде.
+
+## evals/RUNS.md — журнал прогонів тестових запитів скілів
+Лише в приватному репозиторії даних, англійською; рядки дописує `scripts/eval_runs.py record`, вручну не редагується, старі не видаляються. Шапка: `columns` — `date`, `skill`, `version`, `case`, `place`, `where`, `model`, `result`, `failed`, `note`; `updated`. Таблиця: рядок на прогін, новіші внизу. `version` — версія скіла в `SKILL.md` на час прогону; `place` — `public` (`skills/<skill>/evals/`) або `private` (`data/evals/<skill>/`); `where` — `code`, `cowork` або `eval` (`claude plugin eval`); `result` — `pass` або `fail`; `failed` — файли з `graders/`, які не пройдено. Порожнє — `-`. Без ПІБ учнів.
