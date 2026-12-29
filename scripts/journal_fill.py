@@ -468,9 +468,220 @@ def absences(attendance):
     return absent, not_listed
 
 
+class Journal:
+    """The Mriia side of a plan: cells, absences and columns by date, from the grades page and, when given, the attendance page."""
+
+    def __init__(self, grades, attendance=None):
+        self.grades, self.attendance = grades, attendance
+        self.cells = cell_map(grades)
+        # an absence on a lesson shows in its current-grade cells, not in an added (thematic) column
+        self.lesson_absent = {(pid, grades["cols"][j][1]) for (pid, j), (_, fl) in self.cells.items() if "a" in fl}
+        self.absent, self.not_listed = absences(attendance) if attendance is not None else ({}, set())
+        self.editable = {c[1]: c[2] for c in attendance["cols"]} if attendance is not None else {}
+        self.by_date = {}   # date -> [(column index, lesson, score group, short name, editable)]
+        for j, (d, lesson, group, short, editable) in enumerate(grades["cols"]):
+            self.by_date.setdefault(d, []).append((j, lesson, group, short, editable))
+
+    def errors(self, cls):
+        """Reasons not to trust the pages: another journal or class, absences that differ between the pages."""
+        errors, grades, attendance = [], self.grades, self.attendance
+        if attendance is not None and (attendance["class_id"], attendance["epy"]) != (grades["class_id"], grades["epy"]):
+            errors.append("grades and attendance pages are of different journals")
+        if cls not in str(grades.get("class", "")).split(","):
+            errors.append(f"Mriia journal is of class {grades.get('class')}, not {cls}")
+        if attendance is not None:
+            # a student who left the group is not on the grades page, but the attendance page keeps their old absences
+            on_grades = {p["id"] for p in grades["students"]}
+            if self.lesson_absent != {k for k in self.absent if k[0] in on_grades}:
+                errors.append("absences differ between the grades and attendance pages "
+                              f"({len(self.lesson_absent ^ set(self.absent))} cells)")
+        return errors
+
+    def cell(self, pid, column, thematic=False):
+        """(score, flags, absence) of a student in a column of columns_*(); absence: the Mriia short name,
+        "a" without the attendance page, None when present. Flags also have "x" when the attendance page does not list the student."""
+        j, lesson, group, _, _ = column
+        score, flags = self.cells.get((pid, j), (None, ""))
+        if group is None:
+            score = None  # not a grade column of this plan: its score is not compared
+            if thematic:  # the column is still to be created: only "not listed" and "absent" of the lesson matter
+                flags = "".join(f for f in flags if f in "xa")
+        if self.attendance is not None:
+            absence = self.absent.get((pid, lesson))
+        else:
+            absence = "a" if "a" in flags or (thematic and (pid, lesson) in self.lesson_absent) else None
+        return score, flags + ("x" if (pid, lesson) in self.not_listed else ""), absence
+
+
+def one_lesson(out, d, cols):
+    """Whether the date has exactly one lesson that can be changed; if not, the reason goes to out["skipped"]."""
+    lessons = {c[1] for c in cols}
+    reason = ("no_lesson_in_mriia" if not lessons else "several_lessons" if len(lessons) > 1
+              else "lesson_not_editable" if not cols[0][4] else None)
+    if reason:
+        out["skipped"].append({"date": d, "reason": reason})
+    return reason is None
+
+
+def columns_current(out, source, journal, shorts, lo, hi, grades_off):
+    """Date -> column for current grades and absences. An absence needs only the lesson; a grade - exactly one current-grade
+    column: without it the score group of the column is None and the date is in out["skipped"]."""
+    usable = {}
+    for d in sorted({x["date"] for x in source["dates"]}):
+        cols = journal.by_date.get(d, [])
+        if not lo <= d <= hi or not one_lesson(out, d, cols):
+            continue
+        mine = [c for c in cols if c[3] in shorts]
+        if len(mine) == 1:
+            usable[d] = mine[0]
+            continue
+        if not grades_off:
+            out["skipped"].append({"date": d, "reason": "grade_column_" + ("missing" if not mine else "several")})
+        j, lesson, _, short, editable = cols[0]
+        usable[d] = (j, lesson, None, short, editable)
+    return usable
+
+
+def columns_thematic(out, source, journal, shorts, lo, hi, thematic):
+    """Date -> thematic column. Where there is none yet: score group None and a row in out["columns_to_add"]."""
+    usable = {}
+    for d in sorted({x["date"] for x in source["dates"] if x.get("thematic")}):
+        cols = journal.by_date.get(d, [])
+        if not lo <= d <= hi or not one_lesson(out, d, cols):
+            continue
+        mine = [c for c in cols if c[3] in thematic["columns"]]
+        unknown = sorted({c[3] for c in cols} - {*thematic["columns"], *shorts, *thematic.get("semester", [])})
+        if unknown:  # a column we do not know may be the thematic one already: never add a second
+            out["skipped"].append({"date": d, "reason": "unknown_column", "columns": unknown})
+        elif len(mine) > 1:
+            out["skipped"].append({"date": d, "reason": "grade_column_several"})
+        elif mine:
+            usable[d] = mine[0]
+        else:
+            n = semester_number(d)
+            include = (thematic["include"][n - 1:n] or [""])[0]
+            out["columns_to_add"].append({"date": d, "lesson": cols[0][1], "option": as_list(thematic.get("option", [])),
+                                          "semester": n, "include": [x.strip() for x in include.split("|") if x.strip()]})
+            usable[d] = (cols[0][0], cols[0][1], None, None, cols[0][4])
+    return usable
+
+
+def compare_grade(out, where, value, score, flags, absence, extra=None):
+    """A grade of the table against a Mriia cell. absence: set when it stands in the way of the grade."""
+    if score == value:
+        out["same"] += 1
+        out["same_kinds"]["grade"] += 1
+    elif score is not None:
+        out["conflicts"].append({**where, "table": value, "mriia": score, "reason": "other_score"})
+    elif absence:
+        out["conflicts"].append({**where, "table": value, "mriia": absence, "reason": "absent_in_mriia"})
+    elif "r" in flags:
+        out["skipped"].append({**where, "reason": "mark_not_editable"})
+    else:
+        out["add"].append({**where, "kind": "grade", "value": value, **(extra or {})})
+
+
+def compare_absence(out, where, value, score, absence, journal, fmt):
+    """An absence of the table against a Mriia cell."""
+    if absence:
+        out["same"] += 1
+        out["same_kinds"]["absent"] += 1
+        # the same absence, another type in Mriia (e.g. excused, set by the class teacher): the table takes the Mriia type
+        mriia_type = absence_type(absence, fmt) if journal.attendance is not None else None
+        if mriia_type and mriia_type != absence_type(value, fmt):
+            out["absence_type"].append({**where, "table": value, "mriia": mriia_type})
+    elif score is not None:
+        out["conflicts"].append({**where, "table": value, "mriia": score, "reason": "score_in_mriia"})
+    elif absence_type(value, fmt) != absence_type(fmt["absent"][0], fmt):
+        out["skipped"].append({**where, "reason": "absence_type", "table": value})  # a click in Mriia sets only absent_mriia
+    elif journal.attendance is not None and not journal.editable.get(where["lesson"], False):
+        out["skipped"].append({**where, "reason": "attendance_not_editable"})
+    else:
+        out["add"].append({**where, "kind": "absent", "value": value})
+
+
+def compare_student(out, student, mriia_student, usable, journal, fmt, grades_off, thematic):
+    """All marks of one student against Mriia, in the columns of columns_current() or columns_thematic()."""
+    pid = mriia_student["id"]
+    for d, column in sorted(usable.items()):
+        _, lesson, group, _, _ = column
+        in_table = student.get("thematic", {}).get(d)
+        mark = in_table if thematic else student["values"].get(d)
+        other = None if thematic else in_table  # a thematic grade is only reported by the current plan
+        score, flags, absence = journal.cell(pid, column, bool(thematic))
+        where = {"student_id": pid, "name": mriia_student["name"], "sheet": student["name"], "date": d, "lesson": lesson,
+                 "score_group": group, "col": column[0], "cell": mark["cell"] if mark else None}
+        if student["family"]:
+            out["family_values"] += bool(mark) + bool(other)
+            continue
+        if other and grades_off:
+            out["grades_off"] += 1
+        elif other:
+            out["thematic"].append({**where, "cell": other["cell"], "table": other["value"], "mriia": score})
+        if "x" in flags:
+            if mark:
+                out["conflicts"].append({**where, "table": mark["value"], "mriia": None, "reason": "not_listed"})
+            continue
+        if mark is None:
+            if score is not None or (absence and not thematic):
+                out["only_in_mriia"].append({**where, "mriia": score if score is not None else absence, "absent": score is None})
+            continue
+        grade = mark["kind"] == "grade"
+        if grade and grades_off:
+            out["grades_off"] += 1
+            continue
+        if thematic and not grade:
+            continue  # absences on thematic dates belong to the current plan
+        if grade and group is None and not thematic:
+            continue  # the date is reported in skipped (grade_column_missing / several)
+        if "c" in flags and score is None and not absence:
+            out["conflicts"].append({**where, "table": mark["value"], "mriia": None, "reason": "comment_in_mriia"})
+        elif not grade:
+            compare_absence(out, where, mark["value"], score, absence, journal, fmt)
+        elif thematic and thematic.get("absent_too"):  # the grade goes in although the student was absent on the lesson
+            compare_grade(out, where, mark["value"], score, flags, None,
+                          {**new_column(group), **({"absent_on_lesson": True} if absence else {})})
+        else:
+            compare_grade(out, where, mark["value"], score, flags, absence, new_column(group))
+
+
+def new_column(group):
+    return {"needs_column": True} if group is None else {}
+
+
+def waiting_marks(source, rep, lo, hi, thematic):
+    """Marks of table students who are missing in the Mriia group: entered once the group is fixed."""
+    missing = {x["name"]: ("missing", None) for x in rep["only_in_table"]}
+    missing.update({x["sheet"]: ("pair", x["mriia"]) for x in rep["unconfirmed"]})
+    rows = []
+    for s in source["students"]:
+        if s["name"] not in missing or s["family"]:
+            continue
+        marks = [{"date": d, "kind": v["kind"], "value": v["value"], "cell": v["cell"], "thematic": key == "thematic"}
+                 for key in ("values", "thematic") for d, v in sorted(s.get(key, {}).items())
+                 if lo <= d <= hi and v["kind"] in ("grade", "absent") and (key == "thematic" or not thematic)]
+        marks.sort(key=lambda m: (m["date"], m["thematic"]))
+        rows.append({"sheet": s["name"], "row": s["row"], "reason": missing[s["name"]][0],
+                     "mriia": missing[s["name"]][1], "marks": marks})
+    return rows
+
+
+def drop_unused_columns(out, placeholders):
+    """A thematic column only where there are grades to put into it, or on every thematic date with placeholders."""
+    wanted = {a["date"] for a in out["add"] if a.get("needs_column")}
+    for c in out["columns_to_add"]:
+        if c["date"] not in wanted:
+            if placeholders:
+                c["placeholder"] = True
+            else:
+                out["skipped"].append({"date": c["date"], "reason": "no_new_grades"})
+    out["columns_to_add"] = [c for c in out["columns_to_add"] if c["date"] in wanted or c.get("placeholder")]
+
+
 def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=None, shorts=None, thematic=None):
-    """thematic: None for current grades and absences; for thematic grades - {"columns": [...], "include": [...]}
-    (thematic_config()), then shorts are the current-grade columns that may stand next to the thematic one."""
+    """What to enter into Mriia for a class. Two modes: current grades and absences (thematic is None), or thematic grades:
+    thematic is thematic_config(), and shorts are the current-grade columns that may stand next to the thematic one.
+    The modes differ in the columns they use (columns_current, columns_thematic) and in compare_student."""
     fmt = fmt or load_format()
     shorts = shorts if shorts is not None else grade_columns()
     today = iso_day(today, "--today") or date.today().isoformat()
@@ -485,159 +696,24 @@ def plan(source, grades, attendance=None, start=None, end=None, today=None, fmt=
            "skipped_marks": source.get("skipped_marks", 0), "thematic": [], "family_values": 0, "grades_off": 0, "mriia_dates_without_column": [],
            "mode": "thematic" if thematic else "current", "columns_to_add": [], "missing_students": [],
            "errors": [], "before": {"grades": grades, "attendance": attendance}}
-    if attendance is not None and (attendance["class_id"], attendance["epy"]) != (grades["class_id"], grades["epy"]):
-        out["errors"].append("grades and attendance pages are of different journals")
-    if source["class"] not in str(grades.get("class", "")).split(","):
-        out["errors"].append(f"Mriia journal is of class {grades.get('class')}, not {source['class']}")
-    cells = cell_map(grades)
-    # an absence on a lesson shows in its current-grade cells, not in an added (thematic) column
-    lesson_absent = {(pid, grades["cols"][j][1]) for (pid, j), (_, fl) in cells.items() if "a" in fl}
-    att_absent, att_not_listed = absences(attendance) if attendance is not None else ({}, set())
-    att_editable = {c[1]: c[2] for c in attendance["cols"]} if attendance is not None else {}
-    if attendance is not None:  # the two pages must agree on absences
-        g_abs = {(pid, grades["cols"][j][1]) for (pid, j), (_, fl) in cells.items() if "a" in fl}
-        # a student who left the group is not on the grades page, but the attendance page keeps their old absences
-        on_grades = {p["id"] for p in grades["students"]}
-        if g_abs != {k for k in att_absent if k[0] in on_grades}:
-            out["errors"].append(f"absences differ between the grades and attendance pages ({len(g_abs ^ set(att_absent))} cells)")
-    by_date = {}
-    for j, (d, lesson, group, short, editable) in enumerate(grades["cols"]):
-        by_date.setdefault(d, []).append((j, lesson, group, short, editable))
-    sheet_dates = {x["date"] for x in source["dates"]}
+    journal = Journal(grades, attendance)
+    out["errors"] = journal.errors(source["class"])
     m = re.match(r"^(\d+)", source["class"])
     grades_off = bool(m) and int(m[1]) in fmt.get("grades_off_parallels", [])
     lo, hi = start or "0000-00-00", out["to"]
-    for d in sorted(by_date):
-        if lo <= d <= hi and d not in sheet_dates and not thematic:
-            out["mriia_dates_without_column"].append(d)
-    usable = {}
-    for d in sorted({x["date"] for x in source["dates"] if x.get("thematic") or not thematic}):
+    if thematic:
         # placeholders: thematic columns also on later lessons of the table (no grades there yet)
-        last = (end or "9999-12-31") if thematic and thematic.get("placeholders") else hi
-        if not lo <= d <= last:
-            continue
-        cols = by_date.get(d, [])
-        lessons = {c[1] for c in cols}
-        mine = [c for c in cols if c[3] in shorts]
-        if not lessons:
-            out["skipped"].append({"date": d, "reason": "no_lesson_in_mriia"})
-        elif len(lessons) > 1:
-            out["skipped"].append({"date": d, "reason": "several_lessons"})
-        elif not cols[0][4]:
-            out["skipped"].append({"date": d, "reason": "lesson_not_editable"})
-        elif thematic:
-            mine = [c for c in cols if c[3] in thematic["columns"]]
-            known = {*thematic["columns"], *shorts, *thematic.get("semester", [])}
-            unknown = sorted({c[3] for c in cols} - known)
-            if unknown:  # a column we do not know may be the thematic one already: never add a second
-                out["skipped"].append({"date": d, "reason": "unknown_column", "columns": unknown})
-            elif len(mine) > 1:
-                out["skipped"].append({"date": d, "reason": "grade_column_several"})
-            elif mine:
-                usable[d] = mine[0]
-            else:
-                n = semester_number(d)
-                include = (thematic["include"][n - 1:n] or [""])[0]
-                out["columns_to_add"].append({"date": d, "lesson": cols[0][1], "option": as_list(thematic.get("option", [])),
-                                              "semester": n, "include": [x.strip() for x in include.split("|") if x.strip()]})
-                usable[d] = (cols[0][0], cols[0][1], None, None, cols[0][4])
-        else:
-            # absences need only the lesson; a grade needs exactly one current-grade column
-            if len(mine) != 1 and not grades_off:
-                out["skipped"].append({"date": d, "reason": "grade_column_" + ("missing" if not mine else "several")})
-            first = cols[0]
-            usable[d] = (mine[0] if len(mine) == 1 else (first[0], first[1], None, first[3], first[4]))
+        last = (end or "9999-12-31") if thematic.get("placeholders") else hi
+        usable = columns_thematic(out, source, journal, shorts, lo, last, thematic)
+    else:
+        sheet_dates = {x["date"] for x in source["dates"]}
+        out["mriia_dates_without_column"] = [d for d in sorted(journal.by_date) if lo <= d <= hi and d not in sheet_dates]
+        usable = columns_current(out, source, journal, shorts, lo, hi, grades_off)
     for pair in pairs:
-        s, p = pair["student"], pair["mriia_student"]
-        for d, (j, lesson, group, short, _) in sorted(usable.items()):
-            sv = (s.get("thematic", {}) if thematic else s["values"]).get(d)
-            tv = None if thematic else s.get("thematic", {}).get(d)  # a thematic grade: only reported by the current plan
-            score, flags = cells.get((p["id"], j), (None, ""))
-            if group is None:
-                score = None  # not a grade column of this plan: its score is not compared
-                if thematic:  # the thematic column is still to be created: only "not listed" and "absent" of the lesson matter
-                    flags = "".join(f for f in flags if f in "xa")
-            absent = "a" in flags or (thematic is not None and (p["id"], lesson) in lesson_absent)
-            if attendance is not None:
-                absent = (p["id"], lesson) in att_absent
-            where = {"student_id": p["id"], "name": p["name"], "sheet": s["name"], "date": d, "lesson": lesson,
-                     "score_group": group, "col": j, "cell": sv["cell"] if sv else None}
-            if s["family"]:
-                out["family_values"] += (1 if sv else 0) + (1 if tv else 0)
-                continue
-            if tv and grades_off:
-                out["grades_off"] += 1
-            elif tv:
-                out["thematic"].append({**where, "cell": tv["cell"], "table": tv["value"], "mriia": score})
-            if "x" in flags or (p["id"], lesson) in att_not_listed:
-                if sv:
-                    out["conflicts"].append({**where, "table": sv["value"], "mriia": None, "reason": "not_listed"})
-                continue
-            if sv is None:
-                if score is not None or (absent and not thematic):
-                    out["only_in_mriia"].append({**where, "mriia": score if score is not None else att_absent.get((p["id"], lesson), "a"),
-                                                 "absent": score is None})
-                continue
-            if sv["kind"] == "grade" and grades_off:
-                out["grades_off"] += 1
-                continue
-            if thematic and sv["kind"] != "grade":
-                continue  # absences on thematic dates belong to the current plan
-            if sv["kind"] == "grade" and group is None and not thematic:
-                continue  # the date is reported in skipped (grade_column_missing / several)
-            if "c" in flags and score is None and not absent:
-                out["conflicts"].append({**where, "table": sv["value"], "mriia": None, "reason": "comment_in_mriia"})
-                continue
-            if sv["kind"] == "grade":
-                if score == sv["value"]:
-                    out["same"] += 1
-                    out["same_kinds"]["grade"] += 1
-                elif score is not None:
-                    out["conflicts"].append({**where, "table": sv["value"], "mriia": score, "reason": "other_score"})
-                elif absent and not (thematic and thematic.get("absent_too")):
-                    out["conflicts"].append({**where, "table": sv["value"], "mriia": att_absent.get((p["id"], lesson), "a"), "reason": "absent_in_mriia"})
-                elif "r" in flags:
-                    out["skipped"].append({**where, "reason": "mark_not_editable"})
-                else:
-                    out["add"].append({**where, "kind": "grade", "value": sv["value"], **({"needs_column": True} if group is None else {}),
-                                       **({"absent_on_lesson": True} if absent else {})})
-            else:
-                if absent:
-                    out["same"] += 1
-                    out["same_kinds"]["absent"] += 1
-                    # the same absence, another type in Mriia (e.g. excused, set by the class teacher): the table takes the Mriia type
-                    mriia_type = absence_type(att_absent.get((p["id"], lesson)), fmt) if attendance is not None else None
-                    if mriia_type and mriia_type != absence_type(sv["value"], fmt):
-                        out["absence_type"].append({**where, "table": sv["value"], "mriia": mriia_type})
-                elif score is not None:
-                    out["conflicts"].append({**where, "table": sv["value"], "mriia": score, "reason": "score_in_mriia"})
-                elif absence_type(sv["value"], fmt) != absence_type(fmt["absent"][0], fmt):
-                    out["skipped"].append({**where, "reason": "absence_type", "table": sv["value"]})  # a click in Mriia sets only absent_mriia
-                elif attendance is not None and not att_editable.get(lesson, False):
-                    out["skipped"].append({**where, "reason": "attendance_not_editable"})
-                else:
-                    out["add"].append({**where, "kind": "absent", "value": sv["value"]})
-    # marks of table students missing in the Mriia group: entered once the group is fixed
-    missing = {x["name"]: ("missing", None) for x in rep["only_in_table"]}
-    missing.update({x["sheet"]: ("pair", x["mriia"]) for x in rep["unconfirmed"]})
-    for s in source["students"]:
-        if s["name"] not in missing or s["family"]:
-            continue
-        marks = [{"date": d, "kind": v["kind"], "value": v["value"], "cell": v["cell"], "thematic": key == "thematic"}
-                 for key in ("values", "thematic") for d, v in sorted(s.get(key, {}).items())
-                 if lo <= d <= hi and v["kind"] in ("grade", "absent") and (key == "thematic" or not thematic)]
-        marks.sort(key=lambda m: (m["date"], m["thematic"]))
-        out["missing_students"].append({"sheet": s["name"], "row": s["row"], "reason": missing[s["name"]][0],
-                                      "mriia": missing[s["name"]][1], "marks": marks})
-    if thematic:  # a column only where there are grades to put into it, or on every thematic date with placeholders
-        wanted = {a["date"] for a in out["add"] if a.get("needs_column")}
-        for c in out["columns_to_add"]:
-            if c["date"] not in wanted:
-                if thematic.get("placeholders"):
-                    c["placeholder"] = True
-                else:
-                    out["skipped"].append({"date": c["date"], "reason": "no_new_grades"})
-        out["columns_to_add"] = [c for c in out["columns_to_add"] if c["date"] in wanted or c.get("placeholder")]
+        compare_student(out, pair["student"], pair["mriia_student"], usable, journal, fmt, grades_off, thematic)
+    out["missing_students"] = waiting_marks(source, rep, lo, hi, thematic)
+    if thematic:
+        drop_unused_columns(out, thematic.get("placeholders"))
     if out["errors"]:
         out["ok"] = False
     if not out["ok"]:

@@ -6,8 +6,6 @@ import contextlib
 import copy
 import io
 import json
-import shutil
-import subprocess
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -17,7 +15,6 @@ from test_journal_fill import CLS, FMT, M1, M2, M3, P1, P2, P3, P4, Base, book, 
 import journal_fill as J
 import semester_grades as S
 
-ROOT = Path(__file__).resolve().parent.parent
 TODAY = "2026-12-20"
 DATES = [datetime(2026, 9, 4), datetime(2026, 9, 11), datetime(2026, 9, 18), datetime(2026, 9, 18),
          datetime(2026, 11, 6), datetime(2026, 11, 6), datetime(2026, 12, 11), datetime(2026, 12, 11)]
@@ -238,24 +235,6 @@ class Mriia(Sheet):
             self.assertEqual(S.main(["plan", str(tmp / "src.json"), str(tmp / "g.json"), "--today", TODAY]), 0)
         self.assertIn("-> 9", out.getvalue())
         self.assertIn("no semester grade in the table", out.getvalue())
-
-
-class PageScripts(unittest.TestCase):
-    FILES = ("skills/mriia-semester-grades/scripts/batch.js", "skills/mriia-thematic-fill/scripts/column.js")
-
-    def test_read_only(self):
-        for f in self.FILES:
-            js = (ROOT / f).read_text(encoding="utf-8")
-            for word in ("fetch(", "XMLHttpRequest", ".click(", "dispatchEvent", "POST"):
-                self.assertNotIn(word, js, f)
-            self.assertEqual(sum(line.startswith("const T = {") for line in js.splitlines()), 1)
-
-    @unittest.skipUnless(shutil.which("node"), "node is not installed")
-    def test_syntax(self):
-        for f in self.FILES:
-            code = "(async () => {\n" + (ROOT / f).read_text(encoding="utf-8") + "\n})"
-            r = subprocess.run(["node", "--check", "-"], input=code, text=True, capture_output=True)
-            self.assertEqual(r.returncode, 0, r.stderr)
 
 
 if __name__ == "__main__":

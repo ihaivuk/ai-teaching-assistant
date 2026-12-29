@@ -1,7 +1,7 @@
 ---
 name: mriia-lesson-publish
 description: Публікує в урок Мрії (school.mriia.gov.ua) з готової папки дня те, що дозволяє профіль класу, — опорний конспект, домашнє завдання й файли до матеріалів уроку (презентацію) — після превʼю й «так» вчителя для кожного уроку окремо, з перевіркою після запису й рядком у журналі дій. Не публікує неперевірений матеріал. Українською.
-version: 2.5.1
+version: 2.6.0
 ---
 
 # Публікація конспекту, ДЗ і файлів уроку в Мрію
@@ -61,6 +61,8 @@ python3 scripts/publish_prep.py <date> [<class>] --json
 
 Будь-яка зміна — лише через UI. Як влаштована сторінка уроку й що в ній змінювалося — `skills/mriia-core/knowledge/lesson-page.md`. Після кожного відкриття модалки чи редактора зачекай ~2 с. Координати бери зі скріншоту, кліки групуй у `browser_batch`.
 
+Поля заповнює `skills/mriia-lesson-publish/scripts/lesson_page.js` (кроки описано на його початку): у рядок `const T = {…}` підстав свої значення й виконай увесь файл у вкладці уроку. Він нічого не публікує сам, крім кроку `return` з `place: "page"` (4.3). Повертає `{ok, problems, …}`; далі — лише коли `ok`.
+
 ### 4.1. Опорний конспект
 
 1. Сторінка уроку `https://school.mriia.gov.ua/diaries/lessons/{lessonId}` → «Опорний конспект» (блок «Матеріали уроку»). Редактор (`.note-editable`) може відкритися в новій вкладці (`knowledge/notes-format.md`).
@@ -68,13 +70,7 @@ python3 scripts/publish_prep.py <date> [<class>] --json
    ```bash
    python3 -c 'import json,re,sys; t=open(sys.argv[1],encoding="utf-8").read(); print(json.dumps(re.sub(r"^\s*<!--.*?-->\s*","",t,count=1,flags=re.S)))' "<path>"
    ```
-3. Вставка синтетичною подією `paste` (вона лишає дозволені теги й прибирає решту — `knowledge/notes-format.md`):
-   ```js
-   const ed=document.querySelector('.note-editable'); ed.focus();
-   const dt=new DataTransfer(); dt.setData('text/html',HTML); dt.setData('text/plain','');
-   ed.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
-   ```
-   Не використовуй `insertHTML`: вона пропускає й недозволену розмітку. Лічильник `N / 15000` трохи більший за `text_chars` — так і має бути (`knowledge/lesson-page.md`).
+3. `scripts/lesson_page.js` з `T = {step: "notes", html: <рядок з кроку 2>}`: вставляє в порожній редактор подією `paste` (вона лишає дозволені теги й прибирає решту — `knowledge/notes-format.md`). Не `ok` — зупинись: «already has text» — у редакторі вже є текст, нічого не вставлено. Не використовуй `insertHTML`: вона пропускає й недозволену розмітку. Лічильник `N / 15000` трохи більший за `text_chars` — так і має бути (`knowledge/lesson-page.md`).
 4. Поле назви (сірий напис «Новий конспект» угорі) → надрукуй `study_notes.title` («Опублікувати» активна лише з назвою).
 5. «Опублікувати». Конспект з'являється в «Матеріали уроку» з позначкою «Конспект для учнів».
 
@@ -82,42 +78,17 @@ python3 scripts/publish_prep.py <date> [<class>] --json
 
 1. «+ Додати ДЗ» під «На наступний урок», коли ДЗ ще немає; інакше кнопка «+» праворуч від заголовка «Домашні завдання» (ліва колонка сторінки уроку). Відкриється модалка «Домашнє завдання»: поля, обмеження файлів і вікно «Ви справді хочете вийти?» після «Скасувати» — `knowledge/lesson-page.md`, «Домашнє завдання».
 2. **Дата здачі.** Порівняй дату в модалці з `next_lesson`. Інша дата, або вона вже минула → зупинись, закрий модалку кнопкою «Скасувати» (→ «Вийти», якщо Мрія питає) і перевір GET, що записів із `lessonDay` = дата уроку не додалося; спитай вчителя. Дату сам не змінюй. Чому дата буває іншою — `knowledge/lesson-page.md`; щоб пояснити різницю, покажи вчителю уроки класу між датою уроку й `next_lesson` з `lesson-planning/educational-plan-years/{epy}` (буває, що в розкладі Мрії є урок, якого немає в розкладі репозиторію).
-3. **Модалка в shadow DOM** (`knowledge/lesson-page.md`) — обхід:
-   ```js
-   const walk=(root,f)=>root.querySelectorAll('*').forEach(e=>{f(e); if(e.shadowRoot) walk(e.shadowRoot,f)});
-   ```
-4. **Опис** — `homework.text`. Не друкуй через `computer type` (губляться символи). На сторінці **дві** textarea — нотатка «Доступно тільки вчителю» й опис ДЗ (`knowledge/lesson-page.md`): бери лише ту, що всередині модалки, — перша видима є нотаткою. Після вставки перевір, що нотатка лишилася порожньою:
-   ```js
-   const inDialog=(e)=>{for(let n=e;n;n=n.parentElement||(n.getRootNode&&n.getRootNode().host)) if(n.matches&&n.matches('[role=dialog], .modal, dialog')) return true; return false};  // crosses shadow roots
-   let tas=[]; walk(document,e=>{if(e.tagName==='TEXTAREA')tas.push(e)});
-   const inside=tas.filter(inDialog), outside=tas.filter(x=>!inDialog(x));
-   if(inside.length!==1||outside.length!==1) throw new Error(`textareas: ${inside.length} in the window, ${outside.length} outside - stop`);
-   const t=inside[0]; t.focus();
-   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(t,TXT);
-   t.setSelectionRange(TXT.length,TXT.length);
-   t.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
-   JSON.stringify({hw: t.value===TXT, note: outside[0].value.length})  // note must be 0
-   ```
-5. **Файл** (лише якщо є `homework_file`). «Додати» викликає `.click()` на прихованому файловому інпуті в shadow root (`knowledge/lesson-page.md`):
-   a. Перехопи click і запам'ятай батька інпута:
-   ```js
-   window.__origClick=window.__origClick||HTMLInputElement.prototype.click;
-   HTMLInputElement.prototype.click=function(){ if(this.type==='file'){ window.__fi=this; window.__fiParent=this.parentNode; this.setAttribute('aria-label','claude hw file'); this.style.cssText='position:fixed;top:5px;left:5px;z-index:99999;display:block;opacity:1;width:200px;height:30px'; document.body.appendChild(this); return;} return window.__origClick.call(this); };
-   ```
+3. **Опис** — `homework.text`: `scripts/lesson_page.js` з `T = {step: "homework", text: <текст>}`. Не друкуй через `computer type` (губляться символи). На сторінці **дві** textarea — нотатка «Доступно тільки вчителю» й опис ДЗ (`knowledge/lesson-page.md`): скрипт бере лише ту, що всередині модалки, і перевіряє, що нотатка не змінилася. Не `ok` — нічого не надсилай, «Скасувати», зупинись.
+4. **Файл** (лише якщо є `homework_file`). «Додати» викликає `.click()` на прихованому файловому інпуті в shadow root (`knowledge/lesson-page.md`), тому:
+   a. `lesson_page.js` з `T = {step: "catch"}` — перехоплює цей виклик, щоб не відкрилося системне вікно.
    b. Клікни «Додати», потім `read_page` (filter all, depth 3): з'явиться `button "claude hw file"` [ref]. `file_upload` з цим ref і `homework_file.path`.
-   c. Поверни інпут у shadow DOM, інакше React не побачить файл:
-   ```js
-   HTMLInputElement.prototype.click=window.__origClick;
-   const c=window.__fi; c.style.cssText='display:none';
-   (window.__fiParent||(()=>{let h;walk(document,e=>{if(!e.children.length&&e.textContent.trim()==='Додати')h=e});return h.closest('div').parentElement})()).appendChild(c);
-   c.dispatchEvent(new Event('change',{bubbles:true}));
-   ```
+   c. `lesson_page.js` з `T = {step: "return", file: "<ім'я файлу>", place: "window"}` — повертає інпут у shadow DOM (інакше React не побачить файл) і повідомляє про зміну. Не `ok` — зупинись: у полі не один файл або не той, Мрія про нього не знає.
    d. Скріншот: картка файлу з назвою й розміром, кнопка «Додати ще».
-6. «Надіслати завдання».
+5. «Надіслати завдання».
 
 ### 4.2а. Файл до вже опублікованого ДЗ
 
-«⋯» на картці ДЗ у розділі «На наступний урок» → «Редагувати» відкриває ту саму модалку з поточним описом і датами. Далі — кроки 4.2.4 (новий опис, якщо його змінено разом із файлом) і 4.2.5, потім «Надіслати завдання». Меню «⋯» відкривається над карткою, і поруч є «Видалити»: перед кліком звір пункт на скріншоті. Перевірка: записів із `lessonDay` = дата уроку стільки ж, як до правки, `filesCount` = 1, `deadline` без змін. Журнал: «Дія» — `виправлення ДЗ: + файл «<назва>»`.
+«⋯» на картці ДЗ у розділі «На наступний урок» → «Редагувати» відкриває ту саму модалку з поточним описом і датами. Далі — кроки 4.2.3 (новий опис, якщо його змінено разом із файлом) і 4.2.4, потім «Надіслати завдання». Меню «⋯» відкривається над карткою, і поруч є «Видалити»: перед кліком звір пункт на скріншоті. Перевірка: записів із `lessonDay` = дата уроку стільки ж, як до правки, `filesCount` = 1, `deadline` без змін. Журнал: «Дія» — `виправлення ДЗ: + файл «<назва>»`.
 
 ### 4.3. Файли до матеріалів уроку (`lesson_files`)
 
@@ -126,7 +97,7 @@ python3 scripts/publish_prep.py <date> [<class>] --json
 
 - Браузер завантажує лише файли з папок сесії: папка `lessons/` з iCloud має бути в `permissions.additionalDirectories` (`.claude/settings.local.json`) або підключена в Cowork.
 - Як працюють кнопка «Файл» і зона «Перетягніть або додайте файли» (файл публікується одразу після `change`, без «Зберегти»; на сторінці буває два файлові інпути) — `knowledge/lesson-page.md`, «Файли до «Матеріали уроку»». Не шукай інпут сам — бери той, на якому кнопка «Файл» викликала `.click()` (перехоплення нижче).
-- Кроки ті самі, що в 4.2.5 (перехоплення `click`, `file_upload` за ref, повернення інпута й `change`), з двома відмінностями: запам'ятай і `nextSibling`, щоб повернути інпут на його місце (`insertBefore`); перед поверненням перевір GET, що `files[]` не змінився з кроку 2 (ті самі записи, нового файлу ще немає; в уроці вже можуть бути інші файли), — дубля не буде (`knowledge/lesson-page.md`). Новий запис уже є — інпут не повертай і `change` не викликай: файл опубліковано, переходь до перевірки.
+- Кроки ті самі, що в 4.2.4 (`catch` → клік «Файл» → `file_upload` за ref → `return`), з двома відмінностями: `return` — з `place: "page"` (інпут повертається точно на своє місце, і файл **одразу публікується**); перед `return` перевір GET, що `files[]` не змінився з кроку 2 (ті самі записи, нового файлу ще немає; в уроці вже можуть бути інші файли), — дубля не буде (`knowledge/lesson-page.md`). Новий запис уже є — `return` не запускай: файл опубліковано, переходь до перевірки.
 - Перевірка: у `/materials` → `files[]` на один запис більше; новий має `name` = назва файлу, `fileSize` = розмір у байтах, `showToPupil: true`.
 - Журнал: у рядку уроку (розділ 6); якщо файл публікують окремо від конспекту й ДЗ — «Дія» `файл «<назва>» (<КБ>)`.
 

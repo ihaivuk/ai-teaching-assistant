@@ -4,37 +4,13 @@ The script runs in Node on a small made-up page (tests/js/run_page_script.js), w
 request or change. A wrong "ok" here could put a grade into the cell of another student, so every reason to stop
 has a case of its own: exactly that problem and no other.
 """
-import copy
-import json
 import re
-import shutil
-import subprocess
 import unittest
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-SCRIPT = ROOT / "skills/mriia-journal-fill/scripts/locate.js"
-RUNNER = ROOT / "tests/js/run_page_script.js"
-NODE = shutil.which("node")
+import _page as P
+from _page import G1, G2, L1, L2, NODE, S1, S2, grades_page, score_window
 
-S1, S2 = 501, 502            # students
-L1, L2 = 7001, 7002          # lessons
-G1, G2, GT = 81, 82, 83      # score columns: two lessons, and a thematic one of lesson 2
-
-
-def score_cell(lesson, group, **kw):
-    return {"ClassLessonID": lesson, "ClassLessonScoreGroupID": group, "Score": None, "ClassLessonPupilScoreID": None, "IsAbsent": False,
-            "IsAvailable": True, "IsMarkEditable": True, "LessonDate": "2026-11-05T00:00:00", "ScoreTypeName": "type", **kw}
-
-
-def grades_page():
-    """Two students, three score columns; the cells are 40x20, the first one at (100, 100)."""
-    cols = [(L1, G1), (L2, G2), (L2, GT)]
-    model = {"Header": [{"LessonID": les, "ClassLessonScoreGroupID": g} for les, g in cols],
-             "Rows": [{"PupilID": s, "PupilFullName": f"Student {s}", "Cells": [score_cell(*c) for c in cols]} for s in (S1, S2)]}
-    cells = [{"tag": "td", "attrs": {"class": "table-td", "data-pupilid": s, "data-classlessonscoregroupid": g},
-              "rect": [100 + 40 * j, 100 + 20 * i, 40, 20]} for i, s in enumerate((S1, S2)) for j, (_, g) in enumerate(cols)]
-    return {"model": model, "innerWidth": 1000, "elements": cells}
+SCRIPT = "skills/mriia-journal-fill/scripts/locate.js"
 
 
 def attendance_page(students=2):
@@ -46,23 +22,8 @@ def attendance_page(students=2):
     return {"model": {"Header": header, "Rows": rows}, "innerWidth": 1000, "elements": cells}
 
 
-def score_window(student=S1, lesson=L1, group=G1, kind="ScoreRegular12", value="", focused=False, pencil=False, close=True, field=True):
-    """An open score window: hidden fields, the score field in its circle, the cross."""
-    circle = [{"tag": "input", "attrs": {"type": "text"}, "rect": [300, 300, 40, 40], "value": value, "focused": focused}] if field else []
-    circle.append({"tag": "img", "attrs": {"class": "clear-icon", "alt": "cross"}, "rect": [345, 295, 10, 10]})   # clears the grade!
-    content = {"attrs": {"class": "mrmodal-content", "data-file": kind}, "rect": [200, 200, 300, 300], "children":
-               [{"tag": "input", "attrs": {"type": "hidden"}, "value": str(v)} for v in (student, lesson, group, 12)]
-               + [{"attrs": {"class": "modal-points-item-select"}, "children": circle},
-                  {"tag": "input", "attrs": {"type": "checkbox"}, "checked": pencil}]}
-    cross = [{"tag": "button", "attrs": {"class": "mrmodal-close"}, "rect": [480, 200, 20, 20]}] if close else []
-    return {"attrs": {"class": "mrmodal-block"}, "children": [content] + cross}
-
-
 def run(page, /, **t):
-    r = subprocess.run([NODE, str(RUNNER)], input=json.dumps({"script": str(SCRIPT), "T": t, "page": page}), capture_output=True, text=True)
-    if r.returncode:
-        raise AssertionError(r.stderr)
-    return json.loads(r.stdout)
+    return P.run(SCRIPT, page, t)
 
 
 class Case(unittest.TestCase):
@@ -290,13 +251,11 @@ class Script(Case):
 
     def test_the_test_page_forbids_actions(self):
         # the page of these tests does throw on an action, so a passed test means that nothing was done
-        code = SCRIPT.read_text(encoding="utf-8")
+        code = P.source(SCRIPT)
         for action in ("td.click();", 'fetch("/x");', "document.querySelector('td').value = '5';"):
             broken = re.sub(r"(      td\.scrollIntoView)", lambda m: "      " + action + "\n" + m[1], code, count=1)
-            r = subprocess.run([NODE, "-e", RUNNER.read_text(encoding="utf-8").replace('fs.readFileSync(script, "utf8")', json.dumps(broken))],
-                               input=json.dumps({"script": "", "T": GradesCell.T, "page": copy.deepcopy(grades_page())}), capture_output=True, text=True)
-            self.assertNotEqual(r.returncode, 0, action)
-            self.assertIn("must only read the page", r.stderr, action)
+            with self.subTest(action), self.assertRaisesRegex(AssertionError, "must only read the page"):
+                P.run(SCRIPT, grades_page(), GradesCell.T, code=broken)
 
 
 if __name__ == "__main__":
